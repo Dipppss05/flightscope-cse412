@@ -1,0 +1,7636 @@
+--
+-- PostgreSQL database dump
+--
+
+\restrict cSoFaniR6AyhvkYpGPolcwdduwv4aDUGbqOphI3iIIZT70UrldfkhWWkf0bF1wO
+
+-- Dumped from database version 16.15 (Homebrew)
+-- Dumped by pg_dump version 16.15 (Homebrew)
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: aircraft; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.aircraft (
+    aircraft_id integer NOT NULL,
+    tail_number character varying(10) NOT NULL,
+    model character varying(50) NOT NULL,
+    manufacturer character varying(50) NOT NULL,
+    capacity smallint NOT NULL,
+    airline_id integer NOT NULL,
+    CONSTRAINT aircraft_capacity_check CHECK ((capacity > 0))
+);
+
+
+--
+-- Name: aircraft_aircraft_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.aircraft_aircraft_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: aircraft_aircraft_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.aircraft_aircraft_id_seq OWNED BY public.aircraft.aircraft_id;
+
+
+--
+-- Name: airline; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.airline (
+    airline_id integer NOT NULL,
+    iata_code character(2) NOT NULL,
+    icao_code character(3),
+    name character varying(100) NOT NULL,
+    country character varying(60) NOT NULL
+);
+
+
+--
+-- Name: airline_airline_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.airline_airline_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: airline_airline_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.airline_airline_id_seq OWNED BY public.airline.airline_id;
+
+
+--
+-- Name: airport; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.airport (
+    airport_id integer NOT NULL,
+    iata_code character(3) NOT NULL,
+    name character varying(150) NOT NULL,
+    city character varying(80) NOT NULL,
+    country character varying(60) NOT NULL,
+    latitude numeric(9,6) NOT NULL,
+    longitude numeric(9,6) NOT NULL,
+    timezone character varying(50) NOT NULL,
+    CONSTRAINT airport_latitude_check CHECK (((latitude >= ('-90'::integer)::numeric) AND (latitude <= (90)::numeric))),
+    CONSTRAINT airport_longitude_check CHECK (((longitude >= ('-180'::integer)::numeric) AND (longitude <= (180)::numeric)))
+);
+
+
+--
+-- Name: airport_airport_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.airport_airport_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: airport_airport_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.airport_airport_id_seq OWNED BY public.airport.airport_id;
+
+
+--
+-- Name: cancellation; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.cancellation (
+    cancellation_id integer NOT NULL,
+    flight_id integer NOT NULL,
+    reason_code character(1) NOT NULL,
+    cancelled_at timestamp with time zone NOT NULL,
+    CONSTRAINT cancellation_reason_code_check CHECK ((reason_code = ANY (ARRAY['A'::bpchar, 'B'::bpchar, 'C'::bpchar, 'D'::bpchar])))
+);
+
+
+--
+-- Name: cancellation_cancellation_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.cancellation_cancellation_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: cancellation_cancellation_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.cancellation_cancellation_id_seq OWNED BY public.cancellation.cancellation_id;
+
+
+--
+-- Name: delay; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.delay (
+    delay_id integer NOT NULL,
+    flight_id integer NOT NULL,
+    delay_category character varying(20) NOT NULL,
+    delay_minutes integer NOT NULL,
+    recorded_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT delay_delay_category_check CHECK (((delay_category)::text = ANY ((ARRAY['Carrier'::character varying, 'Weather'::character varying, 'NAS'::character varying, 'Security'::character varying, 'Late Aircraft'::character varying])::text[]))),
+    CONSTRAINT delay_delay_minutes_check CHECK ((delay_minutes > 0))
+);
+
+
+--
+-- Name: delay_delay_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.delay_delay_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: delay_delay_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.delay_delay_id_seq OWNED BY public.delay.delay_id;
+
+
+--
+-- Name: flight; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.flight (
+    flight_id integer NOT NULL,
+    flight_number character varying(10) NOT NULL,
+    flight_date date NOT NULL,
+    airline_id integer NOT NULL,
+    aircraft_id integer,
+    origin_airport_id integer NOT NULL,
+    dest_airport_id integer NOT NULL,
+    scheduled_departure timestamp with time zone NOT NULL,
+    scheduled_arrival timestamp with time zone NOT NULL,
+    actual_departure timestamp with time zone,
+    actual_arrival timestamp with time zone,
+    status character varying(15) DEFAULT 'Scheduled'::character varying NOT NULL,
+    CONSTRAINT chk_flight_actual_order CHECK (((actual_arrival IS NULL) OR (actual_departure IS NULL) OR (actual_arrival > actual_departure))),
+    CONSTRAINT chk_flight_diff_airports CHECK ((origin_airport_id <> dest_airport_id)),
+    CONSTRAINT chk_flight_sched_order CHECK ((scheduled_arrival > scheduled_departure)),
+    CONSTRAINT flight_status_check CHECK (((status)::text = ANY ((ARRAY['Scheduled'::character varying, 'On Time'::character varying, 'Delayed'::character varying, 'Cancelled'::character varying, 'Diverted'::character varying])::text[])))
+);
+
+
+--
+-- Name: flight_flight_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.flight_flight_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: flight_flight_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.flight_flight_id_seq OWNED BY public.flight.flight_id;
+
+
+--
+-- Name: aircraft aircraft_id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft ALTER COLUMN aircraft_id SET DEFAULT nextval('public.aircraft_aircraft_id_seq'::regclass);
+
+
+--
+-- Name: airline airline_id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.airline ALTER COLUMN airline_id SET DEFAULT nextval('public.airline_airline_id_seq'::regclass);
+
+
+--
+-- Name: airport airport_id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.airport ALTER COLUMN airport_id SET DEFAULT nextval('public.airport_airport_id_seq'::regclass);
+
+
+--
+-- Name: cancellation cancellation_id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation ALTER COLUMN cancellation_id SET DEFAULT nextval('public.cancellation_cancellation_id_seq'::regclass);
+
+
+--
+-- Name: delay delay_id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.delay ALTER COLUMN delay_id SET DEFAULT nextval('public.delay_delay_id_seq'::regclass);
+
+
+--
+-- Name: flight flight_id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.flight ALTER COLUMN flight_id SET DEFAULT nextval('public.flight_flight_id_seq'::regclass);
+
+
+--
+-- Data for Name: aircraft; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.aircraft (aircraft_id, tail_number, model, manufacturer, capacity, airline_id) FROM stdin;
+1	FS000001	737-800	Boeing	189	1
+2	FS000002	A320-200	Airbus	180	2
+3	FS000003	737 MAX 8	Boeing	178	3
+4	FS000004	A321neo	Airbus	200	4
+5	FS000005	787-9	Boeing	290	5
+6	FS000006	737-800	Boeing	189	6
+7	FS000007	A320-200	Airbus	180	7
+8	FS000008	737 MAX 8	Boeing	178	8
+9	FS000009	A321neo	Airbus	200	9
+10	FS000010	787-9	Boeing	290	10
+11	FS000011	737-800	Boeing	189	11
+12	FS000012	A320-200	Airbus	180	12
+13	FS000013	737 MAX 8	Boeing	178	1
+14	FS000014	A321neo	Airbus	200	2
+15	FS000015	787-9	Boeing	290	3
+16	FS000016	737-800	Boeing	189	4
+17	FS000017	A320-200	Airbus	180	5
+18	FS000018	737 MAX 8	Boeing	178	6
+19	FS000019	A321neo	Airbus	200	7
+20	FS000020	787-9	Boeing	290	8
+21	FS000021	737-800	Boeing	189	9
+22	FS000022	A320-200	Airbus	180	10
+23	FS000023	737 MAX 8	Boeing	178	11
+24	FS000024	A321neo	Airbus	200	12
+25	FS000025	787-9	Boeing	290	1
+26	FS000026	737-800	Boeing	189	2
+27	FS000027	A320-200	Airbus	180	3
+28	FS000028	737 MAX 8	Boeing	178	4
+29	FS000029	A321neo	Airbus	200	5
+30	FS000030	787-9	Boeing	290	6
+31	FS000031	737-800	Boeing	189	7
+32	FS000032	A320-200	Airbus	180	8
+33	FS000033	737 MAX 8	Boeing	178	9
+34	FS000034	A321neo	Airbus	200	10
+35	FS000035	787-9	Boeing	290	11
+36	FS000036	737-800	Boeing	189	12
+37	FS000037	A320-200	Airbus	180	1
+38	FS000038	737 MAX 8	Boeing	178	2
+39	FS000039	A321neo	Airbus	200	3
+40	FS000040	787-9	Boeing	290	4
+41	FS000041	737-800	Boeing	189	5
+42	FS000042	A320-200	Airbus	180	6
+43	FS000043	737 MAX 8	Boeing	178	7
+44	FS000044	A321neo	Airbus	200	8
+45	FS000045	787-9	Boeing	290	9
+46	FS000046	737-800	Boeing	189	10
+47	FS000047	A320-200	Airbus	180	11
+48	FS000048	737 MAX 8	Boeing	178	12
+49	FS000049	A321neo	Airbus	200	1
+50	FS000050	787-9	Boeing	290	2
+51	FS000051	737-800	Boeing	189	3
+52	FS000052	A320-200	Airbus	180	4
+53	FS000053	737 MAX 8	Boeing	178	5
+54	FS000054	A321neo	Airbus	200	6
+55	FS000055	787-9	Boeing	290	7
+56	FS000056	737-800	Boeing	189	8
+57	FS000057	A320-200	Airbus	180	9
+58	FS000058	737 MAX 8	Boeing	178	10
+59	FS000059	A321neo	Airbus	200	11
+60	FS000060	787-9	Boeing	290	12
+61	FS000061	737-800	Boeing	189	1
+62	FS000062	A320-200	Airbus	180	2
+63	FS000063	737 MAX 8	Boeing	178	3
+64	FS000064	A321neo	Airbus	200	4
+65	FS000065	787-9	Boeing	290	5
+66	FS000066	737-800	Boeing	189	6
+67	FS000067	A320-200	Airbus	180	7
+68	FS000068	737 MAX 8	Boeing	178	8
+69	FS000069	A321neo	Airbus	200	9
+70	FS000070	787-9	Boeing	290	10
+71	FS000071	737-800	Boeing	189	11
+72	FS000072	A320-200	Airbus	180	12
+73	FS000073	737 MAX 8	Boeing	178	1
+74	FS000074	A321neo	Airbus	200	2
+75	FS000075	787-9	Boeing	290	3
+76	FS000076	737-800	Boeing	189	4
+77	FS000077	A320-200	Airbus	180	5
+78	FS000078	737 MAX 8	Boeing	178	6
+79	FS000079	A321neo	Airbus	200	7
+80	FS000080	787-9	Boeing	290	8
+81	FS000081	737-800	Boeing	189	9
+82	FS000082	A320-200	Airbus	180	10
+83	FS000083	737 MAX 8	Boeing	178	11
+84	FS000084	A321neo	Airbus	200	12
+85	FS000085	787-9	Boeing	290	1
+86	FS000086	737-800	Boeing	189	2
+87	FS000087	A320-200	Airbus	180	3
+88	FS000088	737 MAX 8	Boeing	178	4
+89	FS000089	A321neo	Airbus	200	5
+90	FS000090	787-9	Boeing	290	6
+91	FS000091	737-800	Boeing	189	7
+92	FS000092	A320-200	Airbus	180	8
+93	FS000093	737 MAX 8	Boeing	178	9
+94	FS000094	A321neo	Airbus	200	10
+95	FS000095	787-9	Boeing	290	11
+96	FS000096	737-800	Boeing	189	12
+97	FS000097	A320-200	Airbus	180	1
+98	FS000098	737 MAX 8	Boeing	178	2
+99	FS000099	A321neo	Airbus	200	3
+100	FS000100	787-9	Boeing	290	4
+101	FS000101	737-800	Boeing	189	5
+102	FS000102	A320-200	Airbus	180	6
+103	FS000103	737 MAX 8	Boeing	178	7
+104	FS000104	A321neo	Airbus	200	8
+105	FS000105	787-9	Boeing	290	9
+106	FS000106	737-800	Boeing	189	10
+107	FS000107	A320-200	Airbus	180	11
+108	FS000108	737 MAX 8	Boeing	178	12
+109	FS000109	A321neo	Airbus	200	1
+110	FS000110	787-9	Boeing	290	2
+111	FS000111	737-800	Boeing	189	3
+112	FS000112	A320-200	Airbus	180	4
+113	FS000113	737 MAX 8	Boeing	178	5
+114	FS000114	A321neo	Airbus	200	6
+115	FS000115	787-9	Boeing	290	7
+116	FS000116	737-800	Boeing	189	8
+117	FS000117	A320-200	Airbus	180	9
+118	FS000118	737 MAX 8	Boeing	178	10
+119	FS000119	A321neo	Airbus	200	11
+120	FS000120	787-9	Boeing	290	12
+121	FS000121	737-800	Boeing	189	1
+122	FS000122	A320-200	Airbus	180	2
+123	FS000123	737 MAX 8	Boeing	178	3
+124	FS000124	A321neo	Airbus	200	4
+125	FS000125	787-9	Boeing	290	5
+126	FS000126	737-800	Boeing	189	6
+127	FS000127	A320-200	Airbus	180	7
+128	FS000128	737 MAX 8	Boeing	178	8
+129	FS000129	A321neo	Airbus	200	9
+130	FS000130	787-9	Boeing	290	10
+131	FS000131	737-800	Boeing	189	11
+132	FS000132	A320-200	Airbus	180	12
+133	FS000133	737 MAX 8	Boeing	178	1
+134	FS000134	A321neo	Airbus	200	2
+135	FS000135	787-9	Boeing	290	3
+136	FS000136	737-800	Boeing	189	4
+137	FS000137	A320-200	Airbus	180	5
+138	FS000138	737 MAX 8	Boeing	178	6
+139	FS000139	A321neo	Airbus	200	7
+140	FS000140	787-9	Boeing	290	8
+141	FS000141	737-800	Boeing	189	9
+142	FS000142	A320-200	Airbus	180	10
+143	FS000143	737 MAX 8	Boeing	178	11
+144	FS000144	A321neo	Airbus	200	12
+145	FS000145	787-9	Boeing	290	1
+146	FS000146	737-800	Boeing	189	2
+147	FS000147	A320-200	Airbus	180	3
+148	FS000148	737 MAX 8	Boeing	178	4
+149	FS000149	A321neo	Airbus	200	5
+150	FS000150	787-9	Boeing	290	6
+151	FS000151	737-800	Boeing	189	7
+152	FS000152	A320-200	Airbus	180	8
+153	FS000153	737 MAX 8	Boeing	178	9
+154	FS000154	A321neo	Airbus	200	10
+155	FS000155	787-9	Boeing	290	11
+156	FS000156	737-800	Boeing	189	12
+157	FS000157	A320-200	Airbus	180	1
+158	FS000158	737 MAX 8	Boeing	178	2
+159	FS000159	A321neo	Airbus	200	3
+160	FS000160	787-9	Boeing	290	4
+161	FS000161	737-800	Boeing	189	5
+162	FS000162	A320-200	Airbus	180	6
+163	FS000163	737 MAX 8	Boeing	178	7
+164	FS000164	A321neo	Airbus	200	8
+165	FS000165	787-9	Boeing	290	9
+166	FS000166	737-800	Boeing	189	10
+167	FS000167	A320-200	Airbus	180	11
+168	FS000168	737 MAX 8	Boeing	178	12
+169	FS000169	A321neo	Airbus	200	1
+170	FS000170	787-9	Boeing	290	2
+171	FS000171	737-800	Boeing	189	3
+172	FS000172	A320-200	Airbus	180	4
+173	FS000173	737 MAX 8	Boeing	178	5
+174	FS000174	A321neo	Airbus	200	6
+175	FS000175	787-9	Boeing	290	7
+176	FS000176	737-800	Boeing	189	8
+177	FS000177	A320-200	Airbus	180	9
+178	FS000178	737 MAX 8	Boeing	178	10
+179	FS000179	A321neo	Airbus	200	11
+180	FS000180	787-9	Boeing	290	12
+181	FS000181	737-800	Boeing	189	1
+182	FS000182	A320-200	Airbus	180	2
+183	FS000183	737 MAX 8	Boeing	178	3
+184	FS000184	A321neo	Airbus	200	4
+185	FS000185	787-9	Boeing	290	5
+186	FS000186	737-800	Boeing	189	6
+187	FS000187	A320-200	Airbus	180	7
+188	FS000188	737 MAX 8	Boeing	178	8
+189	FS000189	A321neo	Airbus	200	9
+190	FS000190	787-9	Boeing	290	10
+191	FS000191	737-800	Boeing	189	11
+192	FS000192	A320-200	Airbus	180	12
+193	FS000193	737 MAX 8	Boeing	178	1
+194	FS000194	A321neo	Airbus	200	2
+195	FS000195	787-9	Boeing	290	3
+196	FS000196	737-800	Boeing	189	4
+197	FS000197	A320-200	Airbus	180	5
+198	FS000198	737 MAX 8	Boeing	178	6
+199	FS000199	A321neo	Airbus	200	7
+200	FS000200	787-9	Boeing	290	8
+201	FS000201	737-800	Boeing	189	9
+202	FS000202	A320-200	Airbus	180	10
+203	FS000203	737 MAX 8	Boeing	178	11
+204	FS000204	A321neo	Airbus	200	12
+205	FS000205	787-9	Boeing	290	1
+206	FS000206	737-800	Boeing	189	2
+207	FS000207	A320-200	Airbus	180	3
+208	FS000208	737 MAX 8	Boeing	178	4
+209	FS000209	A321neo	Airbus	200	5
+210	FS000210	787-9	Boeing	290	6
+211	FS000211	737-800	Boeing	189	7
+212	FS000212	A320-200	Airbus	180	8
+213	FS000213	737 MAX 8	Boeing	178	9
+214	FS000214	A321neo	Airbus	200	10
+215	FS000215	787-9	Boeing	290	11
+216	FS000216	737-800	Boeing	189	12
+217	FS000217	A320-200	Airbus	180	1
+218	FS000218	737 MAX 8	Boeing	178	2
+219	FS000219	A321neo	Airbus	200	3
+220	FS000220	787-9	Boeing	290	4
+221	FS000221	737-800	Boeing	189	5
+222	FS000222	A320-200	Airbus	180	6
+223	FS000223	737 MAX 8	Boeing	178	7
+224	FS000224	A321neo	Airbus	200	8
+225	FS000225	787-9	Boeing	290	9
+226	FS000226	737-800	Boeing	189	10
+227	FS000227	A320-200	Airbus	180	11
+228	FS000228	737 MAX 8	Boeing	178	12
+229	FS000229	A321neo	Airbus	200	1
+230	FS000230	787-9	Boeing	290	2
+231	FS000231	737-800	Boeing	189	3
+232	FS000232	A320-200	Airbus	180	4
+233	FS000233	737 MAX 8	Boeing	178	5
+234	FS000234	A321neo	Airbus	200	6
+235	FS000235	787-9	Boeing	290	7
+236	FS000236	737-800	Boeing	189	8
+237	FS000237	A320-200	Airbus	180	9
+238	FS000238	737 MAX 8	Boeing	178	10
+239	FS000239	A321neo	Airbus	200	11
+240	FS000240	787-9	Boeing	290	12
+241	FS000241	737-800	Boeing	189	1
+242	FS000242	A320-200	Airbus	180	2
+243	FS000243	737 MAX 8	Boeing	178	3
+244	FS000244	A321neo	Airbus	200	4
+245	FS000245	787-9	Boeing	290	5
+246	FS000246	737-800	Boeing	189	6
+247	FS000247	A320-200	Airbus	180	7
+248	FS000248	737 MAX 8	Boeing	178	8
+249	FS000249	A321neo	Airbus	200	9
+250	FS000250	787-9	Boeing	290	10
+\.
+
+
+--
+-- Data for Name: airline; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.airline (airline_id, iata_code, icao_code, name, country) FROM stdin;
+1	AA	AAL	American Airlines	United States
+2	WN	SWA	Southwest Airlines	United States
+3	DL	DAL	Delta Air Lines	United States
+4	UA	UAL	United Airlines	United States
+5	AS	ASA	Alaska Airlines	United States
+6	B6	JBU	JetBlue Airways	United States
+7	NK	NKS	Spirit Airlines	United States
+8	F9	FFT	Frontier Airlines	United States
+9	G4	AAY	Allegiant Air	United States
+10	HA	HAL	Hawaiian Airlines	United States
+11	AC	ACA	Air Canada	Canada
+12	BA	BAW	British Airways	United Kingdom
+\.
+
+
+--
+-- Data for Name: airport; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.airport (airport_id, iata_code, name, city, country, latitude, longitude, timezone) FROM stdin;
+1	PHX	Phoenix Sky Harbor International Airport	Phoenix	United States	33.434278	-112.011583	America/Phoenix
+2	LAX	Los Angeles International Airport	Los Angeles	United States	33.941589	-118.408530	America/Los_Angeles
+3	SFO	San Francisco International Airport	San Francisco	United States	37.621313	-122.378955	America/Los_Angeles
+4	SAN	San Diego International Airport	San Diego	United States	32.733556	-117.189667	America/Los_Angeles
+5	LAS	Harry Reid International Airport	Las Vegas	United States	36.084000	-115.153700	America/Los_Angeles
+6	DEN	Denver International Airport	Denver	United States	39.856100	-104.673700	America/Denver
+7	DFW	Dallas/Fort Worth International Airport	Dallas-Fort Worth	United States	32.899800	-97.040300	America/Chicago
+8	IAH	George Bush Intercontinental Airport	Houston	United States	29.990200	-95.336800	America/Chicago
+9	AUS	Austin-Bergstrom International Airport	Austin	United States	30.197500	-97.666400	America/Chicago
+10	ORD	O'Hare International Airport	Chicago	United States	41.974200	-87.907300	America/Chicago
+11	MSP	Minneapolis-Saint Paul International Airport	Minneapolis	United States	44.884800	-93.222300	America/Chicago
+12	ATL	Hartsfield-Jackson Atlanta International Airport	Atlanta	United States	33.640700	-84.427700	America/New_York
+13	MIA	Miami International Airport	Miami	United States	25.795900	-80.287000	America/New_York
+14	MCO	Orlando International Airport	Orlando	United States	28.431200	-81.308100	America/New_York
+15	CLT	Charlotte Douglas International Airport	Charlotte	United States	35.214000	-80.943100	America/New_York
+16	JFK	John F. Kennedy International Airport	New York	United States	40.641300	-73.778100	America/New_York
+17	LGA	LaGuardia Airport	New York	United States	40.776900	-73.874000	America/New_York
+18	EWR	Newark Liberty International Airport	Newark	United States	40.689500	-74.174500	America/New_York
+19	BOS	Logan International Airport	Boston	United States	42.365600	-71.009600	America/New_York
+20	SEA	Seattle-Tacoma International Airport	Seattle	United States	47.450200	-122.308800	America/Los_Angeles
+21	PDX	Portland International Airport	Portland	United States	45.589800	-122.595100	America/Los_Angeles
+22	SLC	Salt Lake City International Airport	Salt Lake City	United States	40.789900	-111.979100	America/Denver
+23	BWI	Baltimore/Washington International Thurgood Marshall Airport	Baltimore	United States	39.177400	-76.668400	America/New_York
+24	DCA	Ronald Reagan Washington National Airport	Washington	United States	38.851200	-77.040200	America/New_York
+25	IAD	Washington Dulles International Airport	Dulles	United States	38.953100	-77.456500	America/New_York
+26	PHL	Philadelphia International Airport	Philadelphia	United States	39.874400	-75.242400	America/New_York
+27	DTW	Detroit Metropolitan Wayne County Airport	Detroit	United States	42.216200	-83.355400	America/Detroit
+28	CLE	Cleveland Hopkins International Airport	Cleveland	United States	41.411700	-81.849800	America/New_York
+29	STL	St. Louis Lambert International Airport	St. Louis	United States	38.748700	-90.370000	America/Chicago
+30	MCI	Kansas City International Airport	Kansas City	United States	39.297600	-94.713900	America/Chicago
+\.
+
+
+--
+-- Data for Name: cancellation; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.cancellation (cancellation_id, flight_id, reason_code, cancelled_at) FROM stdin;
+1	25	B	2026-07-25 11:05:00-07
+2	50	C	2026-08-19 18:10:00-07
+3	75	D	2026-09-13 07:15:00-07
+4	100	A	2026-07-08 14:20:00-07
+5	125	B	2026-08-02 21:25:00-07
+6	150	C	2026-08-27 10:30:00-07
+7	175	D	2026-09-21 17:35:00-07
+8	200	A	2026-07-16 06:40:00-07
+9	225	B	2026-08-10 13:45:00-07
+10	250	C	2026-09-04 20:50:00-07
+11	275	D	2026-09-29 09:55:00-07
+12	300	A	2026-07-24 17:00:00-07
+13	325	B	2026-08-18 06:05:00-07
+14	350	C	2026-09-12 13:10:00-07
+15	375	D	2026-07-07 20:15:00-07
+16	400	A	2026-08-01 09:20:00-07
+17	425	B	2026-08-26 16:25:00-07
+18	450	C	2026-09-20 05:30:00-07
+19	475	D	2026-07-15 12:35:00-07
+20	500	A	2026-08-09 19:40:00-07
+21	525	B	2026-09-03 08:45:00-07
+22	550	C	2026-09-28 15:50:00-07
+23	575	D	2026-07-23 04:55:00-07
+24	600	A	2026-08-17 12:00:00-07
+25	625	B	2026-09-11 19:05:00-07
+26	650	C	2026-07-06 08:10:00-07
+27	675	D	2026-07-31 15:15:00-07
+28	700	A	2026-08-25 04:20:00-07
+29	725	B	2026-09-19 11:25:00-07
+30	750	C	2026-07-14 18:30:00-07
+31	775	D	2026-08-08 07:35:00-07
+32	800	A	2026-09-02 14:40:00-07
+33	825	B	2026-09-27 21:45:00-07
+34	850	C	2026-07-22 10:50:00-07
+35	875	D	2026-08-16 17:55:00-07
+36	900	A	2026-09-10 07:00:00-07
+37	925	B	2026-07-05 14:05:00-07
+38	950	C	2026-07-30 21:10:00-07
+39	975	D	2026-08-24 10:15:00-07
+40	1000	A	2026-09-18 17:20:00-07
+41	1025	B	2026-07-13 06:25:00-07
+42	1050	C	2026-08-07 13:30:00-07
+43	1075	D	2026-09-01 20:35:00-07
+44	1100	A	2026-09-26 09:40:00-07
+45	1125	B	2026-07-21 16:45:00-07
+46	1150	C	2026-08-15 05:50:00-07
+47	1175	D	2026-09-09 12:55:00-07
+48	1200	A	2026-07-04 20:00:00-07
+49	1225	B	2026-07-29 09:05:00-07
+50	1250	C	2026-08-23 16:10:00-07
+51	1275	D	2026-09-17 05:15:00-07
+52	1300	A	2026-07-12 12:20:00-07
+53	1325	B	2026-08-06 19:25:00-07
+54	1350	C	2026-08-31 08:30:00-07
+55	1375	D	2026-09-25 15:35:00-07
+56	1400	A	2026-07-20 04:40:00-07
+57	1425	B	2026-08-14 11:45:00-07
+58	1450	C	2026-09-08 18:50:00-07
+59	1475	D	2026-07-03 07:55:00-07
+60	1500	A	2026-07-28 15:00:00-07
+61	1525	B	2026-08-22 04:05:00-07
+62	1550	C	2026-09-16 11:10:00-07
+63	1575	D	2026-07-11 18:15:00-07
+64	1600	A	2026-08-05 07:20:00-07
+65	1625	B	2026-08-30 14:25:00-07
+66	1650	C	2026-09-24 21:30:00-07
+67	1675	D	2026-07-19 10:35:00-07
+68	1700	A	2026-08-13 17:40:00-07
+69	1725	B	2026-09-07 06:45:00-07
+70	1750	C	2026-07-02 13:50:00-07
+71	1775	D	2026-07-27 20:55:00-07
+72	1800	A	2026-08-21 10:00:00-07
+73	1825	B	2026-09-15 17:05:00-07
+74	1850	C	2026-07-10 06:10:00-07
+75	1875	D	2026-08-04 13:15:00-07
+76	1900	A	2026-08-29 20:20:00-07
+77	1925	B	2026-09-23 09:25:00-07
+78	1950	C	2026-07-18 16:30:00-07
+79	1975	D	2026-08-12 05:35:00-07
+80	2000	A	2026-09-06 12:40:00-07
+81	2025	B	2026-07-01 19:45:00-07
+82	2050	C	2026-07-26 08:50:00-07
+83	2075	D	2026-08-20 15:55:00-07
+84	2100	A	2026-09-14 05:00:00-07
+85	2125	B	2026-07-09 12:05:00-07
+86	2150	C	2026-08-03 19:10:00-07
+87	2175	D	2026-08-28 08:15:00-07
+88	2200	A	2026-09-22 15:20:00-07
+89	2225	B	2026-07-17 04:25:00-07
+90	2250	C	2026-08-11 11:30:00-07
+91	2275	D	2026-09-05 18:35:00-07
+92	2300	A	2026-09-30 07:40:00-07
+93	2325	B	2026-07-25 14:45:00-07
+94	2350	C	2026-08-19 21:50:00-07
+95	2375	D	2026-09-13 10:55:00-07
+96	2400	A	2026-07-08 18:00:00-07
+97	2425	B	2026-08-02 07:05:00-07
+98	2450	C	2026-08-27 14:10:00-07
+99	2475	D	2026-09-21 21:15:00-07
+100	2500	A	2026-07-16 10:20:00-07
+101	2525	B	2026-08-10 17:25:00-07
+102	2550	C	2026-09-04 06:30:00-07
+103	2575	D	2026-09-29 13:35:00-07
+104	2600	A	2026-07-24 20:40:00-07
+105	2625	B	2026-08-18 09:45:00-07
+106	2650	C	2026-09-12 16:50:00-07
+107	2675	D	2026-07-07 05:55:00-07
+108	2700	A	2026-08-01 13:00:00-07
+109	2725	B	2026-08-26 20:05:00-07
+110	2750	C	2026-09-20 09:10:00-07
+111	2775	D	2026-07-15 16:15:00-07
+112	2800	A	2026-08-09 05:20:00-07
+113	2825	B	2026-09-03 12:25:00-07
+114	2850	C	2026-09-28 19:30:00-07
+115	2875	D	2026-07-23 08:35:00-07
+116	2900	A	2026-08-17 15:40:00-07
+117	2925	B	2026-09-11 04:45:00-07
+118	2950	C	2026-07-06 11:50:00-07
+119	2975	D	2026-07-31 18:55:00-07
+120	3000	A	2026-08-25 08:00:00-07
+121	3025	B	2026-09-19 15:05:00-07
+122	3050	C	2026-07-14 04:10:00-07
+123	3075	D	2026-08-08 11:15:00-07
+124	3100	A	2026-09-02 18:20:00-07
+125	3125	B	2026-09-27 07:25:00-07
+126	3150	C	2026-07-22 14:30:00-07
+127	3175	D	2026-08-16 21:35:00-07
+128	3200	A	2026-09-10 10:40:00-07
+129	3225	B	2026-07-05 17:45:00-07
+130	3250	C	2026-07-30 06:50:00-07
+131	3275	D	2026-08-24 13:55:00-07
+132	3300	A	2026-09-18 21:00:00-07
+133	3325	B	2026-07-13 10:05:00-07
+134	3350	C	2026-08-07 17:10:00-07
+135	3375	D	2026-09-01 06:15:00-07
+136	3400	A	2026-09-26 13:20:00-07
+137	3425	B	2026-07-21 20:25:00-07
+138	3450	C	2026-08-15 09:30:00-07
+139	3475	D	2026-09-09 16:35:00-07
+140	3500	A	2026-07-04 05:40:00-07
+141	3525	B	2026-07-29 12:45:00-07
+142	3550	C	2026-08-23 19:50:00-07
+143	3575	D	2026-09-17 08:55:00-07
+144	3600	A	2026-07-12 16:00:00-07
+145	3625	B	2026-08-06 05:05:00-07
+146	3650	C	2026-08-31 12:10:00-07
+147	3675	D	2026-09-25 19:15:00-07
+148	3700	A	2026-07-20 08:20:00-07
+149	3725	B	2026-08-14 15:25:00-07
+150	3750	C	2026-09-08 04:30:00-07
+151	3775	D	2026-07-03 11:35:00-07
+152	3800	A	2026-07-28 18:40:00-07
+153	3825	B	2026-08-22 07:45:00-07
+154	3850	C	2026-09-16 14:50:00-07
+155	3875	D	2026-07-11 21:55:00-07
+156	3900	A	2026-08-05 11:00:00-07
+157	3925	B	2026-08-30 18:05:00-07
+158	3950	C	2026-09-24 07:10:00-07
+159	3975	D	2026-07-19 14:15:00-07
+160	4000	A	2026-08-13 21:20:00-07
+161	4025	B	2026-09-07 10:25:00-07
+162	4050	C	2026-07-02 17:30:00-07
+163	4075	D	2026-07-27 06:35:00-07
+164	4100	A	2026-08-21 13:40:00-07
+165	4125	B	2026-09-15 20:45:00-07
+166	4150	C	2026-07-10 09:50:00-07
+167	4175	D	2026-08-04 16:55:00-07
+168	4200	A	2026-08-29 06:00:00-07
+169	4225	B	2026-09-23 13:05:00-07
+170	4250	C	2026-07-18 20:10:00-07
+171	4275	D	2026-08-12 09:15:00-07
+172	4300	A	2026-09-06 16:20:00-07
+173	4325	B	2026-07-01 05:25:00-07
+174	4350	C	2026-07-26 12:30:00-07
+175	4375	D	2026-08-20 19:35:00-07
+176	4400	A	2026-09-14 08:40:00-07
+177	4425	B	2026-07-09 15:45:00-07
+178	4450	C	2026-08-03 04:50:00-07
+179	4475	D	2026-08-28 11:55:00-07
+180	4500	A	2026-09-22 19:00:00-07
+181	4525	B	2026-07-17 08:05:00-07
+182	4550	C	2026-08-11 15:10:00-07
+183	4575	D	2026-09-05 04:15:00-07
+184	4600	A	2026-09-30 11:20:00-07
+185	4625	B	2026-07-25 18:25:00-07
+186	4650	C	2026-08-19 07:30:00-07
+187	4675	D	2026-09-13 14:35:00-07
+188	4700	A	2026-07-08 21:40:00-07
+189	4725	B	2026-08-02 10:45:00-07
+190	4750	C	2026-08-27 17:50:00-07
+191	4775	D	2026-09-21 06:55:00-07
+192	4800	A	2026-07-16 14:00:00-07
+193	4825	B	2026-08-10 21:05:00-07
+194	4850	C	2026-09-04 10:10:00-07
+195	4875	D	2026-09-29 17:15:00-07
+196	4900	A	2026-07-24 06:20:00-07
+197	4925	B	2026-08-18 13:25:00-07
+198	4950	C	2026-09-12 20:30:00-07
+199	4975	D	2026-07-07 09:35:00-07
+200	5000	A	2026-08-01 16:40:00-07
+\.
+
+
+--
+-- Data for Name: delay; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.delay (delay_id, flight_id, delay_category, delay_minutes, recorded_at) FROM stdin;
+1	1	Weather	17	2026-07-01 12:17:00-07
+2	2	NAS	24	2026-07-02 12:34:00-07
+3	3	Security	31	2026-07-03 12:51:00-07
+4	4	Late Aircraft	38	2026-07-04 13:08:00-07
+5	5	Carrier	45	2026-07-05 13:25:00-07
+6	6	Weather	52	2026-07-06 13:42:00-07
+7	7	NAS	59	2026-07-07 13:59:00-07
+8	8	Security	66	2026-07-08 14:16:00-07
+9	9	Late Aircraft	73	2026-07-09 14:33:00-07
+10	10	Carrier	80	2026-07-10 14:50:00-07
+11	11	Weather	87	2026-07-11 15:07:00-07
+12	12	NAS	94	2026-07-12 15:24:00-07
+13	13	Security	101	2026-07-13 15:41:00-07
+14	14	Late Aircraft	108	2026-07-14 15:58:00-07
+15	15	Carrier	115	2026-07-15 16:15:00-07
+16	16	Weather	122	2026-07-16 16:32:00-07
+17	17	NAS	129	2026-07-17 16:49:00-07
+18	18	Security	136	2026-07-18 17:06:00-07
+19	19	Late Aircraft	143	2026-07-19 17:23:00-07
+20	20	Carrier	150	2026-07-20 17:40:00-07
+21	21	Weather	157	2026-07-21 17:57:00-07
+22	22	NAS	164	2026-07-22 18:14:00-07
+23	23	Security	171	2026-07-23 18:31:00-07
+24	24	Late Aircraft	178	2026-07-24 18:48:00-07
+25	26	Weather	21	2026-07-26 19:22:00-07
+26	27	NAS	28	2026-07-27 19:39:00-07
+27	28	Security	35	2026-07-28 19:56:00-07
+28	29	Late Aircraft	42	2026-07-29 20:13:00-07
+29	30	Carrier	49	2026-07-30 20:30:00-07
+30	31	Weather	56	2026-07-31 20:47:00-07
+31	32	NAS	63	2026-08-01 21:04:00-07
+32	33	Security	70	2026-08-02 21:21:00-07
+33	34	Late Aircraft	77	2026-08-03 21:38:00-07
+34	35	Carrier	84	2026-08-04 21:55:00-07
+35	36	Weather	91	2026-08-05 22:12:00-07
+36	37	NAS	98	2026-08-06 22:29:00-07
+37	38	Security	105	2026-08-07 22:46:00-07
+38	39	Late Aircraft	112	2026-08-08 23:03:00-07
+39	40	Carrier	119	2026-08-09 23:20:00-07
+40	41	Weather	126	2026-08-10 23:37:00-07
+41	42	NAS	133	2026-08-11 23:54:00-07
+42	43	Security	140	2026-08-13 00:11:00-07
+43	44	Late Aircraft	147	2026-08-14 00:28:00-07
+44	45	Carrier	154	2026-08-15 00:45:00-07
+45	46	Weather	161	2026-08-16 01:02:00-07
+46	47	NAS	168	2026-08-17 01:19:00-07
+47	48	Security	175	2026-08-18 01:36:00-07
+48	49	Late Aircraft	11	2026-08-19 01:53:00-07
+49	51	Weather	25	2026-08-21 02:27:00-07
+50	52	NAS	32	2026-08-22 02:44:00-07
+51	53	Security	39	2026-08-23 03:01:00-07
+52	54	Late Aircraft	46	2026-08-24 03:18:00-07
+53	55	Carrier	53	2026-08-25 03:35:00-07
+54	56	Weather	60	2026-08-26 03:52:00-07
+55	57	NAS	67	2026-08-27 04:09:00-07
+56	58	Security	74	2026-08-28 04:26:00-07
+57	59	Late Aircraft	81	2026-08-29 04:43:00-07
+58	60	Carrier	88	2026-08-30 05:00:00-07
+59	61	Weather	95	2026-08-31 05:17:00-07
+60	62	NAS	102	2026-09-01 05:34:00-07
+61	63	Security	109	2026-09-02 05:51:00-07
+62	64	Late Aircraft	116	2026-09-02 12:08:00-07
+63	65	Carrier	123	2026-09-03 12:25:00-07
+64	66	Weather	130	2026-09-04 12:42:00-07
+65	67	NAS	137	2026-09-05 12:59:00-07
+66	68	Security	144	2026-09-06 13:16:00-07
+67	69	Late Aircraft	151	2026-09-07 13:33:00-07
+68	70	Carrier	158	2026-09-08 13:50:00-07
+69	71	Weather	165	2026-09-09 14:07:00-07
+70	72	NAS	172	2026-09-10 14:24:00-07
+71	73	Security	179	2026-09-11 14:41:00-07
+72	74	Late Aircraft	15	2026-09-12 14:58:00-07
+73	76	Weather	29	2026-09-14 15:32:00-07
+74	77	NAS	36	2026-09-15 15:49:00-07
+75	78	Security	43	2026-09-16 16:06:00-07
+76	79	Late Aircraft	50	2026-09-17 16:23:00-07
+77	80	Carrier	57	2026-09-18 16:40:00-07
+78	81	Weather	64	2026-09-19 16:57:00-07
+79	82	NAS	71	2026-09-20 17:14:00-07
+80	83	Security	78	2026-09-21 17:31:00-07
+81	84	Late Aircraft	85	2026-09-22 17:48:00-07
+82	85	Carrier	92	2026-09-23 18:05:00-07
+83	86	Weather	99	2026-09-24 18:22:00-07
+84	87	NAS	106	2026-09-25 18:39:00-07
+85	88	Security	113	2026-09-26 18:56:00-07
+86	89	Late Aircraft	120	2026-09-27 19:13:00-07
+87	90	Carrier	127	2026-09-28 19:30:00-07
+88	91	Weather	134	2026-09-29 19:47:00-07
+89	92	NAS	141	2026-09-30 20:04:00-07
+90	93	Security	148	2026-07-01 20:21:00-07
+91	94	Late Aircraft	155	2026-07-02 20:38:00-07
+92	95	Carrier	162	2026-07-03 20:55:00-07
+93	96	Weather	169	2026-07-04 21:12:00-07
+94	97	NAS	176	2026-07-05 21:29:00-07
+95	98	Security	12	2026-07-06 21:46:00-07
+96	99	Late Aircraft	19	2026-07-07 22:03:00-07
+97	101	Weather	33	2026-07-09 22:37:00-07
+98	102	NAS	40	2026-07-10 22:54:00-07
+99	103	Security	47	2026-07-11 23:11:00-07
+100	104	Late Aircraft	54	2026-07-12 23:28:00-07
+101	105	Carrier	61	2026-07-13 23:45:00-07
+102	106	Weather	68	2026-07-15 00:02:00-07
+103	107	NAS	75	2026-07-16 00:19:00-07
+104	108	Security	82	2026-07-17 00:36:00-07
+105	109	Late Aircraft	89	2026-07-18 00:53:00-07
+106	110	Carrier	96	2026-07-19 01:10:00-07
+107	111	Weather	103	2026-07-20 01:27:00-07
+108	112	NAS	110	2026-07-21 01:44:00-07
+109	113	Security	117	2026-07-22 02:01:00-07
+110	114	Late Aircraft	124	2026-07-23 02:18:00-07
+111	115	Carrier	131	2026-07-24 02:35:00-07
+112	116	Weather	138	2026-07-25 02:52:00-07
+113	117	NAS	145	2026-07-26 03:09:00-07
+114	118	Security	152	2026-07-27 03:26:00-07
+115	119	Late Aircraft	159	2026-07-28 03:43:00-07
+116	120	Carrier	166	2026-07-29 04:00:00-07
+117	121	Weather	173	2026-07-30 04:17:00-07
+118	122	NAS	180	2026-07-31 04:34:00-07
+119	123	Security	16	2026-08-01 04:51:00-07
+120	124	Late Aircraft	23	2026-08-02 05:08:00-07
+121	126	Weather	37	2026-08-04 05:42:00-07
+122	127	NAS	44	2026-08-05 05:59:00-07
+123	128	Security	51	2026-08-05 12:16:00-07
+124	129	Late Aircraft	58	2026-08-06 12:33:00-07
+125	130	Carrier	65	2026-08-07 12:50:00-07
+126	131	Weather	72	2026-08-08 13:07:00-07
+127	132	NAS	79	2026-08-09 13:24:00-07
+128	133	Security	86	2026-08-10 13:41:00-07
+129	134	Late Aircraft	93	2026-08-11 13:58:00-07
+130	135	Carrier	100	2026-08-12 14:15:00-07
+131	136	Weather	107	2026-08-13 14:32:00-07
+132	137	NAS	114	2026-08-14 14:49:00-07
+133	138	Security	121	2026-08-15 15:06:00-07
+134	139	Late Aircraft	128	2026-08-16 15:23:00-07
+135	140	Carrier	135	2026-08-17 15:40:00-07
+136	141	Weather	142	2026-08-18 15:57:00-07
+137	142	NAS	149	2026-08-19 16:14:00-07
+138	143	Security	156	2026-08-20 16:31:00-07
+139	144	Late Aircraft	163	2026-08-21 16:48:00-07
+140	145	Carrier	170	2026-08-22 17:05:00-07
+141	146	Weather	177	2026-08-23 17:22:00-07
+142	147	NAS	13	2026-08-24 17:39:00-07
+143	148	Security	20	2026-08-25 17:56:00-07
+144	149	Late Aircraft	27	2026-08-26 18:13:00-07
+145	151	Weather	41	2026-08-28 18:47:00-07
+146	152	NAS	48	2026-08-29 19:04:00-07
+147	153	Security	55	2026-08-30 19:21:00-07
+148	154	Late Aircraft	62	2026-08-31 19:38:00-07
+149	155	Carrier	69	2026-09-01 19:55:00-07
+150	156	Weather	76	2026-09-02 20:12:00-07
+151	157	NAS	83	2026-09-03 20:29:00-07
+152	158	Security	90	2026-09-04 20:46:00-07
+153	159	Late Aircraft	97	2026-09-05 21:03:00-07
+154	160	Carrier	104	2026-09-06 21:20:00-07
+155	161	Weather	111	2026-09-07 21:37:00-07
+156	162	NAS	118	2026-09-08 21:54:00-07
+157	163	Security	125	2026-09-09 22:11:00-07
+158	164	Late Aircraft	132	2026-09-10 22:28:00-07
+159	165	Carrier	139	2026-09-11 22:45:00-07
+160	166	Weather	146	2026-09-12 23:02:00-07
+161	167	NAS	153	2026-09-13 23:19:00-07
+162	168	Security	160	2026-09-14 23:36:00-07
+163	169	Late Aircraft	167	2026-09-15 23:53:00-07
+164	170	Carrier	174	2026-09-17 00:10:00-07
+165	171	Weather	10	2026-09-18 00:27:00-07
+166	172	NAS	17	2026-09-19 00:44:00-07
+167	173	Security	24	2026-09-20 01:01:00-07
+168	174	Late Aircraft	31	2026-09-21 01:18:00-07
+169	176	Weather	45	2026-09-23 01:52:00-07
+170	177	NAS	52	2026-09-24 02:09:00-07
+171	178	Security	59	2026-09-25 02:26:00-07
+172	179	Late Aircraft	66	2026-09-26 02:43:00-07
+173	180	Carrier	73	2026-09-27 03:00:00-07
+174	181	Weather	80	2026-09-28 03:17:00-07
+175	182	NAS	87	2026-09-29 03:34:00-07
+176	183	Security	94	2026-09-30 03:51:00-07
+177	184	Late Aircraft	101	2026-10-01 04:08:00-07
+178	185	Carrier	108	2026-07-02 04:25:00-07
+179	186	Weather	115	2026-07-03 04:42:00-07
+180	187	NAS	122	2026-07-04 04:59:00-07
+181	188	Security	129	2026-07-05 05:16:00-07
+182	189	Late Aircraft	136	2026-07-06 05:33:00-07
+183	190	Carrier	143	2026-07-07 05:50:00-07
+184	191	Weather	150	2026-07-07 12:07:00-07
+185	192	NAS	157	2026-07-08 12:24:00-07
+186	193	Security	164	2026-07-09 12:41:00-07
+187	194	Late Aircraft	171	2026-07-10 12:58:00-07
+188	195	Carrier	178	2026-07-11 13:15:00-07
+189	196	Weather	14	2026-07-12 13:32:00-07
+190	197	NAS	21	2026-07-13 13:49:00-07
+191	198	Security	28	2026-07-14 14:06:00-07
+192	199	Late Aircraft	35	2026-07-15 14:23:00-07
+193	201	Weather	49	2026-07-17 14:57:00-07
+194	202	NAS	56	2026-07-18 15:14:00-07
+195	203	Security	63	2026-07-19 15:31:00-07
+196	204	Late Aircraft	70	2026-07-20 15:48:00-07
+197	205	Carrier	77	2026-07-21 16:05:00-07
+198	206	Weather	84	2026-07-22 16:22:00-07
+199	207	NAS	91	2026-07-23 16:39:00-07
+200	208	Security	98	2026-07-24 16:56:00-07
+201	209	Late Aircraft	105	2026-07-25 17:13:00-07
+202	210	Carrier	112	2026-07-26 17:30:00-07
+203	211	Weather	119	2026-07-27 17:47:00-07
+204	212	NAS	126	2026-07-28 18:04:00-07
+205	213	Security	133	2026-07-29 18:21:00-07
+206	214	Late Aircraft	140	2026-07-30 18:38:00-07
+207	215	Carrier	147	2026-07-31 18:55:00-07
+208	216	Weather	154	2026-08-01 19:12:00-07
+209	217	NAS	161	2026-08-02 19:29:00-07
+210	218	Security	168	2026-08-03 19:46:00-07
+211	219	Late Aircraft	175	2026-08-04 20:03:00-07
+212	220	Carrier	11	2026-08-05 20:20:00-07
+213	221	Weather	18	2026-08-06 20:37:00-07
+214	222	NAS	25	2026-08-07 20:54:00-07
+215	223	Security	32	2026-08-08 21:11:00-07
+216	224	Late Aircraft	39	2026-08-09 21:28:00-07
+217	226	Weather	53	2026-08-11 22:02:00-07
+218	227	NAS	60	2026-08-12 22:19:00-07
+219	228	Security	67	2026-08-13 22:36:00-07
+220	229	Late Aircraft	74	2026-08-14 22:53:00-07
+221	230	Carrier	81	2026-08-15 23:10:00-07
+222	231	Weather	88	2026-08-16 23:27:00-07
+223	232	NAS	95	2026-08-17 23:44:00-07
+224	233	Security	102	2026-08-19 00:01:00-07
+225	234	Late Aircraft	109	2026-08-20 00:18:00-07
+226	235	Carrier	116	2026-08-21 00:35:00-07
+227	236	Weather	123	2026-08-22 00:52:00-07
+228	237	NAS	130	2026-08-23 01:09:00-07
+229	238	Security	137	2026-08-24 01:26:00-07
+230	239	Late Aircraft	144	2026-08-25 01:43:00-07
+231	240	Carrier	151	2026-08-26 02:00:00-07
+232	241	Weather	158	2026-08-27 02:17:00-07
+233	242	NAS	165	2026-08-28 02:34:00-07
+234	243	Security	172	2026-08-29 02:51:00-07
+235	244	Late Aircraft	179	2026-08-30 03:08:00-07
+236	245	Carrier	15	2026-08-31 03:25:00-07
+237	246	Weather	22	2026-09-01 03:42:00-07
+238	247	NAS	29	2026-09-02 03:59:00-07
+239	248	Security	36	2026-09-03 04:16:00-07
+240	249	Late Aircraft	43	2026-09-04 04:33:00-07
+241	251	Weather	57	2026-09-06 05:07:00-07
+242	252	NAS	64	2026-09-07 05:24:00-07
+243	253	Security	71	2026-09-08 05:41:00-07
+244	254	Late Aircraft	78	2026-09-09 05:58:00-07
+245	255	Carrier	85	2026-09-09 12:15:00-07
+246	256	Weather	92	2026-09-10 12:32:00-07
+247	257	NAS	99	2026-09-11 12:49:00-07
+248	258	Security	106	2026-09-12 13:06:00-07
+249	259	Late Aircraft	113	2026-09-13 13:23:00-07
+250	260	Carrier	120	2026-09-14 13:40:00-07
+251	261	Weather	127	2026-09-15 13:57:00-07
+252	262	NAS	134	2026-09-16 14:14:00-07
+253	263	Security	141	2026-09-17 14:31:00-07
+254	264	Late Aircraft	148	2026-09-18 14:48:00-07
+255	265	Carrier	155	2026-09-19 15:05:00-07
+256	266	Weather	162	2026-09-20 15:22:00-07
+257	267	NAS	169	2026-09-21 15:39:00-07
+258	268	Security	176	2026-09-22 15:56:00-07
+259	269	Late Aircraft	12	2026-09-23 16:13:00-07
+260	270	Carrier	19	2026-09-24 16:30:00-07
+261	271	Weather	26	2026-09-25 16:47:00-07
+262	272	NAS	33	2026-09-26 17:04:00-07
+263	273	Security	40	2026-09-27 17:21:00-07
+264	274	Late Aircraft	47	2026-09-28 17:38:00-07
+265	276	Weather	61	2026-09-30 18:12:00-07
+266	277	NAS	68	2026-07-01 18:29:00-07
+267	278	Security	75	2026-07-02 18:46:00-07
+268	279	Late Aircraft	82	2026-07-03 19:03:00-07
+269	280	Carrier	89	2026-07-04 19:20:00-07
+270	281	Weather	96	2026-07-05 19:37:00-07
+271	282	NAS	103	2026-07-06 19:54:00-07
+272	283	Security	110	2026-07-07 20:11:00-07
+273	284	Late Aircraft	117	2026-07-08 20:28:00-07
+274	285	Carrier	124	2026-07-09 20:45:00-07
+275	286	Weather	131	2026-07-10 21:02:00-07
+276	287	NAS	138	2026-07-11 21:19:00-07
+277	288	Security	145	2026-07-12 21:36:00-07
+278	289	Late Aircraft	152	2026-07-13 21:53:00-07
+279	290	Carrier	159	2026-07-14 22:10:00-07
+280	291	Weather	166	2026-07-15 22:27:00-07
+281	292	NAS	173	2026-07-16 22:44:00-07
+282	293	Security	180	2026-07-17 23:01:00-07
+283	294	Late Aircraft	16	2026-07-18 23:18:00-07
+284	295	Carrier	23	2026-07-19 23:35:00-07
+285	296	Weather	30	2026-07-20 23:52:00-07
+286	297	NAS	37	2026-07-22 00:09:00-07
+287	298	Security	44	2026-07-23 00:26:00-07
+288	299	Late Aircraft	51	2026-07-24 00:43:00-07
+289	301	Weather	65	2026-07-26 01:17:00-07
+290	302	NAS	72	2026-07-27 01:34:00-07
+291	303	Security	79	2026-07-28 01:51:00-07
+292	304	Late Aircraft	86	2026-07-29 02:08:00-07
+293	305	Carrier	93	2026-07-30 02:25:00-07
+294	306	Weather	100	2026-07-31 02:42:00-07
+295	307	NAS	107	2026-08-01 02:59:00-07
+296	308	Security	114	2026-08-02 03:16:00-07
+297	309	Late Aircraft	121	2026-08-03 03:33:00-07
+298	310	Carrier	128	2026-08-04 03:50:00-07
+299	311	Weather	135	2026-08-05 04:07:00-07
+300	312	NAS	142	2026-08-06 04:24:00-07
+301	313	Security	149	2026-08-07 04:41:00-07
+302	314	Late Aircraft	156	2026-08-08 04:58:00-07
+303	315	Carrier	163	2026-08-09 05:15:00-07
+304	316	Weather	170	2026-08-10 05:32:00-07
+305	317	NAS	177	2026-08-11 05:49:00-07
+306	318	Security	13	2026-08-11 12:06:00-07
+307	319	Late Aircraft	20	2026-08-12 12:23:00-07
+308	320	Carrier	27	2026-08-13 12:40:00-07
+309	321	Weather	34	2026-08-14 12:57:00-07
+310	322	NAS	41	2026-08-15 13:14:00-07
+311	323	Security	48	2026-08-16 13:31:00-07
+312	324	Late Aircraft	55	2026-08-17 13:48:00-07
+313	326	Weather	69	2026-08-19 14:22:00-07
+314	327	NAS	76	2026-08-20 14:39:00-07
+315	328	Security	83	2026-08-21 14:56:00-07
+316	329	Late Aircraft	90	2026-08-22 15:13:00-07
+317	330	Carrier	97	2026-08-23 15:30:00-07
+318	331	Weather	104	2026-08-24 15:47:00-07
+319	332	NAS	111	2026-08-25 16:04:00-07
+320	333	Security	118	2026-08-26 16:21:00-07
+321	334	Late Aircraft	125	2026-08-27 16:38:00-07
+322	335	Carrier	132	2026-08-28 16:55:00-07
+323	336	Weather	139	2026-08-29 17:12:00-07
+324	337	NAS	146	2026-08-30 17:29:00-07
+325	338	Security	153	2026-08-31 17:46:00-07
+326	339	Late Aircraft	160	2026-09-01 18:03:00-07
+327	340	Carrier	167	2026-09-02 18:20:00-07
+328	341	Weather	174	2026-09-03 18:37:00-07
+329	342	NAS	10	2026-09-04 18:54:00-07
+330	343	Security	17	2026-09-05 19:11:00-07
+331	344	Late Aircraft	24	2026-09-06 19:28:00-07
+332	345	Carrier	31	2026-09-07 19:45:00-07
+333	346	Weather	38	2026-09-08 20:02:00-07
+334	347	NAS	45	2026-09-09 20:19:00-07
+335	348	Security	52	2026-09-10 20:36:00-07
+336	349	Late Aircraft	59	2026-09-11 20:53:00-07
+337	351	Weather	73	2026-09-13 21:27:00-07
+338	352	NAS	80	2026-09-14 21:44:00-07
+339	353	Security	87	2026-09-15 22:01:00-07
+340	354	Late Aircraft	94	2026-09-16 22:18:00-07
+341	355	Carrier	101	2026-09-17 22:35:00-07
+342	356	Weather	108	2026-09-18 22:52:00-07
+343	357	NAS	115	2026-09-19 23:09:00-07
+344	358	Security	122	2026-09-20 23:26:00-07
+345	359	Late Aircraft	129	2026-09-21 23:43:00-07
+346	360	Carrier	136	2026-09-23 00:00:00-07
+347	361	Weather	143	2026-09-24 00:17:00-07
+348	362	NAS	150	2026-09-25 00:34:00-07
+349	363	Security	157	2026-09-26 00:51:00-07
+350	364	Late Aircraft	164	2026-09-27 01:08:00-07
+351	365	Carrier	171	2026-09-28 01:25:00-07
+352	366	Weather	178	2026-09-29 01:42:00-07
+353	367	NAS	14	2026-09-30 01:59:00-07
+354	368	Security	21	2026-10-01 02:16:00-07
+355	369	Late Aircraft	28	2026-07-02 02:33:00-07
+356	370	Carrier	35	2026-07-03 02:50:00-07
+357	371	Weather	42	2026-07-04 03:07:00-07
+358	372	NAS	49	2026-07-05 03:24:00-07
+359	373	Security	56	2026-07-06 03:41:00-07
+360	374	Late Aircraft	63	2026-07-07 03:58:00-07
+361	376	Weather	77	2026-07-09 04:32:00-07
+362	377	NAS	84	2026-07-10 04:49:00-07
+363	378	Security	91	2026-07-11 05:06:00-07
+364	379	Late Aircraft	98	2026-07-12 05:23:00-07
+365	380	Carrier	105	2026-07-13 05:40:00-07
+366	381	Weather	112	2026-07-14 05:57:00-07
+367	382	NAS	119	2026-07-14 12:14:00-07
+368	383	Security	126	2026-07-15 12:31:00-07
+369	384	Late Aircraft	133	2026-07-16 12:48:00-07
+370	385	Carrier	140	2026-07-17 13:05:00-07
+371	386	Weather	147	2026-07-18 13:22:00-07
+372	387	NAS	154	2026-07-19 13:39:00-07
+373	388	Security	161	2026-07-20 13:56:00-07
+374	389	Late Aircraft	168	2026-07-21 14:13:00-07
+375	390	Carrier	175	2026-07-22 14:30:00-07
+376	391	Weather	11	2026-07-23 14:47:00-07
+377	392	NAS	18	2026-07-24 15:04:00-07
+378	393	Security	25	2026-07-25 15:21:00-07
+379	394	Late Aircraft	32	2026-07-26 15:38:00-07
+380	395	Carrier	39	2026-07-27 15:55:00-07
+381	396	Weather	46	2026-07-28 16:12:00-07
+382	397	NAS	53	2026-07-29 16:29:00-07
+383	398	Security	60	2026-07-30 16:46:00-07
+384	399	Late Aircraft	67	2026-07-31 17:03:00-07
+385	401	Weather	81	2026-08-02 17:37:00-07
+386	402	NAS	88	2026-08-03 17:54:00-07
+387	403	Security	95	2026-08-04 18:11:00-07
+388	404	Late Aircraft	102	2026-08-05 18:28:00-07
+389	405	Carrier	109	2026-08-06 18:45:00-07
+390	406	Weather	116	2026-08-07 19:02:00-07
+391	407	NAS	123	2026-08-08 19:19:00-07
+392	408	Security	130	2026-08-09 19:36:00-07
+393	409	Late Aircraft	137	2026-08-10 19:53:00-07
+394	410	Carrier	144	2026-08-11 20:10:00-07
+395	411	Weather	151	2026-08-12 20:27:00-07
+396	412	NAS	158	2026-08-13 20:44:00-07
+397	413	Security	165	2026-08-14 21:01:00-07
+398	414	Late Aircraft	172	2026-08-15 21:18:00-07
+399	415	Carrier	179	2026-08-16 21:35:00-07
+400	416	Weather	15	2026-08-17 21:52:00-07
+401	417	NAS	22	2026-08-18 22:09:00-07
+402	418	Security	29	2026-08-19 22:26:00-07
+403	419	Late Aircraft	36	2026-08-20 22:43:00-07
+404	420	Carrier	43	2026-08-21 23:00:00-07
+405	421	Weather	50	2026-08-22 23:17:00-07
+406	422	NAS	57	2026-08-23 23:34:00-07
+407	423	Security	64	2026-08-24 23:51:00-07
+408	424	Late Aircraft	71	2026-08-26 00:08:00-07
+409	426	Weather	85	2026-08-28 00:42:00-07
+410	427	NAS	92	2026-08-29 00:59:00-07
+411	428	Security	99	2026-08-30 01:16:00-07
+412	429	Late Aircraft	106	2026-08-31 01:33:00-07
+413	430	Carrier	113	2026-09-01 01:50:00-07
+414	431	Weather	120	2026-09-02 02:07:00-07
+415	432	NAS	127	2026-09-03 02:24:00-07
+416	433	Security	134	2026-09-04 02:41:00-07
+417	434	Late Aircraft	141	2026-09-05 02:58:00-07
+418	435	Carrier	148	2026-09-06 03:15:00-07
+419	436	Weather	155	2026-09-07 03:32:00-07
+420	437	NAS	162	2026-09-08 03:49:00-07
+421	438	Security	169	2026-09-09 04:06:00-07
+422	439	Late Aircraft	176	2026-09-10 04:23:00-07
+423	440	Carrier	12	2026-09-11 04:40:00-07
+424	441	Weather	19	2026-09-12 04:57:00-07
+425	442	NAS	26	2026-09-13 05:14:00-07
+426	443	Security	33	2026-09-14 05:31:00-07
+427	444	Late Aircraft	40	2026-09-15 05:48:00-07
+428	445	Carrier	47	2026-09-15 12:05:00-07
+429	446	Weather	54	2026-09-16 12:22:00-07
+430	447	NAS	61	2026-09-17 12:39:00-07
+431	448	Security	68	2026-09-18 12:56:00-07
+432	449	Late Aircraft	75	2026-09-19 13:13:00-07
+433	451	Weather	89	2026-09-21 13:47:00-07
+434	452	NAS	96	2026-09-22 14:04:00-07
+435	453	Security	103	2026-09-23 14:21:00-07
+436	454	Late Aircraft	110	2026-09-24 14:38:00-07
+437	455	Carrier	117	2026-09-25 14:55:00-07
+438	456	Weather	124	2026-09-26 15:12:00-07
+439	457	NAS	131	2026-09-27 15:29:00-07
+440	458	Security	138	2026-09-28 15:46:00-07
+441	459	Late Aircraft	145	2026-09-29 16:03:00-07
+442	460	Carrier	152	2026-09-30 16:20:00-07
+443	461	Weather	159	2026-07-01 16:37:00-07
+444	462	NAS	166	2026-07-02 16:54:00-07
+445	463	Security	173	2026-07-03 17:11:00-07
+446	464	Late Aircraft	180	2026-07-04 17:28:00-07
+447	465	Carrier	16	2026-07-05 17:45:00-07
+448	466	Weather	23	2026-07-06 18:02:00-07
+449	467	NAS	30	2026-07-07 18:19:00-07
+450	468	Security	37	2026-07-08 18:36:00-07
+451	469	Late Aircraft	44	2026-07-09 18:53:00-07
+452	470	Carrier	51	2026-07-10 19:10:00-07
+453	471	Weather	58	2026-07-11 19:27:00-07
+454	472	NAS	65	2026-07-12 19:44:00-07
+455	473	Security	72	2026-07-13 20:01:00-07
+456	474	Late Aircraft	79	2026-07-14 20:18:00-07
+457	476	Weather	93	2026-07-16 20:52:00-07
+458	477	NAS	100	2026-07-17 21:09:00-07
+459	478	Security	107	2026-07-18 21:26:00-07
+460	479	Late Aircraft	114	2026-07-19 21:43:00-07
+461	480	Carrier	121	2026-07-20 22:00:00-07
+462	481	Weather	128	2026-07-21 22:17:00-07
+463	482	NAS	135	2026-07-22 22:34:00-07
+464	483	Security	142	2026-07-23 22:51:00-07
+465	484	Late Aircraft	149	2026-07-24 23:08:00-07
+466	485	Carrier	156	2026-07-25 23:25:00-07
+467	486	Weather	163	2026-07-26 23:42:00-07
+468	487	NAS	170	2026-07-27 23:59:00-07
+469	488	Security	177	2026-07-29 00:16:00-07
+470	489	Late Aircraft	13	2026-07-30 00:33:00-07
+471	490	Carrier	20	2026-07-31 00:50:00-07
+472	491	Weather	27	2026-08-01 01:07:00-07
+473	492	NAS	34	2026-08-02 01:24:00-07
+474	493	Security	41	2026-08-03 01:41:00-07
+475	494	Late Aircraft	48	2026-08-04 01:58:00-07
+476	495	Carrier	55	2026-08-05 02:15:00-07
+477	496	Weather	62	2026-08-06 02:32:00-07
+478	497	NAS	69	2026-08-07 02:49:00-07
+479	498	Security	76	2026-08-08 03:06:00-07
+480	499	Late Aircraft	83	2026-08-09 03:23:00-07
+481	501	Weather	97	2026-08-11 03:57:00-07
+482	502	NAS	104	2026-08-12 04:14:00-07
+483	503	Security	111	2026-08-13 04:31:00-07
+484	504	Late Aircraft	118	2026-08-14 04:48:00-07
+485	505	Carrier	125	2026-08-15 05:05:00-07
+486	506	Weather	132	2026-08-16 05:22:00-07
+487	507	NAS	139	2026-08-17 05:39:00-07
+488	508	Security	146	2026-08-18 05:56:00-07
+489	509	Late Aircraft	153	2026-08-18 12:13:00-07
+490	510	Carrier	160	2026-08-19 12:30:00-07
+491	511	Weather	167	2026-08-20 12:47:00-07
+492	512	NAS	174	2026-08-21 13:04:00-07
+493	513	Security	10	2026-08-22 13:21:00-07
+494	514	Late Aircraft	17	2026-08-23 13:38:00-07
+495	515	Carrier	24	2026-08-24 13:55:00-07
+496	516	Weather	31	2026-08-25 14:12:00-07
+497	517	NAS	38	2026-08-26 14:29:00-07
+498	518	Security	45	2026-08-27 14:46:00-07
+499	519	Late Aircraft	52	2026-08-28 15:03:00-07
+500	520	Carrier	59	2026-08-29 15:20:00-07
+501	521	Weather	66	2026-08-30 15:37:00-07
+502	522	NAS	73	2026-08-31 15:54:00-07
+503	523	Security	80	2026-09-01 16:11:00-07
+504	524	Late Aircraft	87	2026-09-02 16:28:00-07
+505	526	Weather	101	2026-09-04 17:02:00-07
+506	527	NAS	108	2026-09-05 17:19:00-07
+507	528	Security	115	2026-09-06 17:36:00-07
+508	529	Late Aircraft	122	2026-09-07 17:53:00-07
+509	530	Carrier	129	2026-09-08 18:10:00-07
+510	531	Weather	136	2026-09-09 18:27:00-07
+511	532	NAS	143	2026-09-10 18:44:00-07
+512	533	Security	150	2026-09-11 19:01:00-07
+513	534	Late Aircraft	157	2026-09-12 19:18:00-07
+514	535	Carrier	164	2026-09-13 19:35:00-07
+515	536	Weather	171	2026-09-14 19:52:00-07
+516	537	NAS	178	2026-09-15 20:09:00-07
+517	538	Security	14	2026-09-16 20:26:00-07
+518	539	Late Aircraft	21	2026-09-17 20:43:00-07
+519	540	Carrier	28	2026-09-18 21:00:00-07
+520	541	Weather	35	2026-09-19 21:17:00-07
+521	542	NAS	42	2026-09-20 21:34:00-07
+522	543	Security	49	2026-09-21 21:51:00-07
+523	544	Late Aircraft	56	2026-09-22 22:08:00-07
+524	545	Carrier	63	2026-09-23 22:25:00-07
+525	546	Weather	70	2026-09-24 22:42:00-07
+526	547	NAS	77	2026-09-25 22:59:00-07
+527	548	Security	84	2026-09-26 23:16:00-07
+528	549	Late Aircraft	91	2026-09-27 23:33:00-07
+529	551	Weather	105	2026-09-30 00:07:00-07
+530	552	NAS	112	2026-10-01 00:24:00-07
+531	553	Security	119	2026-07-02 00:41:00-07
+532	554	Late Aircraft	126	2026-07-03 00:58:00-07
+533	555	Carrier	133	2026-07-04 01:15:00-07
+534	556	Weather	140	2026-07-05 01:32:00-07
+535	557	NAS	147	2026-07-06 01:49:00-07
+536	558	Security	154	2026-07-07 02:06:00-07
+537	559	Late Aircraft	161	2026-07-08 02:23:00-07
+538	560	Carrier	168	2026-07-09 02:40:00-07
+539	561	Weather	175	2026-07-10 02:57:00-07
+540	562	NAS	11	2026-07-11 03:14:00-07
+541	563	Security	18	2026-07-12 03:31:00-07
+542	564	Late Aircraft	25	2026-07-13 03:48:00-07
+543	565	Carrier	32	2026-07-14 04:05:00-07
+544	566	Weather	39	2026-07-15 04:22:00-07
+545	567	NAS	46	2026-07-16 04:39:00-07
+546	568	Security	53	2026-07-17 04:56:00-07
+547	569	Late Aircraft	60	2026-07-18 05:13:00-07
+548	570	Carrier	67	2026-07-19 05:30:00-07
+549	571	Weather	74	2026-07-20 05:47:00-07
+550	572	NAS	81	2026-07-20 12:04:00-07
+551	573	Security	88	2026-07-21 12:21:00-07
+552	574	Late Aircraft	95	2026-07-22 12:38:00-07
+553	576	Weather	109	2026-07-24 13:12:00-07
+554	577	NAS	116	2026-07-25 13:29:00-07
+555	578	Security	123	2026-07-26 13:46:00-07
+556	579	Late Aircraft	130	2026-07-27 14:03:00-07
+557	580	Carrier	137	2026-07-28 14:20:00-07
+558	581	Weather	144	2026-07-29 14:37:00-07
+559	582	NAS	151	2026-07-30 14:54:00-07
+560	583	Security	158	2026-07-31 15:11:00-07
+561	584	Late Aircraft	165	2026-08-01 15:28:00-07
+562	585	Carrier	172	2026-08-02 15:45:00-07
+563	586	Weather	179	2026-08-03 16:02:00-07
+564	587	NAS	15	2026-08-04 16:19:00-07
+565	588	Security	22	2026-08-05 16:36:00-07
+566	589	Late Aircraft	29	2026-08-06 16:53:00-07
+567	590	Carrier	36	2026-08-07 17:10:00-07
+568	591	Weather	43	2026-08-08 17:27:00-07
+569	592	NAS	50	2026-08-09 17:44:00-07
+570	593	Security	57	2026-08-10 18:01:00-07
+571	594	Late Aircraft	64	2026-08-11 18:18:00-07
+572	595	Carrier	71	2026-08-12 18:35:00-07
+573	596	Weather	78	2026-08-13 18:52:00-07
+574	597	NAS	85	2026-08-14 19:09:00-07
+575	598	Security	92	2026-08-15 19:26:00-07
+576	599	Late Aircraft	99	2026-08-16 19:43:00-07
+577	601	Weather	113	2026-08-18 20:17:00-07
+578	602	NAS	120	2026-08-19 20:34:00-07
+579	603	Security	127	2026-08-20 20:51:00-07
+580	604	Late Aircraft	134	2026-08-21 21:08:00-07
+581	605	Carrier	141	2026-08-22 21:25:00-07
+582	606	Weather	148	2026-08-23 21:42:00-07
+583	607	NAS	155	2026-08-24 21:59:00-07
+584	608	Security	162	2026-08-25 22:16:00-07
+585	609	Late Aircraft	169	2026-08-26 22:33:00-07
+586	610	Carrier	176	2026-08-27 22:50:00-07
+587	611	Weather	12	2026-08-28 23:07:00-07
+588	612	NAS	19	2026-08-29 23:24:00-07
+589	613	Security	26	2026-08-30 23:41:00-07
+590	614	Late Aircraft	33	2026-08-31 23:58:00-07
+591	615	Carrier	40	2026-09-02 00:15:00-07
+592	616	Weather	47	2026-09-03 00:32:00-07
+593	617	NAS	54	2026-09-04 00:49:00-07
+594	618	Security	61	2026-09-05 01:06:00-07
+595	619	Late Aircraft	68	2026-09-06 01:23:00-07
+596	620	Carrier	75	2026-09-07 01:40:00-07
+597	621	Weather	82	2026-09-08 01:57:00-07
+598	622	NAS	89	2026-09-09 02:14:00-07
+599	623	Security	96	2026-09-10 02:31:00-07
+600	624	Late Aircraft	103	2026-09-11 02:48:00-07
+601	626	Weather	117	2026-09-13 03:22:00-07
+602	627	NAS	124	2026-09-14 03:39:00-07
+603	628	Security	131	2026-09-15 03:56:00-07
+604	629	Late Aircraft	138	2026-09-16 04:13:00-07
+605	630	Carrier	145	2026-09-17 04:30:00-07
+606	631	Weather	152	2026-09-18 04:47:00-07
+607	632	NAS	159	2026-09-19 05:04:00-07
+608	633	Security	166	2026-09-20 05:21:00-07
+609	634	Late Aircraft	173	2026-09-21 05:38:00-07
+610	635	Carrier	180	2026-09-22 05:55:00-07
+611	636	Weather	16	2026-09-22 12:12:00-07
+612	637	NAS	23	2026-09-23 12:29:00-07
+613	638	Security	30	2026-09-24 12:46:00-07
+614	639	Late Aircraft	37	2026-09-25 13:03:00-07
+615	640	Carrier	44	2026-09-26 13:20:00-07
+616	641	Weather	51	2026-09-27 13:37:00-07
+617	642	NAS	58	2026-09-28 13:54:00-07
+618	643	Security	65	2026-09-29 14:11:00-07
+619	644	Late Aircraft	72	2026-09-30 14:28:00-07
+620	645	Carrier	79	2026-07-01 14:45:00-07
+621	646	Weather	86	2026-07-02 15:02:00-07
+622	647	NAS	93	2026-07-03 15:19:00-07
+623	648	Security	100	2026-07-04 15:36:00-07
+624	649	Late Aircraft	107	2026-07-05 15:53:00-07
+625	651	Weather	121	2026-07-07 16:27:00-07
+626	652	NAS	128	2026-07-08 16:44:00-07
+627	653	Security	135	2026-07-09 17:01:00-07
+628	654	Late Aircraft	142	2026-07-10 17:18:00-07
+629	655	Carrier	149	2026-07-11 17:35:00-07
+630	656	Weather	156	2026-07-12 17:52:00-07
+631	657	NAS	163	2026-07-13 18:09:00-07
+632	658	Security	170	2026-07-14 18:26:00-07
+633	659	Late Aircraft	177	2026-07-15 18:43:00-07
+634	660	Carrier	13	2026-07-16 19:00:00-07
+635	661	Weather	20	2026-07-17 19:17:00-07
+636	662	NAS	27	2026-07-18 19:34:00-07
+637	663	Security	34	2026-07-19 19:51:00-07
+638	664	Late Aircraft	41	2026-07-20 20:08:00-07
+639	665	Carrier	48	2026-07-21 20:25:00-07
+640	666	Weather	55	2026-07-22 20:42:00-07
+641	667	NAS	62	2026-07-23 20:59:00-07
+642	668	Security	69	2026-07-24 21:16:00-07
+643	669	Late Aircraft	76	2026-07-25 21:33:00-07
+644	670	Carrier	83	2026-07-26 21:50:00-07
+645	671	Weather	90	2026-07-27 22:07:00-07
+646	672	NAS	97	2026-07-28 22:24:00-07
+647	673	Security	104	2026-07-29 22:41:00-07
+648	674	Late Aircraft	111	2026-07-30 22:58:00-07
+649	676	Weather	125	2026-08-01 23:32:00-07
+650	677	NAS	132	2026-08-02 23:49:00-07
+651	678	Security	139	2026-08-04 00:06:00-07
+652	679	Late Aircraft	146	2026-08-05 00:23:00-07
+653	680	Carrier	153	2026-08-06 00:40:00-07
+654	681	Weather	160	2026-08-07 00:57:00-07
+655	682	NAS	167	2026-08-08 01:14:00-07
+656	683	Security	174	2026-08-09 01:31:00-07
+657	684	Late Aircraft	10	2026-08-10 01:48:00-07
+658	685	Carrier	17	2026-08-11 02:05:00-07
+659	686	Weather	24	2026-08-12 02:22:00-07
+660	687	NAS	31	2026-08-13 02:39:00-07
+661	688	Security	38	2026-08-14 02:56:00-07
+662	689	Late Aircraft	45	2026-08-15 03:13:00-07
+663	690	Carrier	52	2026-08-16 03:30:00-07
+664	691	Weather	59	2026-08-17 03:47:00-07
+665	692	NAS	66	2026-08-18 04:04:00-07
+666	693	Security	73	2026-08-19 04:21:00-07
+667	694	Late Aircraft	80	2026-08-20 04:38:00-07
+668	695	Carrier	87	2026-08-21 04:55:00-07
+669	696	Weather	94	2026-08-22 05:12:00-07
+670	697	NAS	101	2026-08-23 05:29:00-07
+671	698	Security	108	2026-08-24 05:46:00-07
+672	699	Late Aircraft	115	2026-08-24 12:03:00-07
+673	701	Weather	129	2026-08-26 12:37:00-07
+674	702	NAS	136	2026-08-27 12:54:00-07
+675	703	Security	143	2026-08-28 13:11:00-07
+676	704	Late Aircraft	150	2026-08-29 13:28:00-07
+677	705	Carrier	157	2026-08-30 13:45:00-07
+678	706	Weather	164	2026-08-31 14:02:00-07
+679	707	NAS	171	2026-09-01 14:19:00-07
+680	708	Security	178	2026-09-02 14:36:00-07
+681	709	Late Aircraft	14	2026-09-03 14:53:00-07
+682	710	Carrier	21	2026-09-04 15:10:00-07
+683	711	Weather	28	2026-09-05 15:27:00-07
+684	712	NAS	35	2026-09-06 15:44:00-07
+685	713	Security	42	2026-09-07 16:01:00-07
+686	714	Late Aircraft	49	2026-09-08 16:18:00-07
+687	715	Carrier	56	2026-09-09 16:35:00-07
+688	716	Weather	63	2026-09-10 16:52:00-07
+689	717	NAS	70	2026-09-11 17:09:00-07
+690	718	Security	77	2026-09-12 17:26:00-07
+691	719	Late Aircraft	84	2026-09-13 17:43:00-07
+692	720	Carrier	91	2026-09-14 18:00:00-07
+693	721	Weather	98	2026-09-15 18:17:00-07
+694	722	NAS	105	2026-09-16 18:34:00-07
+695	723	Security	112	2026-09-17 18:51:00-07
+696	724	Late Aircraft	119	2026-09-18 19:08:00-07
+697	726	Weather	133	2026-09-20 19:42:00-07
+698	727	NAS	140	2026-09-21 19:59:00-07
+699	728	Security	147	2026-09-22 20:16:00-07
+700	729	Late Aircraft	154	2026-09-23 20:33:00-07
+701	730	Carrier	161	2026-09-24 20:50:00-07
+702	731	Weather	168	2026-09-25 21:07:00-07
+703	732	NAS	175	2026-09-26 21:24:00-07
+704	733	Security	11	2026-09-27 21:41:00-07
+705	734	Late Aircraft	18	2026-09-28 21:58:00-07
+706	735	Carrier	25	2026-09-29 22:15:00-07
+707	736	Weather	32	2026-09-30 22:32:00-07
+708	737	NAS	39	2026-07-01 22:49:00-07
+709	738	Security	46	2026-07-02 23:06:00-07
+710	739	Late Aircraft	53	2026-07-03 23:23:00-07
+711	740	Carrier	60	2026-07-04 23:40:00-07
+712	741	Weather	67	2026-07-05 23:57:00-07
+713	742	NAS	74	2026-07-07 00:14:00-07
+714	743	Security	81	2026-07-08 00:31:00-07
+715	744	Late Aircraft	88	2026-07-09 00:48:00-07
+716	745	Carrier	95	2026-07-10 01:05:00-07
+717	746	Weather	102	2026-07-11 01:22:00-07
+718	747	NAS	109	2026-07-12 01:39:00-07
+719	748	Security	116	2026-07-13 01:56:00-07
+720	749	Late Aircraft	123	2026-07-14 02:13:00-07
+721	751	Weather	137	2026-07-16 02:47:00-07
+722	752	NAS	144	2026-07-17 03:04:00-07
+723	753	Security	151	2026-07-18 03:21:00-07
+724	754	Late Aircraft	158	2026-07-19 03:38:00-07
+725	755	Carrier	165	2026-07-20 03:55:00-07
+726	756	Weather	172	2026-07-21 04:12:00-07
+727	757	NAS	179	2026-07-22 04:29:00-07
+728	758	Security	15	2026-07-23 04:46:00-07
+729	759	Late Aircraft	22	2026-07-24 05:03:00-07
+730	760	Carrier	29	2026-07-25 05:20:00-07
+731	761	Weather	36	2026-07-26 05:37:00-07
+732	762	NAS	43	2026-07-27 05:54:00-07
+733	763	Security	50	2026-07-27 12:11:00-07
+734	764	Late Aircraft	57	2026-07-28 12:28:00-07
+735	765	Carrier	64	2026-07-29 12:45:00-07
+736	766	Weather	71	2026-07-30 13:02:00-07
+737	767	NAS	78	2026-07-31 13:19:00-07
+738	768	Security	85	2026-08-01 13:36:00-07
+739	769	Late Aircraft	92	2026-08-02 13:53:00-07
+740	770	Carrier	99	2026-08-03 14:10:00-07
+741	771	Weather	106	2026-08-04 14:27:00-07
+742	772	NAS	113	2026-08-05 14:44:00-07
+743	773	Security	120	2026-08-06 15:01:00-07
+744	774	Late Aircraft	127	2026-08-07 15:18:00-07
+745	776	Weather	141	2026-08-09 15:52:00-07
+746	777	NAS	148	2026-08-10 16:09:00-07
+747	778	Security	155	2026-08-11 16:26:00-07
+748	779	Late Aircraft	162	2026-08-12 16:43:00-07
+749	780	Carrier	169	2026-08-13 17:00:00-07
+750	781	Weather	176	2026-08-14 17:17:00-07
+751	782	NAS	12	2026-08-15 17:34:00-07
+752	783	Security	19	2026-08-16 17:51:00-07
+753	784	Late Aircraft	26	2026-08-17 18:08:00-07
+754	785	Carrier	33	2026-08-18 18:25:00-07
+755	786	Weather	40	2026-08-19 18:42:00-07
+756	787	NAS	47	2026-08-20 18:59:00-07
+757	788	Security	54	2026-08-21 19:16:00-07
+758	789	Late Aircraft	61	2026-08-22 19:33:00-07
+759	790	Carrier	68	2026-08-23 19:50:00-07
+760	791	Weather	75	2026-08-24 20:07:00-07
+761	792	NAS	82	2026-08-25 20:24:00-07
+762	793	Security	89	2026-08-26 20:41:00-07
+763	794	Late Aircraft	96	2026-08-27 20:58:00-07
+764	795	Carrier	103	2026-08-28 21:15:00-07
+765	796	Weather	110	2026-08-29 21:32:00-07
+766	797	NAS	117	2026-08-30 21:49:00-07
+767	798	Security	124	2026-08-31 22:06:00-07
+768	799	Late Aircraft	131	2026-09-01 22:23:00-07
+769	801	Weather	145	2026-09-03 22:57:00-07
+770	802	NAS	152	2026-09-04 23:14:00-07
+771	803	Security	159	2026-09-05 23:31:00-07
+772	804	Late Aircraft	166	2026-09-06 23:48:00-07
+773	805	Carrier	173	2026-09-08 00:05:00-07
+774	806	Weather	180	2026-09-09 00:22:00-07
+775	807	NAS	16	2026-09-10 00:39:00-07
+776	808	Security	23	2026-09-11 00:56:00-07
+777	809	Late Aircraft	30	2026-09-12 01:13:00-07
+778	810	Carrier	37	2026-09-13 01:30:00-07
+779	811	Weather	44	2026-09-14 01:47:00-07
+780	812	NAS	51	2026-09-15 02:04:00-07
+781	813	Security	58	2026-09-16 02:21:00-07
+782	814	Late Aircraft	65	2026-09-17 02:38:00-07
+783	815	Carrier	72	2026-09-18 02:55:00-07
+784	816	Weather	79	2026-09-19 03:12:00-07
+785	817	NAS	86	2026-09-20 03:29:00-07
+786	818	Security	93	2026-09-21 03:46:00-07
+787	819	Late Aircraft	100	2026-09-22 04:03:00-07
+788	820	Carrier	107	2026-09-23 04:20:00-07
+789	821	Weather	114	2026-09-24 04:37:00-07
+790	822	NAS	121	2026-09-25 04:54:00-07
+791	823	Security	128	2026-09-26 05:11:00-07
+792	824	Late Aircraft	135	2026-09-27 05:28:00-07
+793	826	Weather	149	2026-09-28 12:02:00-07
+794	827	NAS	156	2026-09-29 12:19:00-07
+795	828	Security	163	2026-09-30 12:36:00-07
+796	829	Late Aircraft	170	2026-07-01 12:53:00-07
+797	830	Carrier	177	2026-07-02 13:10:00-07
+798	831	Weather	13	2026-07-03 13:27:00-07
+799	832	NAS	20	2026-07-04 13:44:00-07
+800	833	Security	27	2026-07-05 14:01:00-07
+801	834	Late Aircraft	34	2026-07-06 14:18:00-07
+802	835	Carrier	41	2026-07-07 14:35:00-07
+803	836	Weather	48	2026-07-08 14:52:00-07
+804	837	NAS	55	2026-07-09 15:09:00-07
+805	838	Security	62	2026-07-10 15:26:00-07
+806	839	Late Aircraft	69	2026-07-11 15:43:00-07
+807	840	Carrier	76	2026-07-12 16:00:00-07
+808	841	Weather	83	2026-07-13 16:17:00-07
+809	842	NAS	90	2026-07-14 16:34:00-07
+810	843	Security	97	2026-07-15 16:51:00-07
+811	844	Late Aircraft	104	2026-07-16 17:08:00-07
+812	845	Carrier	111	2026-07-17 17:25:00-07
+813	846	Weather	118	2026-07-18 17:42:00-07
+814	847	NAS	125	2026-07-19 17:59:00-07
+815	848	Security	132	2026-07-20 18:16:00-07
+816	849	Late Aircraft	139	2026-07-21 18:33:00-07
+817	851	Weather	153	2026-07-23 19:07:00-07
+818	852	NAS	160	2026-07-24 19:24:00-07
+819	853	Security	167	2026-07-25 19:41:00-07
+820	854	Late Aircraft	174	2026-07-26 19:58:00-07
+821	855	Carrier	10	2026-07-27 20:15:00-07
+822	856	Weather	17	2026-07-28 20:32:00-07
+823	857	NAS	24	2026-07-29 20:49:00-07
+824	858	Security	31	2026-07-30 21:06:00-07
+825	859	Late Aircraft	38	2026-07-31 21:23:00-07
+826	860	Carrier	45	2026-08-01 21:40:00-07
+827	861	Weather	52	2026-08-02 21:57:00-07
+828	862	NAS	59	2026-08-03 22:14:00-07
+829	863	Security	66	2026-08-04 22:31:00-07
+830	864	Late Aircraft	73	2026-08-05 22:48:00-07
+831	865	Carrier	80	2026-08-06 23:05:00-07
+832	866	Weather	87	2026-08-07 23:22:00-07
+833	867	NAS	94	2026-08-08 23:39:00-07
+834	868	Security	101	2026-08-09 23:56:00-07
+835	869	Late Aircraft	108	2026-08-11 00:13:00-07
+836	870	Carrier	115	2026-08-12 00:30:00-07
+837	871	Weather	122	2026-08-13 00:47:00-07
+838	872	NAS	129	2026-08-14 01:04:00-07
+839	873	Security	136	2026-08-15 01:21:00-07
+840	874	Late Aircraft	143	2026-08-16 01:38:00-07
+841	876	Weather	157	2026-08-18 02:12:00-07
+842	877	NAS	164	2026-08-19 02:29:00-07
+843	878	Security	171	2026-08-20 02:46:00-07
+844	879	Late Aircraft	178	2026-08-21 03:03:00-07
+845	880	Carrier	14	2026-08-22 03:20:00-07
+846	881	Weather	21	2026-08-23 03:37:00-07
+847	882	NAS	28	2026-08-24 03:54:00-07
+848	883	Security	35	2026-08-25 04:11:00-07
+849	884	Late Aircraft	42	2026-08-26 04:28:00-07
+850	885	Carrier	49	2026-08-27 04:45:00-07
+851	886	Weather	56	2026-08-28 05:02:00-07
+852	887	NAS	63	2026-08-29 05:19:00-07
+853	888	Security	70	2026-08-30 05:36:00-07
+854	889	Late Aircraft	77	2026-08-31 05:53:00-07
+855	890	Carrier	84	2026-08-31 12:10:00-07
+856	891	Weather	91	2026-09-01 12:27:00-07
+857	892	NAS	98	2026-09-02 12:44:00-07
+858	893	Security	105	2026-09-03 13:01:00-07
+859	894	Late Aircraft	112	2026-09-04 13:18:00-07
+860	895	Carrier	119	2026-09-05 13:35:00-07
+861	896	Weather	126	2026-09-06 13:52:00-07
+862	897	NAS	133	2026-09-07 14:09:00-07
+863	898	Security	140	2026-09-08 14:26:00-07
+864	899	Late Aircraft	147	2026-09-09 14:43:00-07
+865	901	Weather	161	2026-09-11 15:17:00-07
+866	902	NAS	168	2026-09-12 15:34:00-07
+867	903	Security	175	2026-09-13 15:51:00-07
+868	904	Late Aircraft	11	2026-09-14 16:08:00-07
+869	905	Carrier	18	2026-09-15 16:25:00-07
+870	906	Weather	25	2026-09-16 16:42:00-07
+871	907	NAS	32	2026-09-17 16:59:00-07
+872	908	Security	39	2026-09-18 17:16:00-07
+873	909	Late Aircraft	46	2026-09-19 17:33:00-07
+874	910	Carrier	53	2026-09-20 17:50:00-07
+875	911	Weather	60	2026-09-21 18:07:00-07
+876	912	NAS	67	2026-09-22 18:24:00-07
+877	913	Security	74	2026-09-23 18:41:00-07
+878	914	Late Aircraft	81	2026-09-24 18:58:00-07
+879	915	Carrier	88	2026-09-25 19:15:00-07
+880	916	Weather	95	2026-09-26 19:32:00-07
+881	917	NAS	102	2026-09-27 19:49:00-07
+882	918	Security	109	2026-09-28 20:06:00-07
+883	919	Late Aircraft	116	2026-09-29 20:23:00-07
+884	920	Carrier	123	2026-09-30 20:40:00-07
+885	921	Weather	130	2026-07-01 20:57:00-07
+886	922	NAS	137	2026-07-02 21:14:00-07
+887	923	Security	144	2026-07-03 21:31:00-07
+888	924	Late Aircraft	151	2026-07-04 21:48:00-07
+889	926	Weather	165	2026-07-06 22:22:00-07
+890	927	NAS	172	2026-07-07 22:39:00-07
+891	928	Security	179	2026-07-08 22:56:00-07
+892	929	Late Aircraft	15	2026-07-09 23:13:00-07
+893	930	Carrier	22	2026-07-10 23:30:00-07
+894	931	Weather	29	2026-07-11 23:47:00-07
+895	932	NAS	36	2026-07-13 00:04:00-07
+896	933	Security	43	2026-07-14 00:21:00-07
+897	934	Late Aircraft	50	2026-07-15 00:38:00-07
+898	935	Carrier	57	2026-07-16 00:55:00-07
+899	936	Weather	64	2026-07-17 01:12:00-07
+900	937	NAS	71	2026-07-18 01:29:00-07
+901	938	Security	78	2026-07-19 01:46:00-07
+902	939	Late Aircraft	85	2026-07-20 02:03:00-07
+903	940	Carrier	92	2026-07-21 02:20:00-07
+904	941	Weather	99	2026-07-22 02:37:00-07
+905	942	NAS	106	2026-07-23 02:54:00-07
+906	943	Security	113	2026-07-24 03:11:00-07
+907	944	Late Aircraft	120	2026-07-25 03:28:00-07
+908	945	Carrier	127	2026-07-26 03:45:00-07
+909	946	Weather	134	2026-07-27 04:02:00-07
+910	947	NAS	141	2026-07-28 04:19:00-07
+911	948	Security	148	2026-07-29 04:36:00-07
+912	949	Late Aircraft	155	2026-07-30 04:53:00-07
+913	951	Weather	169	2026-08-01 05:27:00-07
+914	952	NAS	176	2026-08-02 05:44:00-07
+915	953	Security	12	2026-08-02 12:01:00-07
+916	954	Late Aircraft	19	2026-08-03 12:18:00-07
+917	955	Carrier	26	2026-08-04 12:35:00-07
+918	956	Weather	33	2026-08-05 12:52:00-07
+919	957	NAS	40	2026-08-06 13:09:00-07
+920	958	Security	47	2026-08-07 13:26:00-07
+921	959	Late Aircraft	54	2026-08-08 13:43:00-07
+922	960	Carrier	61	2026-08-09 14:00:00-07
+923	961	Weather	68	2026-08-10 14:17:00-07
+924	962	NAS	75	2026-08-11 14:34:00-07
+925	963	Security	82	2026-08-12 14:51:00-07
+926	964	Late Aircraft	89	2026-08-13 15:08:00-07
+927	965	Carrier	96	2026-08-14 15:25:00-07
+928	966	Weather	103	2026-08-15 15:42:00-07
+929	967	NAS	110	2026-08-16 15:59:00-07
+930	968	Security	117	2026-08-17 16:16:00-07
+931	969	Late Aircraft	124	2026-08-18 16:33:00-07
+932	970	Carrier	131	2026-08-19 16:50:00-07
+933	971	Weather	138	2026-08-20 17:07:00-07
+934	972	NAS	145	2026-08-21 17:24:00-07
+935	973	Security	152	2026-08-22 17:41:00-07
+936	974	Late Aircraft	159	2026-08-23 17:58:00-07
+937	976	Weather	173	2026-08-25 18:32:00-07
+938	977	NAS	180	2026-08-26 18:49:00-07
+939	978	Security	16	2026-08-27 19:06:00-07
+940	979	Late Aircraft	23	2026-08-28 19:23:00-07
+941	980	Carrier	30	2026-08-29 19:40:00-07
+942	981	Weather	37	2026-08-30 19:57:00-07
+943	982	NAS	44	2026-08-31 20:14:00-07
+944	983	Security	51	2026-09-01 20:31:00-07
+945	984	Late Aircraft	58	2026-09-02 20:48:00-07
+946	985	Carrier	65	2026-09-03 21:05:00-07
+947	986	Weather	72	2026-09-04 21:22:00-07
+948	987	NAS	79	2026-09-05 21:39:00-07
+949	988	Security	86	2026-09-06 21:56:00-07
+950	989	Late Aircraft	93	2026-09-07 22:13:00-07
+951	990	Carrier	100	2026-09-08 22:30:00-07
+952	991	Weather	107	2026-09-09 22:47:00-07
+953	992	NAS	114	2026-09-10 23:04:00-07
+954	993	Security	121	2026-09-11 23:21:00-07
+955	994	Late Aircraft	128	2026-09-12 23:38:00-07
+956	995	Carrier	135	2026-09-13 23:55:00-07
+957	996	Weather	142	2026-09-15 00:12:00-07
+958	997	NAS	149	2026-09-16 00:29:00-07
+959	998	Security	156	2026-09-17 00:46:00-07
+960	999	Late Aircraft	163	2026-09-18 01:03:00-07
+961	1001	Weather	177	2026-09-20 01:37:00-07
+962	1002	NAS	13	2026-09-21 01:54:00-07
+963	1003	Security	20	2026-09-22 02:11:00-07
+964	1004	Late Aircraft	27	2026-09-23 02:28:00-07
+965	1005	Carrier	34	2026-09-24 02:45:00-07
+966	1006	Weather	41	2026-09-25 03:02:00-07
+967	1007	NAS	48	2026-09-26 03:19:00-07
+968	1008	Security	55	2026-09-27 03:36:00-07
+969	1009	Late Aircraft	62	2026-09-28 03:53:00-07
+970	1010	Carrier	69	2026-09-29 04:10:00-07
+971	1011	Weather	76	2026-09-30 04:27:00-07
+972	1012	NAS	83	2026-10-01 04:44:00-07
+973	1013	Security	90	2026-07-02 05:01:00-07
+974	1014	Late Aircraft	97	2026-07-03 05:18:00-07
+975	1015	Carrier	104	2026-07-04 05:35:00-07
+976	1016	Weather	111	2026-07-05 05:52:00-07
+977	1017	NAS	118	2026-07-05 12:09:00-07
+978	1018	Security	125	2026-07-06 12:26:00-07
+979	1019	Late Aircraft	132	2026-07-07 12:43:00-07
+980	1020	Carrier	139	2026-07-08 13:00:00-07
+981	1021	Weather	146	2026-07-09 13:17:00-07
+982	1022	NAS	153	2026-07-10 13:34:00-07
+983	1023	Security	160	2026-07-11 13:51:00-07
+984	1024	Late Aircraft	167	2026-07-12 14:08:00-07
+985	1026	Weather	10	2026-07-14 14:42:00-07
+986	1027	NAS	17	2026-07-15 14:59:00-07
+987	1028	Security	24	2026-07-16 15:16:00-07
+988	1029	Late Aircraft	31	2026-07-17 15:33:00-07
+989	1030	Carrier	38	2026-07-18 15:50:00-07
+990	1031	Weather	45	2026-07-19 16:07:00-07
+991	1032	NAS	52	2026-07-20 16:24:00-07
+992	1033	Security	59	2026-07-21 16:41:00-07
+993	1034	Late Aircraft	66	2026-07-22 16:58:00-07
+994	1035	Carrier	73	2026-07-23 17:15:00-07
+995	1036	Weather	80	2026-07-24 17:32:00-07
+996	1037	NAS	87	2026-07-25 17:49:00-07
+997	1038	Security	94	2026-07-26 18:06:00-07
+998	1039	Late Aircraft	101	2026-07-27 18:23:00-07
+999	1040	Carrier	108	2026-07-28 18:40:00-07
+1000	1041	Weather	115	2026-07-29 18:57:00-07
+1001	1042	NAS	122	2026-07-30 19:14:00-07
+1002	1043	Security	129	2026-07-31 19:31:00-07
+1003	1044	Late Aircraft	136	2026-08-01 19:48:00-07
+1004	1045	Carrier	143	2026-08-02 20:05:00-07
+1005	1046	Weather	150	2026-08-03 20:22:00-07
+1006	1047	NAS	157	2026-08-04 20:39:00-07
+1007	1048	Security	164	2026-08-05 20:56:00-07
+1008	1049	Late Aircraft	171	2026-08-06 21:13:00-07
+1009	1051	Weather	14	2026-08-08 21:47:00-07
+1010	1052	NAS	21	2026-08-09 22:04:00-07
+1011	1053	Security	28	2026-08-10 22:21:00-07
+1012	1054	Late Aircraft	35	2026-08-11 22:38:00-07
+1013	1055	Carrier	42	2026-08-12 22:55:00-07
+1014	1056	Weather	49	2026-08-13 23:12:00-07
+1015	1057	NAS	56	2026-08-14 23:29:00-07
+1016	1058	Security	63	2026-08-15 23:46:00-07
+1017	1059	Late Aircraft	70	2026-08-17 00:03:00-07
+1018	1060	Carrier	77	2026-08-18 00:20:00-07
+1019	1061	Weather	84	2026-08-19 00:37:00-07
+1020	1062	NAS	91	2026-08-20 00:54:00-07
+1021	1063	Security	98	2026-08-21 01:11:00-07
+1022	1064	Late Aircraft	105	2026-08-22 01:28:00-07
+1023	1065	Carrier	112	2026-08-23 01:45:00-07
+1024	1066	Weather	119	2026-08-24 02:02:00-07
+1025	1067	NAS	126	2026-08-25 02:19:00-07
+1026	1068	Security	133	2026-08-26 02:36:00-07
+1027	1069	Late Aircraft	140	2026-08-27 02:53:00-07
+1028	1070	Carrier	147	2026-08-28 03:10:00-07
+1029	1071	Weather	154	2026-08-29 03:27:00-07
+1030	1072	NAS	161	2026-08-30 03:44:00-07
+1031	1073	Security	168	2026-08-31 04:01:00-07
+1032	1074	Late Aircraft	175	2026-09-01 04:18:00-07
+1033	1076	Weather	18	2026-09-03 04:52:00-07
+1034	1077	NAS	25	2026-09-04 05:09:00-07
+1035	1078	Security	32	2026-09-05 05:26:00-07
+1036	1079	Late Aircraft	39	2026-09-06 05:43:00-07
+1037	1080	Carrier	46	2026-09-06 12:00:00-07
+1038	1081	Weather	53	2026-09-07 12:17:00-07
+1039	1082	NAS	60	2026-09-08 12:34:00-07
+1040	1083	Security	67	2026-09-09 12:51:00-07
+1041	1084	Late Aircraft	74	2026-09-10 13:08:00-07
+1042	1085	Carrier	81	2026-09-11 13:25:00-07
+1043	1086	Weather	88	2026-09-12 13:42:00-07
+1044	1087	NAS	95	2026-09-13 13:59:00-07
+1045	1088	Security	102	2026-09-14 14:16:00-07
+1046	1089	Late Aircraft	109	2026-09-15 14:33:00-07
+1047	1090	Carrier	116	2026-09-16 14:50:00-07
+1048	1091	Weather	123	2026-09-17 15:07:00-07
+1049	1092	NAS	130	2026-09-18 15:24:00-07
+1050	1093	Security	137	2026-09-19 15:41:00-07
+1051	1094	Late Aircraft	144	2026-09-20 15:58:00-07
+1052	1095	Carrier	151	2026-09-21 16:15:00-07
+1053	1096	Weather	158	2026-09-22 16:32:00-07
+1054	1097	NAS	165	2026-09-23 16:49:00-07
+1055	1098	Security	172	2026-09-24 17:06:00-07
+1056	1099	Late Aircraft	179	2026-09-25 17:23:00-07
+1057	1101	Weather	22	2026-09-27 17:57:00-07
+1058	1102	NAS	29	2026-09-28 18:14:00-07
+1059	1103	Security	36	2026-09-29 18:31:00-07
+1060	1104	Late Aircraft	43	2026-09-30 18:48:00-07
+1061	1105	Carrier	50	2026-07-01 19:05:00-07
+1062	1106	Weather	57	2026-07-02 19:22:00-07
+1063	1107	NAS	64	2026-07-03 19:39:00-07
+1064	1108	Security	71	2026-07-04 19:56:00-07
+1065	1109	Late Aircraft	78	2026-07-05 20:13:00-07
+1066	1110	Carrier	85	2026-07-06 20:30:00-07
+1067	1111	Weather	92	2026-07-07 20:47:00-07
+1068	1112	NAS	99	2026-07-08 21:04:00-07
+1069	1113	Security	106	2026-07-09 21:21:00-07
+1070	1114	Late Aircraft	113	2026-07-10 21:38:00-07
+1071	1115	Carrier	120	2026-07-11 21:55:00-07
+1072	1116	Weather	127	2026-07-12 22:12:00-07
+1073	1117	NAS	134	2026-07-13 22:29:00-07
+1074	1118	Security	141	2026-07-14 22:46:00-07
+1075	1119	Late Aircraft	148	2026-07-15 23:03:00-07
+1076	1120	Carrier	155	2026-07-16 23:20:00-07
+1077	1121	Weather	162	2026-07-17 23:37:00-07
+1078	1122	NAS	169	2026-07-18 23:54:00-07
+1079	1123	Security	176	2026-07-20 00:11:00-07
+1080	1124	Late Aircraft	12	2026-07-21 00:28:00-07
+1081	1126	Weather	26	2026-07-23 01:02:00-07
+1082	1127	NAS	33	2026-07-24 01:19:00-07
+1083	1128	Security	40	2026-07-25 01:36:00-07
+1084	1129	Late Aircraft	47	2026-07-26 01:53:00-07
+1085	1130	Carrier	54	2026-07-27 02:10:00-07
+1086	1131	Weather	61	2026-07-28 02:27:00-07
+1087	1132	NAS	68	2026-07-29 02:44:00-07
+1088	1133	Security	75	2026-07-30 03:01:00-07
+1089	1134	Late Aircraft	82	2026-07-31 03:18:00-07
+1090	1135	Carrier	89	2026-08-01 03:35:00-07
+1091	1136	Weather	96	2026-08-02 03:52:00-07
+1092	1137	NAS	103	2026-08-03 04:09:00-07
+1093	1138	Security	110	2026-08-04 04:26:00-07
+1094	1139	Late Aircraft	117	2026-08-05 04:43:00-07
+1095	1140	Carrier	124	2026-08-06 05:00:00-07
+1096	1141	Weather	131	2026-08-07 05:17:00-07
+1097	1142	NAS	138	2026-08-08 05:34:00-07
+1098	1143	Security	145	2026-08-09 05:51:00-07
+1099	1144	Late Aircraft	152	2026-08-09 12:08:00-07
+1100	1145	Carrier	159	2026-08-10 12:25:00-07
+1101	1146	Weather	166	2026-08-11 12:42:00-07
+1102	1147	NAS	173	2026-08-12 12:59:00-07
+1103	1148	Security	180	2026-08-13 13:16:00-07
+1104	1149	Late Aircraft	16	2026-08-14 13:33:00-07
+1105	1151	Weather	30	2026-08-16 14:07:00-07
+1106	1152	NAS	37	2026-08-17 14:24:00-07
+1107	1153	Security	44	2026-08-18 14:41:00-07
+1108	1154	Late Aircraft	51	2026-08-19 14:58:00-07
+1109	1155	Carrier	58	2026-08-20 15:15:00-07
+1110	1156	Weather	65	2026-08-21 15:32:00-07
+1111	1157	NAS	72	2026-08-22 15:49:00-07
+1112	1158	Security	79	2026-08-23 16:06:00-07
+1113	1159	Late Aircraft	86	2026-08-24 16:23:00-07
+1114	1160	Carrier	93	2026-08-25 16:40:00-07
+1115	1161	Weather	100	2026-08-26 16:57:00-07
+1116	1162	NAS	107	2026-08-27 17:14:00-07
+1117	1163	Security	114	2026-08-28 17:31:00-07
+1118	1164	Late Aircraft	121	2026-08-29 17:48:00-07
+1119	1165	Carrier	128	2026-08-30 18:05:00-07
+1120	1166	Weather	135	2026-08-31 18:22:00-07
+1121	1167	NAS	142	2026-09-01 18:39:00-07
+1122	1168	Security	149	2026-09-02 18:56:00-07
+1123	1169	Late Aircraft	156	2026-09-03 19:13:00-07
+1124	1170	Carrier	163	2026-09-04 19:30:00-07
+1125	1171	Weather	170	2026-09-05 19:47:00-07
+1126	1172	NAS	177	2026-09-06 20:04:00-07
+1127	1173	Security	13	2026-09-07 20:21:00-07
+1128	1174	Late Aircraft	20	2026-09-08 20:38:00-07
+1129	1176	Weather	34	2026-09-10 21:12:00-07
+1130	1177	NAS	41	2026-09-11 21:29:00-07
+1131	1178	Security	48	2026-09-12 21:46:00-07
+1132	1179	Late Aircraft	55	2026-09-13 22:03:00-07
+1133	1180	Carrier	62	2026-09-14 22:20:00-07
+1134	1181	Weather	69	2026-09-15 22:37:00-07
+1135	1182	NAS	76	2026-09-16 22:54:00-07
+1136	1183	Security	83	2026-09-17 23:11:00-07
+1137	1184	Late Aircraft	90	2026-09-18 23:28:00-07
+1138	1185	Carrier	97	2026-09-19 23:45:00-07
+1139	1186	Weather	104	2026-09-21 00:02:00-07
+1140	1187	NAS	111	2026-09-22 00:19:00-07
+1141	1188	Security	118	2026-09-23 00:36:00-07
+1142	1189	Late Aircraft	125	2026-09-24 00:53:00-07
+1143	1190	Carrier	132	2026-09-25 01:10:00-07
+1144	1191	Weather	139	2026-09-26 01:27:00-07
+1145	1192	NAS	146	2026-09-27 01:44:00-07
+1146	1193	Security	153	2026-09-28 02:01:00-07
+1147	1194	Late Aircraft	160	2026-09-29 02:18:00-07
+1148	1195	Carrier	167	2026-09-30 02:35:00-07
+1149	1196	Weather	174	2026-10-01 02:52:00-07
+1150	1197	NAS	10	2026-07-02 03:09:00-07
+1151	1198	Security	17	2026-07-03 03:26:00-07
+1152	1199	Late Aircraft	24	2026-07-04 03:43:00-07
+1153	1201	Weather	38	2026-07-06 04:17:00-07
+1154	1202	NAS	45	2026-07-07 04:34:00-07
+1155	1203	Security	52	2026-07-08 04:51:00-07
+1156	1204	Late Aircraft	59	2026-07-09 05:08:00-07
+1157	1205	Carrier	66	2026-07-10 05:25:00-07
+1158	1206	Weather	73	2026-07-11 05:42:00-07
+1159	1207	NAS	80	2026-07-12 05:59:00-07
+1160	1208	Security	87	2026-07-12 12:16:00-07
+1161	1209	Late Aircraft	94	2026-07-13 12:33:00-07
+1162	1210	Carrier	101	2026-07-14 12:50:00-07
+1163	1211	Weather	108	2026-07-15 13:07:00-07
+1164	1212	NAS	115	2026-07-16 13:24:00-07
+1165	1213	Security	122	2026-07-17 13:41:00-07
+1166	1214	Late Aircraft	129	2026-07-18 13:58:00-07
+1167	1215	Carrier	136	2026-07-19 14:15:00-07
+1168	1216	Weather	143	2026-07-20 14:32:00-07
+1169	1217	NAS	150	2026-07-21 14:49:00-07
+1170	1218	Security	157	2026-07-22 15:06:00-07
+1171	1219	Late Aircraft	164	2026-07-23 15:23:00-07
+1172	1220	Carrier	171	2026-07-24 15:40:00-07
+1173	1221	Weather	178	2026-07-25 15:57:00-07
+1174	1222	NAS	14	2026-07-26 16:14:00-07
+1175	1223	Security	21	2026-07-27 16:31:00-07
+1176	1224	Late Aircraft	28	2026-07-28 16:48:00-07
+1177	1226	Weather	42	2026-07-30 17:22:00-07
+1178	1227	NAS	49	2026-07-31 17:39:00-07
+1179	1228	Security	56	2026-08-01 17:56:00-07
+1180	1229	Late Aircraft	63	2026-08-02 18:13:00-07
+1181	1230	Carrier	70	2026-08-03 18:30:00-07
+1182	1231	Weather	77	2026-08-04 18:47:00-07
+1183	1232	NAS	84	2026-08-05 19:04:00-07
+1184	1233	Security	91	2026-08-06 19:21:00-07
+1185	1234	Late Aircraft	98	2026-08-07 19:38:00-07
+1186	1235	Carrier	105	2026-08-08 19:55:00-07
+1187	1236	Weather	112	2026-08-09 20:12:00-07
+1188	1237	NAS	119	2026-08-10 20:29:00-07
+1189	1238	Security	126	2026-08-11 20:46:00-07
+1190	1239	Late Aircraft	133	2026-08-12 21:03:00-07
+1191	1240	Carrier	140	2026-08-13 21:20:00-07
+1192	1241	Weather	147	2026-08-14 21:37:00-07
+1193	1242	NAS	154	2026-08-15 21:54:00-07
+1194	1243	Security	161	2026-08-16 22:11:00-07
+1195	1244	Late Aircraft	168	2026-08-17 22:28:00-07
+1196	1245	Carrier	175	2026-08-18 22:45:00-07
+1197	1246	Weather	11	2026-08-19 23:02:00-07
+1198	1247	NAS	18	2026-08-20 23:19:00-07
+1199	1248	Security	25	2026-08-21 23:36:00-07
+1200	1249	Late Aircraft	32	2026-08-22 23:53:00-07
+1201	1251	Weather	46	2026-08-25 00:27:00-07
+1202	1252	NAS	53	2026-08-26 00:44:00-07
+1203	1253	Security	60	2026-08-27 01:01:00-07
+1204	1254	Late Aircraft	67	2026-08-28 01:18:00-07
+1205	1255	Carrier	74	2026-08-29 01:35:00-07
+1206	1256	Weather	81	2026-08-30 01:52:00-07
+1207	1257	NAS	88	2026-08-31 02:09:00-07
+1208	1258	Security	95	2026-09-01 02:26:00-07
+1209	1259	Late Aircraft	102	2026-09-02 02:43:00-07
+1210	1260	Carrier	109	2026-09-03 03:00:00-07
+1211	1261	Weather	116	2026-09-04 03:17:00-07
+1212	1262	NAS	123	2026-09-05 03:34:00-07
+1213	1263	Security	130	2026-09-06 03:51:00-07
+1214	1264	Late Aircraft	137	2026-09-07 04:08:00-07
+1215	1265	Carrier	144	2026-09-08 04:25:00-07
+1216	1266	Weather	151	2026-09-09 04:42:00-07
+1217	1267	NAS	158	2026-09-10 04:59:00-07
+1218	1268	Security	165	2026-09-11 05:16:00-07
+1219	1269	Late Aircraft	172	2026-09-12 05:33:00-07
+1220	1270	Carrier	179	2026-09-13 05:50:00-07
+1221	1271	Weather	15	2026-09-13 12:07:00-07
+1222	1272	NAS	22	2026-09-14 12:24:00-07
+1223	1273	Security	29	2026-09-15 12:41:00-07
+1224	1274	Late Aircraft	36	2026-09-16 12:58:00-07
+1225	1276	Weather	50	2026-09-18 13:32:00-07
+1226	1277	NAS	57	2026-09-19 13:49:00-07
+1227	1278	Security	64	2026-09-20 14:06:00-07
+1228	1279	Late Aircraft	71	2026-09-21 14:23:00-07
+1229	1280	Carrier	78	2026-09-22 14:40:00-07
+1230	1281	Weather	85	2026-09-23 14:57:00-07
+1231	1282	NAS	92	2026-09-24 15:14:00-07
+1232	1283	Security	99	2026-09-25 15:31:00-07
+1233	1284	Late Aircraft	106	2026-09-26 15:48:00-07
+1234	1285	Carrier	113	2026-09-27 16:05:00-07
+1235	1286	Weather	120	2026-09-28 16:22:00-07
+1236	1287	NAS	127	2026-09-29 16:39:00-07
+1237	1288	Security	134	2026-09-30 16:56:00-07
+1238	1289	Late Aircraft	141	2026-07-01 17:13:00-07
+1239	1290	Carrier	148	2026-07-02 17:30:00-07
+1240	1291	Weather	155	2026-07-03 17:47:00-07
+1241	1292	NAS	162	2026-07-04 18:04:00-07
+1242	1293	Security	169	2026-07-05 18:21:00-07
+1243	1294	Late Aircraft	176	2026-07-06 18:38:00-07
+1244	1295	Carrier	12	2026-07-07 18:55:00-07
+1245	1296	Weather	19	2026-07-08 19:12:00-07
+1246	1297	NAS	26	2026-07-09 19:29:00-07
+1247	1298	Security	33	2026-07-10 19:46:00-07
+1248	1299	Late Aircraft	40	2026-07-11 20:03:00-07
+1249	1301	Weather	54	2026-07-13 20:37:00-07
+1250	1302	NAS	61	2026-07-14 20:54:00-07
+1251	1303	Security	68	2026-07-15 21:11:00-07
+1252	1304	Late Aircraft	75	2026-07-16 21:28:00-07
+1253	1305	Carrier	82	2026-07-17 21:45:00-07
+1254	1306	Weather	89	2026-07-18 22:02:00-07
+1255	1307	NAS	96	2026-07-19 22:19:00-07
+1256	1308	Security	103	2026-07-20 22:36:00-07
+1257	1309	Late Aircraft	110	2026-07-21 22:53:00-07
+1258	1310	Carrier	117	2026-07-22 23:10:00-07
+1259	1311	Weather	124	2026-07-23 23:27:00-07
+1260	1312	NAS	131	2026-07-24 23:44:00-07
+1261	1313	Security	138	2026-07-26 00:01:00-07
+1262	1314	Late Aircraft	145	2026-07-27 00:18:00-07
+1263	1315	Carrier	152	2026-07-28 00:35:00-07
+1264	1316	Weather	159	2026-07-29 00:52:00-07
+1265	1317	NAS	166	2026-07-30 01:09:00-07
+1266	1318	Security	173	2026-07-31 01:26:00-07
+1267	1319	Late Aircraft	180	2026-08-01 01:43:00-07
+1268	1320	Carrier	16	2026-08-02 02:00:00-07
+1269	1321	Weather	23	2026-08-03 02:17:00-07
+1270	1322	NAS	30	2026-08-04 02:34:00-07
+1271	1323	Security	37	2026-08-05 02:51:00-07
+1272	1324	Late Aircraft	44	2026-08-06 03:08:00-07
+1273	1326	Weather	58	2026-08-08 03:42:00-07
+1274	1327	NAS	65	2026-08-09 03:59:00-07
+1275	1328	Security	72	2026-08-10 04:16:00-07
+1276	1329	Late Aircraft	79	2026-08-11 04:33:00-07
+1277	1330	Carrier	86	2026-08-12 04:50:00-07
+1278	1331	Weather	93	2026-08-13 05:07:00-07
+1279	1332	NAS	100	2026-08-14 05:24:00-07
+1280	1333	Security	107	2026-08-15 05:41:00-07
+1281	1334	Late Aircraft	114	2026-08-16 05:58:00-07
+1282	1335	Carrier	121	2026-08-16 12:15:00-07
+1283	1336	Weather	128	2026-08-17 12:32:00-07
+1284	1337	NAS	135	2026-08-18 12:49:00-07
+1285	1338	Security	142	2026-08-19 13:06:00-07
+1286	1339	Late Aircraft	149	2026-08-20 13:23:00-07
+1287	1340	Carrier	156	2026-08-21 13:40:00-07
+1288	1341	Weather	163	2026-08-22 13:57:00-07
+1289	1342	NAS	170	2026-08-23 14:14:00-07
+1290	1343	Security	177	2026-08-24 14:31:00-07
+1291	1344	Late Aircraft	13	2026-08-25 14:48:00-07
+1292	1345	Carrier	20	2026-08-26 15:05:00-07
+1293	1346	Weather	27	2026-08-27 15:22:00-07
+1294	1347	NAS	34	2026-08-28 15:39:00-07
+1295	1348	Security	41	2026-08-29 15:56:00-07
+1296	1349	Late Aircraft	48	2026-08-30 16:13:00-07
+1297	1351	Weather	62	2026-09-01 16:47:00-07
+1298	1352	NAS	69	2026-09-02 17:04:00-07
+1299	1353	Security	76	2026-09-03 17:21:00-07
+1300	1354	Late Aircraft	83	2026-09-04 17:38:00-07
+1301	1355	Carrier	90	2026-09-05 17:55:00-07
+1302	1356	Weather	97	2026-09-06 18:12:00-07
+1303	1357	NAS	104	2026-09-07 18:29:00-07
+1304	1358	Security	111	2026-09-08 18:46:00-07
+1305	1359	Late Aircraft	118	2026-09-09 19:03:00-07
+1306	1360	Carrier	125	2026-09-10 19:20:00-07
+1307	1361	Weather	132	2026-09-11 19:37:00-07
+1308	1362	NAS	139	2026-09-12 19:54:00-07
+1309	1363	Security	146	2026-09-13 20:11:00-07
+1310	1364	Late Aircraft	153	2026-09-14 20:28:00-07
+1311	1365	Carrier	160	2026-09-15 20:45:00-07
+1312	1366	Weather	167	2026-09-16 21:02:00-07
+1313	1367	NAS	174	2026-09-17 21:19:00-07
+1314	1368	Security	10	2026-09-18 21:36:00-07
+1315	1369	Late Aircraft	17	2026-09-19 21:53:00-07
+1316	1370	Carrier	24	2026-09-20 22:10:00-07
+1317	1371	Weather	31	2026-09-21 22:27:00-07
+1318	1372	NAS	38	2026-09-22 22:44:00-07
+1319	1373	Security	45	2026-09-23 23:01:00-07
+1320	1374	Late Aircraft	52	2026-09-24 23:18:00-07
+1321	1376	Weather	66	2026-09-26 23:52:00-07
+1322	1377	NAS	73	2026-09-28 00:09:00-07
+1323	1378	Security	80	2026-09-29 00:26:00-07
+1324	1379	Late Aircraft	87	2026-09-30 00:43:00-07
+1325	1380	Carrier	94	2026-10-01 01:00:00-07
+1326	1381	Weather	101	2026-07-02 01:17:00-07
+1327	1382	NAS	108	2026-07-03 01:34:00-07
+1328	1383	Security	115	2026-07-04 01:51:00-07
+1329	1384	Late Aircraft	122	2026-07-05 02:08:00-07
+1330	1385	Carrier	129	2026-07-06 02:25:00-07
+1331	1386	Weather	136	2026-07-07 02:42:00-07
+1332	1387	NAS	143	2026-07-08 02:59:00-07
+1333	1388	Security	150	2026-07-09 03:16:00-07
+1334	1389	Late Aircraft	157	2026-07-10 03:33:00-07
+1335	1390	Carrier	164	2026-07-11 03:50:00-07
+1336	1391	Weather	171	2026-07-12 04:07:00-07
+1337	1392	NAS	178	2026-07-13 04:24:00-07
+1338	1393	Security	14	2026-07-14 04:41:00-07
+1339	1394	Late Aircraft	21	2026-07-15 04:58:00-07
+1340	1395	Carrier	28	2026-07-16 05:15:00-07
+1341	1396	Weather	35	2026-07-17 05:32:00-07
+1342	1397	NAS	42	2026-07-18 05:49:00-07
+1343	1398	Security	49	2026-07-18 12:06:00-07
+1344	1399	Late Aircraft	56	2026-07-19 12:23:00-07
+1345	1401	Weather	70	2026-07-21 12:57:00-07
+1346	1402	NAS	77	2026-07-22 13:14:00-07
+1347	1403	Security	84	2026-07-23 13:31:00-07
+1348	1404	Late Aircraft	91	2026-07-24 13:48:00-07
+1349	1405	Carrier	98	2026-07-25 14:05:00-07
+1350	1406	Weather	105	2026-07-26 14:22:00-07
+1351	1407	NAS	112	2026-07-27 14:39:00-07
+1352	1408	Security	119	2026-07-28 14:56:00-07
+1353	1409	Late Aircraft	126	2026-07-29 15:13:00-07
+1354	1410	Carrier	133	2026-07-30 15:30:00-07
+1355	1411	Weather	140	2026-07-31 15:47:00-07
+1356	1412	NAS	147	2026-08-01 16:04:00-07
+1357	1413	Security	154	2026-08-02 16:21:00-07
+1358	1414	Late Aircraft	161	2026-08-03 16:38:00-07
+1359	1415	Carrier	168	2026-08-04 16:55:00-07
+1360	1416	Weather	175	2026-08-05 17:12:00-07
+1361	1417	NAS	11	2026-08-06 17:29:00-07
+1362	1418	Security	18	2026-08-07 17:46:00-07
+1363	1419	Late Aircraft	25	2026-08-08 18:03:00-07
+1364	1420	Carrier	32	2026-08-09 18:20:00-07
+1365	1421	Weather	39	2026-08-10 18:37:00-07
+1366	1422	NAS	46	2026-08-11 18:54:00-07
+1367	1423	Security	53	2026-08-12 19:11:00-07
+1368	1424	Late Aircraft	60	2026-08-13 19:28:00-07
+1369	1426	Weather	74	2026-08-15 20:02:00-07
+1370	1427	NAS	81	2026-08-16 20:19:00-07
+1371	1428	Security	88	2026-08-17 20:36:00-07
+1372	1429	Late Aircraft	95	2026-08-18 20:53:00-07
+1373	1430	Carrier	102	2026-08-19 21:10:00-07
+1374	1431	Weather	109	2026-08-20 21:27:00-07
+1375	1432	NAS	116	2026-08-21 21:44:00-07
+1376	1433	Security	123	2026-08-22 22:01:00-07
+1377	1434	Late Aircraft	130	2026-08-23 22:18:00-07
+1378	1435	Carrier	137	2026-08-24 22:35:00-07
+1379	1436	Weather	144	2026-08-25 22:52:00-07
+1380	1437	NAS	151	2026-08-26 23:09:00-07
+1381	1438	Security	158	2026-08-27 23:26:00-07
+1382	1439	Late Aircraft	165	2026-08-28 23:43:00-07
+1383	1440	Carrier	172	2026-08-30 00:00:00-07
+1384	1441	Weather	179	2026-08-31 00:17:00-07
+1385	1442	NAS	15	2026-09-01 00:34:00-07
+1386	1443	Security	22	2026-09-02 00:51:00-07
+1387	1444	Late Aircraft	29	2026-09-03 01:08:00-07
+1388	1445	Carrier	36	2026-09-04 01:25:00-07
+1389	1446	Weather	43	2026-09-05 01:42:00-07
+1390	1447	NAS	50	2026-09-06 01:59:00-07
+1391	1448	Security	57	2026-09-07 02:16:00-07
+1392	1449	Late Aircraft	64	2026-09-08 02:33:00-07
+1393	1451	Weather	78	2026-09-10 03:07:00-07
+1394	1452	NAS	85	2026-09-11 03:24:00-07
+1395	1453	Security	92	2026-09-12 03:41:00-07
+1396	1454	Late Aircraft	99	2026-09-13 03:58:00-07
+1397	1455	Carrier	106	2026-09-14 04:15:00-07
+1398	1456	Weather	113	2026-09-15 04:32:00-07
+1399	1457	NAS	120	2026-09-16 04:49:00-07
+1400	1458	Security	127	2026-09-17 05:06:00-07
+1401	1459	Late Aircraft	134	2026-09-18 05:23:00-07
+1402	1460	Carrier	141	2026-09-19 05:40:00-07
+1403	1461	Weather	148	2026-09-20 05:57:00-07
+1404	1462	NAS	155	2026-09-20 12:14:00-07
+1405	1463	Security	162	2026-09-21 12:31:00-07
+1406	1464	Late Aircraft	169	2026-09-22 12:48:00-07
+1407	1465	Carrier	176	2026-09-23 13:05:00-07
+1408	1466	Weather	12	2026-09-24 13:22:00-07
+1409	1467	NAS	19	2026-09-25 13:39:00-07
+1410	1468	Security	26	2026-09-26 13:56:00-07
+1411	1469	Late Aircraft	33	2026-09-27 14:13:00-07
+1412	1470	Carrier	40	2026-09-28 14:30:00-07
+1413	1471	Weather	47	2026-09-29 14:47:00-07
+1414	1472	NAS	54	2026-09-30 15:04:00-07
+1415	1473	Security	61	2026-07-01 15:21:00-07
+1416	1474	Late Aircraft	68	2026-07-02 15:38:00-07
+1417	1476	Weather	82	2026-07-04 16:12:00-07
+1418	1477	NAS	89	2026-07-05 16:29:00-07
+1419	1478	Security	96	2026-07-06 16:46:00-07
+1420	1479	Late Aircraft	103	2026-07-07 17:03:00-07
+1421	1480	Carrier	110	2026-07-08 17:20:00-07
+1422	1481	Weather	117	2026-07-09 17:37:00-07
+1423	1482	NAS	124	2026-07-10 17:54:00-07
+1424	1483	Security	131	2026-07-11 18:11:00-07
+1425	1484	Late Aircraft	138	2026-07-12 18:28:00-07
+1426	1485	Carrier	145	2026-07-13 18:45:00-07
+1427	1486	Weather	152	2026-07-14 19:02:00-07
+1428	1487	NAS	159	2026-07-15 19:19:00-07
+1429	1488	Security	166	2026-07-16 19:36:00-07
+1430	1489	Late Aircraft	173	2026-07-17 19:53:00-07
+1431	1490	Carrier	180	2026-07-18 20:10:00-07
+1432	1491	Weather	16	2026-07-19 20:27:00-07
+1433	1492	NAS	23	2026-07-20 20:44:00-07
+1434	1493	Security	30	2026-07-21 21:01:00-07
+1435	1494	Late Aircraft	37	2026-07-22 21:18:00-07
+1436	1495	Carrier	44	2026-07-23 21:35:00-07
+1437	1496	Weather	51	2026-07-24 21:52:00-07
+1438	1497	NAS	58	2026-07-25 22:09:00-07
+1439	1498	Security	65	2026-07-26 22:26:00-07
+1440	1499	Late Aircraft	72	2026-07-27 22:43:00-07
+1441	1501	Weather	86	2026-07-29 23:17:00-07
+1442	1502	NAS	93	2026-07-30 23:34:00-07
+1443	1503	Security	100	2026-07-31 23:51:00-07
+1444	1504	Late Aircraft	107	2026-08-02 00:08:00-07
+1445	1505	Carrier	114	2026-08-03 00:25:00-07
+1446	1506	Weather	121	2026-08-04 00:42:00-07
+1447	1507	NAS	128	2026-08-05 00:59:00-07
+1448	1508	Security	135	2026-08-06 01:16:00-07
+1449	1509	Late Aircraft	142	2026-08-07 01:33:00-07
+1450	1510	Carrier	149	2026-08-08 01:50:00-07
+1451	1511	Weather	156	2026-08-09 02:07:00-07
+1452	1512	NAS	163	2026-08-10 02:24:00-07
+1453	1513	Security	170	2026-08-11 02:41:00-07
+1454	1514	Late Aircraft	177	2026-08-12 02:58:00-07
+1455	1515	Carrier	13	2026-08-13 03:15:00-07
+1456	1516	Weather	20	2026-08-14 03:32:00-07
+1457	1517	NAS	27	2026-08-15 03:49:00-07
+1458	1518	Security	34	2026-08-16 04:06:00-07
+1459	1519	Late Aircraft	41	2026-08-17 04:23:00-07
+1460	1520	Carrier	48	2026-08-18 04:40:00-07
+1461	1521	Weather	55	2026-08-19 04:57:00-07
+1462	1522	NAS	62	2026-08-20 05:14:00-07
+1463	1523	Security	69	2026-08-21 05:31:00-07
+1464	1524	Late Aircraft	76	2026-08-22 05:48:00-07
+1465	1526	Weather	90	2026-08-23 12:22:00-07
+1466	1527	NAS	97	2026-08-24 12:39:00-07
+1467	1528	Security	104	2026-08-25 12:56:00-07
+1468	1529	Late Aircraft	111	2026-08-26 13:13:00-07
+1469	1530	Carrier	118	2026-08-27 13:30:00-07
+1470	1531	Weather	125	2026-08-28 13:47:00-07
+1471	1532	NAS	132	2026-08-29 14:04:00-07
+1472	1533	Security	139	2026-08-30 14:21:00-07
+1473	1534	Late Aircraft	146	2026-08-31 14:38:00-07
+1474	1535	Carrier	153	2026-09-01 14:55:00-07
+1475	1536	Weather	160	2026-09-02 15:12:00-07
+1476	1537	NAS	167	2026-09-03 15:29:00-07
+1477	1538	Security	174	2026-09-04 15:46:00-07
+1478	1539	Late Aircraft	10	2026-09-05 16:03:00-07
+1479	1540	Carrier	17	2026-09-06 16:20:00-07
+1480	1541	Weather	24	2026-09-07 16:37:00-07
+1481	1542	NAS	31	2026-09-08 16:54:00-07
+1482	1543	Security	38	2026-09-09 17:11:00-07
+1483	1544	Late Aircraft	45	2026-09-10 17:28:00-07
+1484	1545	Carrier	52	2026-09-11 17:45:00-07
+1485	1546	Weather	59	2026-09-12 18:02:00-07
+1486	1547	NAS	66	2026-09-13 18:19:00-07
+1487	1548	Security	73	2026-09-14 18:36:00-07
+1488	1549	Late Aircraft	80	2026-09-15 18:53:00-07
+1489	1551	Weather	94	2026-09-17 19:27:00-07
+1490	1552	NAS	101	2026-09-18 19:44:00-07
+1491	1553	Security	108	2026-09-19 20:01:00-07
+1492	1554	Late Aircraft	115	2026-09-20 20:18:00-07
+1493	1555	Carrier	122	2026-09-21 20:35:00-07
+1494	1556	Weather	129	2026-09-22 20:52:00-07
+1495	1557	NAS	136	2026-09-23 21:09:00-07
+1496	1558	Security	143	2026-09-24 21:26:00-07
+1497	1559	Late Aircraft	150	2026-09-25 21:43:00-07
+1498	1560	Carrier	157	2026-09-26 22:00:00-07
+1499	1561	Weather	164	2026-09-27 22:17:00-07
+1500	1562	NAS	171	2026-09-28 22:34:00-07
+\.
+
+
+--
+-- Data for Name: flight; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+COPY public.flight (flight_id, flight_number, flight_date, airline_id, aircraft_id, origin_airport_id, dest_airport_id, scheduled_departure, scheduled_arrival, actual_departure, actual_arrival, status) FROM stdin;
+1	1001	2026-07-01	1	1	1	2	2026-07-01 06:17:00-07	2026-07-01 07:45:00-07	2026-07-01 06:34:00-07	2026-07-01 07:57:00-07	Delayed
+2	1002	2026-07-02	2	2	1	2	2026-07-02 06:34:00-07	2026-07-02 08:15:00-07	2026-07-02 06:58:00-07	2026-07-02 08:34:00-07	Delayed
+3	1003	2026-07-03	1	1	1	2	2026-07-03 06:51:00-07	2026-07-03 08:45:00-07	2026-07-03 07:22:00-07	2026-07-03 09:11:00-07	Delayed
+4	1004	2026-07-04	2	2	1	2	2026-07-04 07:08:00-07	2026-07-04 09:15:00-07	2026-07-04 07:46:00-07	2026-07-04 09:48:00-07	Delayed
+5	1005	2026-07-05	1	1	1	2	2026-07-05 07:25:00-07	2026-07-05 09:45:00-07	2026-07-05 08:10:00-07	2026-07-05 10:25:00-07	Delayed
+6	1006	2026-07-06	2	2	1	2	2026-07-06 07:42:00-07	2026-07-06 10:15:00-07	2026-07-06 08:34:00-07	2026-07-06 11:02:00-07	Delayed
+7	1007	2026-07-07	1	1	1	2	2026-07-07 07:59:00-07	2026-07-07 10:45:00-07	2026-07-07 08:58:00-07	2026-07-07 11:39:00-07	Delayed
+8	1008	2026-07-08	2	2	1	2	2026-07-08 08:16:00-07	2026-07-08 11:15:00-07	2026-07-08 09:22:00-07	2026-07-08 12:16:00-07	Delayed
+9	1009	2026-07-09	1	1	1	2	2026-07-09 08:33:00-07	2026-07-09 11:45:00-07	2026-07-09 09:46:00-07	2026-07-09 12:53:00-07	Delayed
+10	1010	2026-07-10	2	2	1	2	2026-07-10 08:50:00-07	2026-07-10 12:15:00-07	2026-07-10 10:10:00-07	2026-07-10 13:30:00-07	Delayed
+11	1011	2026-07-11	1	1	1	2	2026-07-11 09:07:00-07	2026-07-11 12:45:00-07	2026-07-11 10:34:00-07	2026-07-11 14:07:00-07	Delayed
+12	1012	2026-07-12	2	2	1	2	2026-07-12 09:24:00-07	2026-07-12 13:15:00-07	2026-07-12 10:58:00-07	2026-07-12 14:44:00-07	Delayed
+13	1013	2026-07-13	1	13	1	2	2026-07-13 09:41:00-07	2026-07-13 13:45:00-07	2026-07-13 11:22:00-07	2026-07-13 15:21:00-07	Delayed
+14	1014	2026-07-14	2	14	1	2	2026-07-14 09:58:00-07	2026-07-14 14:15:00-07	2026-07-14 11:46:00-07	2026-07-14 15:58:00-07	Delayed
+15	1015	2026-07-15	1	13	1	2	2026-07-15 10:15:00-07	2026-07-15 14:45:00-07	2026-07-15 12:10:00-07	2026-07-15 16:35:00-07	Delayed
+16	1016	2026-07-16	2	14	1	2	2026-07-16 10:32:00-07	2026-07-16 15:15:00-07	2026-07-16 12:34:00-07	2026-07-16 17:12:00-07	Delayed
+17	1017	2026-07-17	1	13	1	2	2026-07-17 10:49:00-07	2026-07-17 15:45:00-07	2026-07-17 12:58:00-07	2026-07-17 17:49:00-07	Delayed
+18	1018	2026-07-18	2	14	1	2	2026-07-18 11:06:00-07	2026-07-18 16:15:00-07	2026-07-18 13:22:00-07	2026-07-18 18:26:00-07	Delayed
+19	1019	2026-07-19	1	13	1	2	2026-07-19 11:23:00-07	2026-07-19 12:45:00-07	2026-07-19 13:46:00-07	2026-07-19 15:03:00-07	Delayed
+20	1020	2026-07-20	2	14	1	2	2026-07-20 11:40:00-07	2026-07-20 13:15:00-07	2026-07-20 14:10:00-07	2026-07-20 15:40:00-07	Delayed
+21	1021	2026-07-21	9	21	27	19	2026-07-21 11:57:00-07	2026-07-21 13:45:00-07	2026-07-21 14:34:00-07	2026-07-21 16:17:00-07	Delayed
+22	1022	2026-07-22	10	22	4	27	2026-07-22 12:14:00-07	2026-07-22 14:15:00-07	2026-07-22 14:58:00-07	2026-07-22 16:54:00-07	Delayed
+23	1023	2026-07-23	11	23	11	5	2026-07-23 12:31:00-07	2026-07-23 14:45:00-07	2026-07-23 15:22:00-07	2026-07-23 17:31:00-07	Delayed
+24	1024	2026-07-24	12	24	18	13	2026-07-24 12:48:00-07	2026-07-24 15:15:00-07	2026-07-24 15:46:00-07	2026-07-24 18:08:00-07	Delayed
+25	1025	2026-07-25	1	25	25	21	2026-07-25 13:05:00-07	2026-07-25 15:45:00-07	\N	\N	Cancelled
+26	1026	2026-07-26	2	26	2	29	2026-07-26 13:22:00-07	2026-07-26 16:15:00-07	2026-07-26 13:43:00-07	2026-07-26 16:31:00-07	Delayed
+27	1027	2026-07-27	3	27	9	7	2026-07-27 13:39:00-07	2026-07-27 16:45:00-07	2026-07-27 14:07:00-07	2026-07-27 17:08:00-07	Delayed
+28	1028	2026-07-28	4	28	16	15	2026-07-28 13:56:00-07	2026-07-28 17:15:00-07	2026-07-28 14:31:00-07	2026-07-28 17:45:00-07	Delayed
+29	1029	2026-07-29	5	29	23	24	2026-07-29 14:13:00-07	2026-07-29 17:45:00-07	2026-07-29 14:55:00-07	2026-07-29 18:22:00-07	Delayed
+30	1030	2026-07-30	6	30	30	2	2026-07-30 14:30:00-07	2026-07-30 18:15:00-07	2026-07-30 15:19:00-07	2026-07-30 18:59:00-07	Delayed
+31	1031	2026-07-31	7	31	7	10	2026-07-31 14:47:00-07	2026-07-31 18:45:00-07	2026-07-31 15:43:00-07	2026-07-31 19:36:00-07	Delayed
+32	1032	2026-08-01	8	32	14	18	2026-08-01 15:04:00-07	2026-08-01 19:15:00-07	2026-08-01 16:07:00-07	2026-08-01 20:13:00-07	Delayed
+33	1033	2026-08-02	9	33	21	26	2026-08-02 15:21:00-07	2026-08-02 19:45:00-07	2026-08-02 16:31:00-07	2026-08-02 20:50:00-07	Delayed
+34	1034	2026-08-03	10	34	28	4	2026-08-03 15:38:00-07	2026-08-03 20:15:00-07	2026-08-03 16:55:00-07	2026-08-03 21:27:00-07	Delayed
+35	1035	2026-08-04	11	35	5	12	2026-08-04 15:55:00-07	2026-08-04 20:45:00-07	2026-08-04 17:19:00-07	2026-08-04 22:04:00-07	Delayed
+36	1036	2026-08-05	12	36	12	20	2026-08-05 16:12:00-07	2026-08-05 21:15:00-07	2026-08-05 17:43:00-07	2026-08-05 22:41:00-07	Delayed
+37	1037	2026-08-06	1	37	19	28	2026-08-06 16:29:00-07	2026-08-06 17:45:00-07	2026-08-06 18:07:00-07	2026-08-06 19:18:00-07	Delayed
+38	1038	2026-08-07	2	38	26	6	2026-08-07 16:46:00-07	2026-08-07 18:15:00-07	2026-08-07 18:31:00-07	2026-08-07 19:55:00-07	Delayed
+39	1039	2026-08-08	3	39	3	14	2026-08-08 17:03:00-07	2026-08-08 18:45:00-07	2026-08-08 18:55:00-07	2026-08-08 20:32:00-07	Delayed
+40	1040	2026-08-09	4	40	10	22	2026-08-09 17:20:00-07	2026-08-09 19:15:00-07	2026-08-09 19:19:00-07	2026-08-09 21:09:00-07	Delayed
+41	1041	2026-08-10	5	41	17	30	2026-08-10 17:37:00-07	2026-08-10 19:45:00-07	2026-08-10 19:43:00-07	2026-08-10 21:46:00-07	Delayed
+42	1042	2026-08-11	6	42	24	8	2026-08-11 17:54:00-07	2026-08-11 20:15:00-07	2026-08-11 20:07:00-07	2026-08-11 22:23:00-07	Delayed
+43	1043	2026-08-12	7	43	1	16	2026-08-12 18:11:00-07	2026-08-12 20:45:00-07	2026-08-12 20:31:00-07	2026-08-12 23:00:00-07	Delayed
+44	1044	2026-08-13	8	44	8	24	2026-08-13 18:28:00-07	2026-08-13 21:15:00-07	2026-08-13 20:55:00-07	2026-08-13 23:37:00-07	Delayed
+45	1045	2026-08-14	9	45	15	2	2026-08-14 18:45:00-07	2026-08-14 21:45:00-07	2026-08-14 21:19:00-07	2026-08-15 00:14:00-07	Delayed
+46	1046	2026-08-15	10	46	22	10	2026-08-15 19:02:00-07	2026-08-15 22:15:00-07	2026-08-15 21:43:00-07	2026-08-16 00:51:00-07	Delayed
+47	1047	2026-08-16	11	47	29	18	2026-08-16 19:19:00-07	2026-08-16 22:45:00-07	2026-08-16 22:07:00-07	2026-08-17 01:28:00-07	Delayed
+48	1048	2026-08-17	12	48	6	26	2026-08-17 19:36:00-07	2026-08-17 23:15:00-07	2026-08-17 22:31:00-07	2026-08-18 02:05:00-07	Delayed
+49	1049	2026-08-18	1	49	13	4	2026-08-18 19:53:00-07	2026-08-18 23:45:00-07	2026-08-18 20:04:00-07	2026-08-18 23:51:00-07	Delayed
+50	1050	2026-08-19	2	50	20	12	2026-08-19 20:10:00-07	2026-08-20 00:15:00-07	\N	\N	Cancelled
+51	1051	2026-08-20	3	51	27	20	2026-08-20 20:27:00-07	2026-08-21 00:45:00-07	2026-08-20 20:52:00-07	2026-08-21 01:05:00-07	Delayed
+52	1052	2026-08-21	4	52	4	28	2026-08-21 20:44:00-07	2026-08-22 01:15:00-07	2026-08-21 21:16:00-07	2026-08-22 01:42:00-07	Delayed
+53	1053	2026-08-22	5	53	11	6	2026-08-22 21:01:00-07	2026-08-23 01:45:00-07	2026-08-22 21:40:00-07	2026-08-23 02:19:00-07	Delayed
+54	1054	2026-08-23	6	54	18	14	2026-08-23 21:18:00-07	2026-08-24 02:15:00-07	2026-08-23 22:04:00-07	2026-08-24 02:56:00-07	Delayed
+55	1055	2026-08-24	7	55	25	22	2026-08-24 21:35:00-07	2026-08-25 02:45:00-07	2026-08-24 22:28:00-07	2026-08-25 03:33:00-07	Delayed
+56	1056	2026-08-25	8	56	2	30	2026-08-25 21:52:00-07	2026-08-25 23:15:00-07	2026-08-25 22:52:00-07	2026-08-26 00:10:00-07	Delayed
+57	1057	2026-08-26	9	57	9	8	2026-08-26 22:09:00-07	2026-08-26 23:45:00-07	2026-08-26 23:16:00-07	2026-08-27 00:47:00-07	Delayed
+58	1058	2026-08-27	10	58	16	17	2026-08-27 22:26:00-07	2026-08-28 00:15:00-07	2026-08-27 23:40:00-07	2026-08-28 01:24:00-07	Delayed
+59	1059	2026-08-28	11	59	23	25	2026-08-28 22:43:00-07	2026-08-29 00:45:00-07	2026-08-29 00:04:00-07	2026-08-29 02:01:00-07	Delayed
+60	1060	2026-08-29	12	60	30	3	2026-08-29 23:00:00-07	2026-08-30 01:15:00-07	2026-08-30 00:28:00-07	2026-08-30 02:38:00-07	Delayed
+61	1061	2026-08-30	1	61	7	11	2026-08-30 23:17:00-07	2026-08-31 01:45:00-07	2026-08-31 00:52:00-07	2026-08-31 03:15:00-07	Delayed
+62	1062	2026-08-31	2	62	14	19	2026-08-31 23:34:00-07	2026-09-01 02:15:00-07	2026-09-01 01:16:00-07	2026-09-01 03:52:00-07	Delayed
+63	1063	2026-09-01	3	63	21	27	2026-09-01 23:51:00-07	2026-09-02 02:45:00-07	2026-09-02 01:40:00-07	2026-09-02 04:29:00-07	Delayed
+64	1064	2026-09-02	4	64	28	5	2026-09-02 06:08:00-07	2026-09-02 09:15:00-07	2026-09-02 08:04:00-07	2026-09-02 11:06:00-07	Delayed
+65	1065	2026-09-03	5	65	5	13	2026-09-03 06:25:00-07	2026-09-03 09:45:00-07	2026-09-03 08:28:00-07	2026-09-03 11:43:00-07	Delayed
+66	1066	2026-09-04	6	66	12	21	2026-09-04 06:42:00-07	2026-09-04 10:15:00-07	2026-09-04 08:52:00-07	2026-09-04 12:20:00-07	Delayed
+67	1067	2026-09-05	7	67	19	29	2026-09-05 06:59:00-07	2026-09-05 10:45:00-07	2026-09-05 09:16:00-07	2026-09-05 12:57:00-07	Delayed
+68	1068	2026-09-06	8	68	26	7	2026-09-06 07:16:00-07	2026-09-06 11:15:00-07	2026-09-06 09:40:00-07	2026-09-06 13:34:00-07	Delayed
+69	1069	2026-09-07	9	69	3	15	2026-09-07 07:33:00-07	2026-09-07 11:45:00-07	2026-09-07 10:04:00-07	2026-09-07 14:11:00-07	Delayed
+70	1070	2026-09-08	10	70	10	23	2026-09-08 07:50:00-07	2026-09-08 12:15:00-07	2026-09-08 10:28:00-07	2026-09-08 14:48:00-07	Delayed
+71	1071	2026-09-09	11	71	17	1	2026-09-09 08:07:00-07	2026-09-09 12:45:00-07	2026-09-09 10:52:00-07	2026-09-09 15:25:00-07	Delayed
+72	1072	2026-09-10	12	72	24	9	2026-09-10 08:24:00-07	2026-09-10 13:15:00-07	2026-09-10 11:16:00-07	2026-09-10 16:02:00-07	Delayed
+73	1073	2026-09-11	1	73	1	17	2026-09-11 08:41:00-07	2026-09-11 13:45:00-07	2026-09-11 11:40:00-07	2026-09-11 16:39:00-07	Delayed
+74	1074	2026-09-12	2	74	8	25	2026-09-12 08:58:00-07	2026-09-12 10:15:00-07	2026-09-12 09:13:00-07	2026-09-12 10:25:00-07	Delayed
+75	1075	2026-09-13	3	75	15	3	2026-09-13 09:15:00-07	2026-09-13 10:45:00-07	\N	\N	Cancelled
+76	1076	2026-09-14	4	76	22	11	2026-09-14 09:32:00-07	2026-09-14 11:15:00-07	2026-09-14 10:01:00-07	2026-09-14 11:39:00-07	Delayed
+77	1077	2026-09-15	5	77	29	19	2026-09-15 09:49:00-07	2026-09-15 11:45:00-07	2026-09-15 10:25:00-07	2026-09-15 12:16:00-07	Delayed
+78	1078	2026-09-16	6	78	6	27	2026-09-16 10:06:00-07	2026-09-16 12:15:00-07	2026-09-16 10:49:00-07	2026-09-16 12:53:00-07	Delayed
+79	1079	2026-09-17	7	79	13	5	2026-09-17 10:23:00-07	2026-09-17 12:45:00-07	2026-09-17 11:13:00-07	2026-09-17 13:30:00-07	Delayed
+80	1080	2026-09-18	8	80	20	13	2026-09-18 10:40:00-07	2026-09-18 13:15:00-07	2026-09-18 11:37:00-07	2026-09-18 14:07:00-07	Delayed
+81	1081	2026-09-19	9	81	27	21	2026-09-19 10:57:00-07	2026-09-19 13:45:00-07	2026-09-19 12:01:00-07	2026-09-19 14:44:00-07	Delayed
+82	1082	2026-09-20	10	82	4	29	2026-09-20 11:14:00-07	2026-09-20 14:15:00-07	2026-09-20 12:25:00-07	2026-09-20 15:21:00-07	Delayed
+83	1083	2026-09-21	11	83	11	7	2026-09-21 11:31:00-07	2026-09-21 14:45:00-07	2026-09-21 12:49:00-07	2026-09-21 15:58:00-07	Delayed
+84	1084	2026-09-22	12	84	18	15	2026-09-22 11:48:00-07	2026-09-22 15:15:00-07	2026-09-22 13:13:00-07	2026-09-22 16:35:00-07	Delayed
+85	1085	2026-09-23	1	85	25	23	2026-09-23 12:05:00-07	2026-09-23 15:45:00-07	2026-09-23 13:37:00-07	2026-09-23 17:12:00-07	Delayed
+86	1086	2026-09-24	2	86	2	1	2026-09-24 12:22:00-07	2026-09-24 16:15:00-07	2026-09-24 14:01:00-07	2026-09-24 17:49:00-07	Delayed
+87	1087	2026-09-25	3	87	9	10	2026-09-25 12:39:00-07	2026-09-25 16:45:00-07	2026-09-25 14:25:00-07	2026-09-25 18:26:00-07	Delayed
+88	1088	2026-09-26	4	88	16	18	2026-09-26 12:56:00-07	2026-09-26 17:15:00-07	2026-09-26 14:49:00-07	2026-09-26 19:03:00-07	Delayed
+89	1089	2026-09-27	5	89	23	26	2026-09-27 13:13:00-07	2026-09-27 17:45:00-07	2026-09-27 15:13:00-07	2026-09-27 19:40:00-07	Delayed
+90	1090	2026-09-28	6	90	30	4	2026-09-28 13:30:00-07	2026-09-28 18:15:00-07	2026-09-28 15:37:00-07	2026-09-28 20:17:00-07	Delayed
+91	1091	2026-09-29	7	91	7	12	2026-09-29 13:47:00-07	2026-09-29 18:45:00-07	2026-09-29 16:01:00-07	2026-09-29 20:54:00-07	Delayed
+92	1092	2026-09-30	8	92	14	20	2026-09-30 14:04:00-07	2026-09-30 19:15:00-07	2026-09-30 16:25:00-07	2026-09-30 21:31:00-07	Delayed
+93	1093	2026-07-01	9	93	21	28	2026-07-01 14:21:00-07	2026-07-01 15:45:00-07	2026-07-01 16:49:00-07	2026-07-01 18:08:00-07	Delayed
+94	1094	2026-07-02	10	94	28	6	2026-07-02 14:38:00-07	2026-07-02 16:15:00-07	2026-07-02 17:13:00-07	2026-07-02 18:45:00-07	Delayed
+95	1095	2026-07-03	11	95	5	14	2026-07-03 14:55:00-07	2026-07-03 16:45:00-07	2026-07-03 17:37:00-07	2026-07-03 19:22:00-07	Delayed
+96	1096	2026-07-04	12	96	12	22	2026-07-04 15:12:00-07	2026-07-04 17:15:00-07	2026-07-04 18:01:00-07	2026-07-04 19:59:00-07	Delayed
+97	1097	2026-07-05	1	97	19	30	2026-07-05 15:29:00-07	2026-07-05 17:45:00-07	2026-07-05 18:25:00-07	2026-07-05 20:36:00-07	Delayed
+98	1098	2026-07-06	2	98	26	8	2026-07-06 15:46:00-07	2026-07-06 18:15:00-07	2026-07-06 15:58:00-07	2026-07-06 18:22:00-07	Delayed
+99	1099	2026-07-07	3	99	3	16	2026-07-07 16:03:00-07	2026-07-07 18:45:00-07	2026-07-07 16:22:00-07	2026-07-07 18:59:00-07	Delayed
+100	1100	2026-07-08	4	100	10	24	2026-07-08 16:20:00-07	2026-07-08 19:15:00-07	\N	\N	Cancelled
+101	1101	2026-07-09	5	101	17	2	2026-07-09 16:37:00-07	2026-07-09 19:45:00-07	2026-07-09 17:10:00-07	2026-07-09 20:13:00-07	Delayed
+102	1102	2026-07-10	6	102	24	10	2026-07-10 16:54:00-07	2026-07-10 20:15:00-07	2026-07-10 17:34:00-07	2026-07-10 20:50:00-07	Delayed
+103	1103	2026-07-11	7	103	1	18	2026-07-11 17:11:00-07	2026-07-11 20:45:00-07	2026-07-11 17:58:00-07	2026-07-11 21:27:00-07	Delayed
+104	1104	2026-07-12	8	104	8	26	2026-07-12 17:28:00-07	2026-07-12 21:15:00-07	2026-07-12 18:22:00-07	2026-07-12 22:04:00-07	Delayed
+105	1105	2026-07-13	9	105	15	4	2026-07-13 17:45:00-07	2026-07-13 21:45:00-07	2026-07-13 18:46:00-07	2026-07-13 22:41:00-07	Delayed
+106	1106	2026-07-14	10	106	22	12	2026-07-14 18:02:00-07	2026-07-14 22:15:00-07	2026-07-14 19:10:00-07	2026-07-14 23:18:00-07	Delayed
+107	1107	2026-07-15	11	107	29	20	2026-07-15 18:19:00-07	2026-07-15 22:45:00-07	2026-07-15 19:34:00-07	2026-07-15 23:55:00-07	Delayed
+108	1108	2026-07-16	12	108	6	28	2026-07-16 18:36:00-07	2026-07-16 23:15:00-07	2026-07-16 19:58:00-07	2026-07-17 00:32:00-07	Delayed
+109	1109	2026-07-17	1	109	13	6	2026-07-17 18:53:00-07	2026-07-17 23:45:00-07	2026-07-17 20:22:00-07	2026-07-18 01:09:00-07	Delayed
+110	1110	2026-07-18	2	110	20	14	2026-07-18 19:10:00-07	2026-07-19 00:15:00-07	2026-07-18 20:46:00-07	2026-07-19 01:46:00-07	Delayed
+111	1111	2026-07-19	3	111	27	22	2026-07-19 19:27:00-07	2026-07-19 20:45:00-07	2026-07-19 21:10:00-07	2026-07-19 22:23:00-07	Delayed
+112	1112	2026-07-20	4	112	4	30	2026-07-20 19:44:00-07	2026-07-20 21:15:00-07	2026-07-20 21:34:00-07	2026-07-20 23:00:00-07	Delayed
+113	1113	2026-07-21	5	113	11	8	2026-07-21 20:01:00-07	2026-07-21 21:45:00-07	2026-07-21 21:58:00-07	2026-07-21 23:37:00-07	Delayed
+114	1114	2026-07-22	6	114	18	16	2026-07-22 20:18:00-07	2026-07-22 22:15:00-07	2026-07-22 22:22:00-07	2026-07-23 00:14:00-07	Delayed
+115	1115	2026-07-23	7	115	25	24	2026-07-23 20:35:00-07	2026-07-23 22:45:00-07	2026-07-23 22:46:00-07	2026-07-24 00:51:00-07	Delayed
+116	1116	2026-07-24	8	116	2	3	2026-07-24 20:52:00-07	2026-07-24 23:15:00-07	2026-07-24 23:10:00-07	2026-07-25 01:28:00-07	Delayed
+117	1117	2026-07-25	9	117	9	11	2026-07-25 21:09:00-07	2026-07-25 23:45:00-07	2026-07-25 23:34:00-07	2026-07-26 02:05:00-07	Delayed
+118	1118	2026-07-26	10	118	16	19	2026-07-26 21:26:00-07	2026-07-27 00:15:00-07	2026-07-26 23:58:00-07	2026-07-27 02:42:00-07	Delayed
+119	1119	2026-07-27	11	119	23	27	2026-07-27 21:43:00-07	2026-07-28 00:45:00-07	2026-07-28 00:22:00-07	2026-07-28 03:19:00-07	Delayed
+120	1120	2026-07-28	12	120	30	5	2026-07-28 22:00:00-07	2026-07-29 01:15:00-07	2026-07-29 00:46:00-07	2026-07-29 03:56:00-07	Delayed
+121	1121	2026-07-29	1	121	7	13	2026-07-29 22:17:00-07	2026-07-30 01:45:00-07	2026-07-30 01:10:00-07	2026-07-30 04:33:00-07	Delayed
+122	1122	2026-07-30	2	122	14	21	2026-07-30 22:34:00-07	2026-07-31 02:15:00-07	2026-07-31 01:34:00-07	2026-07-31 05:10:00-07	Delayed
+123	1123	2026-07-31	3	123	21	29	2026-07-31 22:51:00-07	2026-08-01 02:45:00-07	2026-07-31 23:07:00-07	2026-08-01 02:56:00-07	Delayed
+124	1124	2026-08-01	4	124	28	7	2026-08-01 23:08:00-07	2026-08-02 03:15:00-07	2026-08-01 23:31:00-07	2026-08-02 03:33:00-07	Delayed
+125	1125	2026-08-02	5	125	5	15	2026-08-02 23:25:00-07	2026-08-03 03:45:00-07	\N	\N	Cancelled
+126	1126	2026-08-03	6	126	12	23	2026-08-03 23:42:00-07	2026-08-04 04:15:00-07	2026-08-04 00:19:00-07	2026-08-04 04:47:00-07	Delayed
+127	1127	2026-08-04	7	127	19	1	2026-08-04 23:59:00-07	2026-08-05 04:45:00-07	2026-08-05 00:43:00-07	2026-08-05 05:24:00-07	Delayed
+128	1128	2026-08-05	8	128	26	9	2026-08-05 06:16:00-07	2026-08-05 11:15:00-07	2026-08-05 07:07:00-07	2026-08-05 12:01:00-07	Delayed
+129	1129	2026-08-06	9	129	3	17	2026-08-06 06:33:00-07	2026-08-06 11:45:00-07	2026-08-06 07:31:00-07	2026-08-06 12:38:00-07	Delayed
+130	1130	2026-08-07	10	130	10	25	2026-08-07 06:50:00-07	2026-08-07 08:15:00-07	2026-08-07 07:55:00-07	2026-08-07 09:15:00-07	Delayed
+131	1131	2026-08-08	11	131	17	3	2026-08-08 07:07:00-07	2026-08-08 08:45:00-07	2026-08-08 08:19:00-07	2026-08-08 09:52:00-07	Delayed
+132	1132	2026-08-09	12	132	24	11	2026-08-09 07:24:00-07	2026-08-09 09:15:00-07	2026-08-09 08:43:00-07	2026-08-09 10:29:00-07	Delayed
+133	1133	2026-08-10	1	133	1	19	2026-08-10 07:41:00-07	2026-08-10 09:45:00-07	2026-08-10 09:07:00-07	2026-08-10 11:06:00-07	Delayed
+134	1134	2026-08-11	2	134	8	27	2026-08-11 07:58:00-07	2026-08-11 10:15:00-07	2026-08-11 09:31:00-07	2026-08-11 11:43:00-07	Delayed
+135	1135	2026-08-12	3	135	15	5	2026-08-12 08:15:00-07	2026-08-12 10:45:00-07	2026-08-12 09:55:00-07	2026-08-12 12:20:00-07	Delayed
+136	1136	2026-08-13	4	136	22	13	2026-08-13 08:32:00-07	2026-08-13 11:15:00-07	2026-08-13 10:19:00-07	2026-08-13 12:57:00-07	Delayed
+137	1137	2026-08-14	5	137	29	21	2026-08-14 08:49:00-07	2026-08-14 11:45:00-07	2026-08-14 10:43:00-07	2026-08-14 13:34:00-07	Delayed
+138	1138	2026-08-15	6	138	6	29	2026-08-15 09:06:00-07	2026-08-15 12:15:00-07	2026-08-15 11:07:00-07	2026-08-15 14:11:00-07	Delayed
+139	1139	2026-08-16	7	139	13	7	2026-08-16 09:23:00-07	2026-08-16 12:45:00-07	2026-08-16 11:31:00-07	2026-08-16 14:48:00-07	Delayed
+140	1140	2026-08-17	8	140	20	15	2026-08-17 09:40:00-07	2026-08-17 13:15:00-07	2026-08-17 11:55:00-07	2026-08-17 15:25:00-07	Delayed
+141	1141	2026-08-18	9	141	27	23	2026-08-18 09:57:00-07	2026-08-18 13:45:00-07	2026-08-18 12:19:00-07	2026-08-18 16:02:00-07	Delayed
+142	1142	2026-08-19	10	142	4	1	2026-08-19 10:14:00-07	2026-08-19 14:15:00-07	2026-08-19 12:43:00-07	2026-08-19 16:39:00-07	Delayed
+143	1143	2026-08-20	11	143	11	9	2026-08-20 10:31:00-07	2026-08-20 14:45:00-07	2026-08-20 13:07:00-07	2026-08-20 17:16:00-07	Delayed
+144	1144	2026-08-21	12	144	18	17	2026-08-21 10:48:00-07	2026-08-21 15:15:00-07	2026-08-21 13:31:00-07	2026-08-21 17:53:00-07	Delayed
+145	1145	2026-08-22	1	145	25	26	2026-08-22 11:05:00-07	2026-08-22 15:45:00-07	2026-08-22 13:55:00-07	2026-08-22 18:30:00-07	Delayed
+146	1146	2026-08-23	2	146	2	4	2026-08-23 11:22:00-07	2026-08-23 16:15:00-07	2026-08-23 14:19:00-07	2026-08-23 19:07:00-07	Delayed
+147	1147	2026-08-24	3	147	9	12	2026-08-24 11:39:00-07	2026-08-24 16:45:00-07	2026-08-24 11:52:00-07	2026-08-24 16:53:00-07	Delayed
+148	1148	2026-08-25	4	148	16	20	2026-08-25 11:56:00-07	2026-08-25 13:15:00-07	2026-08-25 12:16:00-07	2026-08-25 13:30:00-07	Delayed
+149	1149	2026-08-26	5	149	23	28	2026-08-26 12:13:00-07	2026-08-26 13:45:00-07	2026-08-26 12:40:00-07	2026-08-26 14:07:00-07	Delayed
+150	1150	2026-08-27	6	150	30	6	2026-08-27 12:30:00-07	2026-08-27 14:15:00-07	\N	\N	Cancelled
+151	1151	2026-08-28	7	151	7	14	2026-08-28 12:47:00-07	2026-08-28 14:45:00-07	2026-08-28 13:28:00-07	2026-08-28 15:21:00-07	Delayed
+152	1152	2026-08-29	8	152	14	22	2026-08-29 13:04:00-07	2026-08-29 15:15:00-07	2026-08-29 13:52:00-07	2026-08-29 15:58:00-07	Delayed
+153	1153	2026-08-30	9	153	21	30	2026-08-30 13:21:00-07	2026-08-30 15:45:00-07	2026-08-30 14:16:00-07	2026-08-30 16:35:00-07	Delayed
+154	1154	2026-08-31	10	154	28	8	2026-08-31 13:38:00-07	2026-08-31 16:15:00-07	2026-08-31 14:40:00-07	2026-08-31 17:12:00-07	Delayed
+155	1155	2026-09-01	11	155	5	16	2026-09-01 13:55:00-07	2026-09-01 16:45:00-07	2026-09-01 15:04:00-07	2026-09-01 17:49:00-07	Delayed
+156	1156	2026-09-02	12	156	12	24	2026-09-02 14:12:00-07	2026-09-02 17:15:00-07	2026-09-02 15:28:00-07	2026-09-02 18:26:00-07	Delayed
+157	1157	2026-09-03	1	157	19	2	2026-09-03 14:29:00-07	2026-09-03 17:45:00-07	2026-09-03 15:52:00-07	2026-09-03 19:03:00-07	Delayed
+158	1158	2026-09-04	2	158	26	10	2026-09-04 14:46:00-07	2026-09-04 18:15:00-07	2026-09-04 16:16:00-07	2026-09-04 19:40:00-07	Delayed
+159	1159	2026-09-05	3	159	3	18	2026-09-05 15:03:00-07	2026-09-05 18:45:00-07	2026-09-05 16:40:00-07	2026-09-05 20:17:00-07	Delayed
+160	1160	2026-09-06	4	160	10	26	2026-09-06 15:20:00-07	2026-09-06 19:15:00-07	2026-09-06 17:04:00-07	2026-09-06 20:54:00-07	Delayed
+161	1161	2026-09-07	5	161	17	4	2026-09-07 15:37:00-07	2026-09-07 19:45:00-07	2026-09-07 17:28:00-07	2026-09-07 21:31:00-07	Delayed
+162	1162	2026-09-08	6	162	24	12	2026-09-08 15:54:00-07	2026-09-08 20:15:00-07	2026-09-08 17:52:00-07	2026-09-08 22:08:00-07	Delayed
+163	1163	2026-09-09	7	163	1	20	2026-09-09 16:11:00-07	2026-09-09 20:45:00-07	2026-09-09 18:16:00-07	2026-09-09 22:45:00-07	Delayed
+164	1164	2026-09-10	8	164	8	28	2026-09-10 16:28:00-07	2026-09-10 21:15:00-07	2026-09-10 18:40:00-07	2026-09-10 23:22:00-07	Delayed
+165	1165	2026-09-11	9	165	15	6	2026-09-11 16:45:00-07	2026-09-11 21:45:00-07	2026-09-11 19:04:00-07	2026-09-11 23:59:00-07	Delayed
+166	1166	2026-09-12	10	166	22	14	2026-09-12 17:02:00-07	2026-09-12 22:15:00-07	2026-09-12 19:28:00-07	2026-09-13 00:36:00-07	Delayed
+167	1167	2026-09-13	11	167	29	22	2026-09-13 17:19:00-07	2026-09-13 18:45:00-07	2026-09-13 19:52:00-07	2026-09-13 21:13:00-07	Delayed
+168	1168	2026-09-14	12	168	6	30	2026-09-14 17:36:00-07	2026-09-14 19:15:00-07	2026-09-14 20:16:00-07	2026-09-14 21:50:00-07	Delayed
+169	1169	2026-09-15	1	169	13	8	2026-09-15 17:53:00-07	2026-09-15 19:45:00-07	2026-09-15 20:40:00-07	2026-09-15 22:27:00-07	Delayed
+170	1170	2026-09-16	2	170	20	16	2026-09-16 18:10:00-07	2026-09-16 20:15:00-07	2026-09-16 21:04:00-07	2026-09-16 23:04:00-07	Delayed
+171	1171	2026-09-17	3	171	27	24	2026-09-17 18:27:00-07	2026-09-17 20:45:00-07	2026-09-17 18:37:00-07	2026-09-17 20:50:00-07	Delayed
+172	1172	2026-09-18	4	172	4	2	2026-09-18 18:44:00-07	2026-09-18 21:15:00-07	2026-09-18 19:01:00-07	2026-09-18 21:27:00-07	Delayed
+173	1173	2026-09-19	5	173	11	10	2026-09-19 19:01:00-07	2026-09-19 21:45:00-07	2026-09-19 19:25:00-07	2026-09-19 22:04:00-07	Delayed
+174	1174	2026-09-20	6	174	18	19	2026-09-20 19:18:00-07	2026-09-20 22:15:00-07	2026-09-20 19:49:00-07	2026-09-20 22:41:00-07	Delayed
+175	1175	2026-09-21	7	175	25	27	2026-09-21 19:35:00-07	2026-09-21 22:45:00-07	\N	\N	Cancelled
+176	1176	2026-09-22	8	176	2	5	2026-09-22 19:52:00-07	2026-09-22 23:15:00-07	2026-09-22 20:37:00-07	2026-09-22 23:55:00-07	Delayed
+177	1177	2026-09-23	9	177	9	13	2026-09-23 20:09:00-07	2026-09-23 23:45:00-07	2026-09-23 21:01:00-07	2026-09-24 00:32:00-07	Delayed
+178	1178	2026-09-24	10	178	16	21	2026-09-24 20:26:00-07	2026-09-25 00:15:00-07	2026-09-24 21:25:00-07	2026-09-25 01:09:00-07	Delayed
+179	1179	2026-09-25	11	179	23	29	2026-09-25 20:43:00-07	2026-09-26 00:45:00-07	2026-09-25 21:49:00-07	2026-09-26 01:46:00-07	Delayed
+180	1180	2026-09-26	12	180	30	7	2026-09-26 21:00:00-07	2026-09-27 01:15:00-07	2026-09-26 22:13:00-07	2026-09-27 02:23:00-07	Delayed
+181	1181	2026-09-27	1	181	7	15	2026-09-27 21:17:00-07	2026-09-28 01:45:00-07	2026-09-27 22:37:00-07	2026-09-28 03:00:00-07	Delayed
+182	1182	2026-09-28	2	182	14	23	2026-09-28 21:34:00-07	2026-09-29 02:15:00-07	2026-09-28 23:01:00-07	2026-09-29 03:37:00-07	Delayed
+183	1183	2026-09-29	3	183	21	1	2026-09-29 21:51:00-07	2026-09-30 02:45:00-07	2026-09-29 23:25:00-07	2026-09-30 04:14:00-07	Delayed
+184	1184	2026-09-30	4	184	28	9	2026-09-30 22:08:00-07	2026-10-01 03:15:00-07	2026-09-30 23:49:00-07	2026-10-01 04:51:00-07	Delayed
+185	1185	2026-07-01	5	185	5	17	2026-07-01 22:25:00-07	2026-07-01 23:45:00-07	2026-07-02 00:13:00-07	2026-07-02 01:28:00-07	Delayed
+186	1186	2026-07-02	6	186	12	25	2026-07-02 22:42:00-07	2026-07-03 00:15:00-07	2026-07-03 00:37:00-07	2026-07-03 02:05:00-07	Delayed
+187	1187	2026-07-03	7	187	19	3	2026-07-03 22:59:00-07	2026-07-04 00:45:00-07	2026-07-04 01:01:00-07	2026-07-04 02:42:00-07	Delayed
+188	1188	2026-07-04	8	188	26	11	2026-07-04 23:16:00-07	2026-07-05 01:15:00-07	2026-07-05 01:25:00-07	2026-07-05 03:19:00-07	Delayed
+189	1189	2026-07-05	9	189	3	19	2026-07-05 23:33:00-07	2026-07-06 01:45:00-07	2026-07-06 01:49:00-07	2026-07-06 03:56:00-07	Delayed
+190	1190	2026-07-06	10	190	10	27	2026-07-06 23:50:00-07	2026-07-07 02:15:00-07	2026-07-07 02:13:00-07	2026-07-07 04:33:00-07	Delayed
+191	1191	2026-07-07	11	191	17	5	2026-07-07 06:07:00-07	2026-07-07 08:45:00-07	2026-07-07 08:37:00-07	2026-07-07 11:10:00-07	Delayed
+192	1192	2026-07-08	12	192	24	13	2026-07-08 06:24:00-07	2026-07-08 09:15:00-07	2026-07-08 09:01:00-07	2026-07-08 11:47:00-07	Delayed
+193	1193	2026-07-09	1	193	1	21	2026-07-09 06:41:00-07	2026-07-09 09:45:00-07	2026-07-09 09:25:00-07	2026-07-09 12:24:00-07	Delayed
+194	1194	2026-07-10	2	194	8	29	2026-07-10 06:58:00-07	2026-07-10 10:15:00-07	2026-07-10 09:49:00-07	2026-07-10 13:01:00-07	Delayed
+195	1195	2026-07-11	3	195	15	7	2026-07-11 07:15:00-07	2026-07-11 10:45:00-07	2026-07-11 10:13:00-07	2026-07-11 13:38:00-07	Delayed
+196	1196	2026-07-12	4	196	22	15	2026-07-12 07:32:00-07	2026-07-12 11:15:00-07	2026-07-12 07:46:00-07	2026-07-12 11:24:00-07	Delayed
+197	1197	2026-07-13	5	197	29	23	2026-07-13 07:49:00-07	2026-07-13 11:45:00-07	2026-07-13 08:10:00-07	2026-07-13 12:01:00-07	Delayed
+198	1198	2026-07-14	6	198	6	1	2026-07-14 08:06:00-07	2026-07-14 12:15:00-07	2026-07-14 08:34:00-07	2026-07-14 12:38:00-07	Delayed
+199	1199	2026-07-15	7	199	13	9	2026-07-15 08:23:00-07	2026-07-15 12:45:00-07	2026-07-15 08:58:00-07	2026-07-15 13:15:00-07	Delayed
+200	1200	2026-07-16	8	200	20	17	2026-07-16 08:40:00-07	2026-07-16 13:15:00-07	\N	\N	Cancelled
+201	1201	2026-07-17	9	201	27	25	2026-07-17 08:57:00-07	2026-07-17 13:45:00-07	2026-07-17 09:46:00-07	2026-07-17 14:29:00-07	Delayed
+202	1202	2026-07-18	10	202	4	3	2026-07-18 09:14:00-07	2026-07-18 14:15:00-07	2026-07-18 10:10:00-07	2026-07-18 15:06:00-07	Delayed
+203	1203	2026-07-19	11	203	11	12	2026-07-19 09:31:00-07	2026-07-19 14:45:00-07	2026-07-19 10:34:00-07	2026-07-19 15:43:00-07	Delayed
+204	1204	2026-07-20	12	204	18	20	2026-07-20 09:48:00-07	2026-07-20 11:15:00-07	2026-07-20 10:58:00-07	2026-07-20 12:20:00-07	Delayed
+205	1205	2026-07-21	1	205	25	28	2026-07-21 10:05:00-07	2026-07-21 11:45:00-07	2026-07-21 11:22:00-07	2026-07-21 12:57:00-07	Delayed
+206	1206	2026-07-22	2	206	2	6	2026-07-22 10:22:00-07	2026-07-22 12:15:00-07	2026-07-22 11:46:00-07	2026-07-22 13:34:00-07	Delayed
+207	1207	2026-07-23	3	207	9	14	2026-07-23 10:39:00-07	2026-07-23 12:45:00-07	2026-07-23 12:10:00-07	2026-07-23 14:11:00-07	Delayed
+208	1208	2026-07-24	4	208	16	22	2026-07-24 10:56:00-07	2026-07-24 13:15:00-07	2026-07-24 12:34:00-07	2026-07-24 14:48:00-07	Delayed
+209	1209	2026-07-25	5	209	23	30	2026-07-25 11:13:00-07	2026-07-25 13:45:00-07	2026-07-25 12:58:00-07	2026-07-25 15:25:00-07	Delayed
+210	1210	2026-07-26	6	210	30	8	2026-07-26 11:30:00-07	2026-07-26 14:15:00-07	2026-07-26 13:22:00-07	2026-07-26 16:02:00-07	Delayed
+211	1211	2026-07-27	7	211	7	16	2026-07-27 11:47:00-07	2026-07-27 14:45:00-07	2026-07-27 13:46:00-07	2026-07-27 16:39:00-07	Delayed
+212	1212	2026-07-28	8	212	14	24	2026-07-28 12:04:00-07	2026-07-28 15:15:00-07	2026-07-28 14:10:00-07	2026-07-28 17:16:00-07	Delayed
+213	1213	2026-07-29	9	213	21	2	2026-07-29 12:21:00-07	2026-07-29 15:45:00-07	2026-07-29 14:34:00-07	2026-07-29 17:53:00-07	Delayed
+214	1214	2026-07-30	10	214	28	10	2026-07-30 12:38:00-07	2026-07-30 16:15:00-07	2026-07-30 14:58:00-07	2026-07-30 18:30:00-07	Delayed
+215	1215	2026-07-31	11	215	5	18	2026-07-31 12:55:00-07	2026-07-31 16:45:00-07	2026-07-31 15:22:00-07	2026-07-31 19:07:00-07	Delayed
+216	1216	2026-08-01	12	216	12	26	2026-08-01 13:12:00-07	2026-08-01 17:15:00-07	2026-08-01 15:46:00-07	2026-08-01 19:44:00-07	Delayed
+217	1217	2026-08-02	1	217	19	4	2026-08-02 13:29:00-07	2026-08-02 17:45:00-07	2026-08-02 16:10:00-07	2026-08-02 20:21:00-07	Delayed
+218	1218	2026-08-03	2	218	26	12	2026-08-03 13:46:00-07	2026-08-03 18:15:00-07	2026-08-03 16:34:00-07	2026-08-03 20:58:00-07	Delayed
+219	1219	2026-08-04	3	219	3	20	2026-08-04 14:03:00-07	2026-08-04 18:45:00-07	2026-08-04 16:58:00-07	2026-08-04 21:35:00-07	Delayed
+220	1220	2026-08-05	4	220	10	28	2026-08-05 14:20:00-07	2026-08-05 19:15:00-07	2026-08-05 14:31:00-07	2026-08-05 19:21:00-07	Delayed
+221	1221	2026-08-06	5	221	17	6	2026-08-06 14:37:00-07	2026-08-06 19:45:00-07	2026-08-06 14:55:00-07	2026-08-06 19:58:00-07	Delayed
+222	1222	2026-08-07	6	222	24	14	2026-08-07 14:54:00-07	2026-08-07 16:15:00-07	2026-08-07 15:19:00-07	2026-08-07 16:35:00-07	Delayed
+223	1223	2026-08-08	7	223	1	22	2026-08-08 15:11:00-07	2026-08-08 16:45:00-07	2026-08-08 15:43:00-07	2026-08-08 17:12:00-07	Delayed
+224	1224	2026-08-09	8	224	8	30	2026-08-09 15:28:00-07	2026-08-09 17:15:00-07	2026-08-09 16:07:00-07	2026-08-09 17:49:00-07	Delayed
+225	1225	2026-08-10	9	225	15	8	2026-08-10 15:45:00-07	2026-08-10 17:45:00-07	\N	\N	Cancelled
+226	1226	2026-08-11	10	226	22	16	2026-08-11 16:02:00-07	2026-08-11 18:15:00-07	2026-08-11 16:55:00-07	2026-08-11 19:03:00-07	Delayed
+227	1227	2026-08-12	11	227	29	24	2026-08-12 16:19:00-07	2026-08-12 18:45:00-07	2026-08-12 17:19:00-07	2026-08-12 19:40:00-07	Delayed
+228	1228	2026-08-13	12	228	6	2	2026-08-13 16:36:00-07	2026-08-13 19:15:00-07	2026-08-13 17:43:00-07	2026-08-13 20:17:00-07	Delayed
+229	1229	2026-08-14	1	229	13	10	2026-08-14 16:53:00-07	2026-08-14 19:45:00-07	2026-08-14 18:07:00-07	2026-08-14 20:54:00-07	Delayed
+230	1230	2026-08-15	2	230	20	18	2026-08-15 17:10:00-07	2026-08-15 20:15:00-07	2026-08-15 18:31:00-07	2026-08-15 21:31:00-07	Delayed
+231	1231	2026-08-16	3	231	27	26	2026-08-16 17:27:00-07	2026-08-16 20:45:00-07	2026-08-16 18:55:00-07	2026-08-16 22:08:00-07	Delayed
+232	1232	2026-08-17	4	232	4	5	2026-08-17 17:44:00-07	2026-08-17 21:15:00-07	2026-08-17 19:19:00-07	2026-08-17 22:45:00-07	Delayed
+233	1233	2026-08-18	5	233	11	13	2026-08-18 18:01:00-07	2026-08-18 21:45:00-07	2026-08-18 19:43:00-07	2026-08-18 23:22:00-07	Delayed
+234	1234	2026-08-19	6	234	18	21	2026-08-19 18:18:00-07	2026-08-19 22:15:00-07	2026-08-19 20:07:00-07	2026-08-19 23:59:00-07	Delayed
+235	1235	2026-08-20	7	235	25	29	2026-08-20 18:35:00-07	2026-08-20 22:45:00-07	2026-08-20 20:31:00-07	2026-08-21 00:36:00-07	Delayed
+236	1236	2026-08-21	8	236	2	7	2026-08-21 18:52:00-07	2026-08-21 23:15:00-07	2026-08-21 20:55:00-07	2026-08-22 01:13:00-07	Delayed
+237	1237	2026-08-22	9	237	9	15	2026-08-22 19:09:00-07	2026-08-22 23:45:00-07	2026-08-22 21:19:00-07	2026-08-23 01:50:00-07	Delayed
+238	1238	2026-08-23	10	238	16	23	2026-08-23 19:26:00-07	2026-08-24 00:15:00-07	2026-08-23 21:43:00-07	2026-08-24 02:27:00-07	Delayed
+239	1239	2026-08-24	11	239	23	1	2026-08-24 19:43:00-07	2026-08-25 00:45:00-07	2026-08-24 22:07:00-07	2026-08-25 03:04:00-07	Delayed
+240	1240	2026-08-25	12	240	30	9	2026-08-25 20:00:00-07	2026-08-25 21:15:00-07	2026-08-25 22:31:00-07	2026-08-25 23:41:00-07	Delayed
+241	1241	2026-08-26	1	1	7	17	2026-08-26 20:17:00-07	2026-08-26 21:45:00-07	2026-08-26 22:55:00-07	2026-08-27 00:18:00-07	Delayed
+242	1242	2026-08-27	2	2	14	25	2026-08-27 20:34:00-07	2026-08-27 22:15:00-07	2026-08-27 23:19:00-07	2026-08-28 00:55:00-07	Delayed
+243	1243	2026-08-28	3	3	21	3	2026-08-28 20:51:00-07	2026-08-28 22:45:00-07	2026-08-28 23:43:00-07	2026-08-29 01:32:00-07	Delayed
+244	1244	2026-08-29	4	4	28	11	2026-08-29 21:08:00-07	2026-08-29 23:15:00-07	2026-08-30 00:07:00-07	2026-08-30 02:09:00-07	Delayed
+245	1245	2026-08-30	5	5	5	19	2026-08-30 21:25:00-07	2026-08-30 23:45:00-07	2026-08-30 21:40:00-07	2026-08-30 23:55:00-07	Delayed
+246	1246	2026-08-31	6	6	12	27	2026-08-31 21:42:00-07	2026-09-01 00:15:00-07	2026-08-31 22:04:00-07	2026-09-01 00:32:00-07	Delayed
+247	1247	2026-09-01	7	7	19	5	2026-09-01 21:59:00-07	2026-09-02 00:45:00-07	2026-09-01 22:28:00-07	2026-09-02 01:09:00-07	Delayed
+248	1248	2026-09-02	8	8	26	13	2026-09-02 22:16:00-07	2026-09-03 01:15:00-07	2026-09-02 22:52:00-07	2026-09-03 01:46:00-07	Delayed
+249	1249	2026-09-03	9	9	3	21	2026-09-03 22:33:00-07	2026-09-04 01:45:00-07	2026-09-03 23:16:00-07	2026-09-04 02:23:00-07	Delayed
+250	1250	2026-09-04	10	10	10	29	2026-09-04 22:50:00-07	2026-09-05 02:15:00-07	\N	\N	Cancelled
+251	1251	2026-09-05	11	11	17	7	2026-09-05 23:07:00-07	2026-09-06 02:45:00-07	2026-09-06 00:04:00-07	2026-09-06 03:37:00-07	Delayed
+252	1252	2026-09-06	12	12	24	15	2026-09-06 23:24:00-07	2026-09-07 03:15:00-07	2026-09-07 00:28:00-07	2026-09-07 04:14:00-07	Delayed
+253	1253	2026-09-07	1	13	1	23	2026-09-07 23:41:00-07	2026-09-08 03:45:00-07	2026-09-08 00:52:00-07	2026-09-08 04:51:00-07	Delayed
+254	1254	2026-09-08	2	14	8	1	2026-09-08 23:58:00-07	2026-09-09 04:15:00-07	2026-09-09 01:16:00-07	2026-09-09 05:28:00-07	Delayed
+255	1255	2026-09-09	3	15	15	9	2026-09-09 06:15:00-07	2026-09-09 10:45:00-07	2026-09-09 07:40:00-07	2026-09-09 12:05:00-07	Delayed
+256	1256	2026-09-10	4	16	22	17	2026-09-10 06:32:00-07	2026-09-10 11:15:00-07	2026-09-10 08:04:00-07	2026-09-10 12:42:00-07	Delayed
+257	1257	2026-09-11	5	17	29	25	2026-09-11 06:49:00-07	2026-09-11 11:45:00-07	2026-09-11 08:28:00-07	2026-09-11 13:19:00-07	Delayed
+258	1258	2026-09-12	6	18	6	3	2026-09-12 07:06:00-07	2026-09-12 12:15:00-07	2026-09-12 08:52:00-07	2026-09-12 13:56:00-07	Delayed
+259	1259	2026-09-13	7	19	13	11	2026-09-13 07:23:00-07	2026-09-13 08:45:00-07	2026-09-13 09:16:00-07	2026-09-13 10:33:00-07	Delayed
+260	1260	2026-09-14	8	20	20	19	2026-09-14 07:40:00-07	2026-09-14 09:15:00-07	2026-09-14 09:40:00-07	2026-09-14 11:10:00-07	Delayed
+261	1261	2026-09-15	9	21	27	28	2026-09-15 07:57:00-07	2026-09-15 09:45:00-07	2026-09-15 10:04:00-07	2026-09-15 11:47:00-07	Delayed
+262	1262	2026-09-16	10	22	4	6	2026-09-16 08:14:00-07	2026-09-16 10:15:00-07	2026-09-16 10:28:00-07	2026-09-16 12:24:00-07	Delayed
+263	1263	2026-09-17	11	23	11	14	2026-09-17 08:31:00-07	2026-09-17 10:45:00-07	2026-09-17 10:52:00-07	2026-09-17 13:01:00-07	Delayed
+264	1264	2026-09-18	12	24	18	22	2026-09-18 08:48:00-07	2026-09-18 11:15:00-07	2026-09-18 11:16:00-07	2026-09-18 13:38:00-07	Delayed
+265	1265	2026-09-19	1	25	25	30	2026-09-19 09:05:00-07	2026-09-19 11:45:00-07	2026-09-19 11:40:00-07	2026-09-19 14:15:00-07	Delayed
+266	1266	2026-09-20	2	26	2	8	2026-09-20 09:22:00-07	2026-09-20 12:15:00-07	2026-09-20 12:04:00-07	2026-09-20 14:52:00-07	Delayed
+267	1267	2026-09-21	3	27	9	16	2026-09-21 09:39:00-07	2026-09-21 12:45:00-07	2026-09-21 12:28:00-07	2026-09-21 15:29:00-07	Delayed
+268	1268	2026-09-22	4	28	16	24	2026-09-22 09:56:00-07	2026-09-22 13:15:00-07	2026-09-22 12:52:00-07	2026-09-22 16:06:00-07	Delayed
+269	1269	2026-09-23	5	29	23	2	2026-09-23 10:13:00-07	2026-09-23 13:45:00-07	2026-09-23 10:25:00-07	2026-09-23 13:52:00-07	Delayed
+270	1270	2026-09-24	6	30	30	10	2026-09-24 10:30:00-07	2026-09-24 14:15:00-07	2026-09-24 10:49:00-07	2026-09-24 14:29:00-07	Delayed
+271	1271	2026-09-25	7	31	7	18	2026-09-25 10:47:00-07	2026-09-25 14:45:00-07	2026-09-25 11:13:00-07	2026-09-25 15:06:00-07	Delayed
+272	1272	2026-09-26	8	32	14	26	2026-09-26 11:04:00-07	2026-09-26 15:15:00-07	2026-09-26 11:37:00-07	2026-09-26 15:43:00-07	Delayed
+273	1273	2026-09-27	9	33	21	4	2026-09-27 11:21:00-07	2026-09-27 15:45:00-07	2026-09-27 12:01:00-07	2026-09-27 16:20:00-07	Delayed
+274	1274	2026-09-28	10	34	28	12	2026-09-28 11:38:00-07	2026-09-28 16:15:00-07	2026-09-28 12:25:00-07	2026-09-28 16:57:00-07	Delayed
+275	1275	2026-09-29	11	35	5	20	2026-09-29 11:55:00-07	2026-09-29 16:45:00-07	\N	\N	Cancelled
+276	1276	2026-09-30	12	36	12	28	2026-09-30 12:12:00-07	2026-09-30 17:15:00-07	2026-09-30 13:13:00-07	2026-09-30 18:11:00-07	Delayed
+277	1277	2026-07-01	1	37	19	6	2026-07-01 12:29:00-07	2026-07-01 13:45:00-07	2026-07-01 13:37:00-07	2026-07-01 14:48:00-07	Delayed
+278	1278	2026-07-02	2	38	26	14	2026-07-02 12:46:00-07	2026-07-02 14:15:00-07	2026-07-02 14:01:00-07	2026-07-02 15:25:00-07	Delayed
+279	1279	2026-07-03	3	39	3	22	2026-07-03 13:03:00-07	2026-07-03 14:45:00-07	2026-07-03 14:25:00-07	2026-07-03 16:02:00-07	Delayed
+280	1280	2026-07-04	4	40	10	30	2026-07-04 13:20:00-07	2026-07-04 15:15:00-07	2026-07-04 14:49:00-07	2026-07-04 16:39:00-07	Delayed
+281	1281	2026-07-05	5	41	17	8	2026-07-05 13:37:00-07	2026-07-05 15:45:00-07	2026-07-05 15:13:00-07	2026-07-05 17:16:00-07	Delayed
+282	1282	2026-07-06	6	42	24	16	2026-07-06 13:54:00-07	2026-07-06 16:15:00-07	2026-07-06 15:37:00-07	2026-07-06 17:53:00-07	Delayed
+283	1283	2026-07-07	7	43	1	24	2026-07-07 14:11:00-07	2026-07-07 16:45:00-07	2026-07-07 16:01:00-07	2026-07-07 18:30:00-07	Delayed
+284	1284	2026-07-08	8	44	8	2	2026-07-08 14:28:00-07	2026-07-08 17:15:00-07	2026-07-08 16:25:00-07	2026-07-08 19:07:00-07	Delayed
+285	1285	2026-07-09	9	45	15	10	2026-07-09 14:45:00-07	2026-07-09 17:45:00-07	2026-07-09 16:49:00-07	2026-07-09 19:44:00-07	Delayed
+286	1286	2026-07-10	10	46	22	18	2026-07-10 15:02:00-07	2026-07-10 18:15:00-07	2026-07-10 17:13:00-07	2026-07-10 20:21:00-07	Delayed
+287	1287	2026-07-11	11	47	29	26	2026-07-11 15:19:00-07	2026-07-11 18:45:00-07	2026-07-11 17:37:00-07	2026-07-11 20:58:00-07	Delayed
+288	1288	2026-07-12	12	48	6	4	2026-07-12 15:36:00-07	2026-07-12 19:15:00-07	2026-07-12 18:01:00-07	2026-07-12 21:35:00-07	Delayed
+289	1289	2026-07-13	1	49	13	12	2026-07-13 15:53:00-07	2026-07-13 19:45:00-07	2026-07-13 18:25:00-07	2026-07-13 22:12:00-07	Delayed
+290	1290	2026-07-14	2	50	20	21	2026-07-14 16:10:00-07	2026-07-14 20:15:00-07	2026-07-14 18:49:00-07	2026-07-14 22:49:00-07	Delayed
+291	1291	2026-07-15	3	51	27	29	2026-07-15 16:27:00-07	2026-07-15 20:45:00-07	2026-07-15 19:13:00-07	2026-07-15 23:26:00-07	Delayed
+292	1292	2026-07-16	4	52	4	7	2026-07-16 16:44:00-07	2026-07-16 21:15:00-07	2026-07-16 19:37:00-07	2026-07-17 00:03:00-07	Delayed
+293	1293	2026-07-17	5	53	11	15	2026-07-17 17:01:00-07	2026-07-17 21:45:00-07	2026-07-17 20:01:00-07	2026-07-18 00:40:00-07	Delayed
+294	1294	2026-07-18	6	54	18	23	2026-07-18 17:18:00-07	2026-07-18 22:15:00-07	2026-07-18 17:34:00-07	2026-07-18 22:26:00-07	Delayed
+295	1295	2026-07-19	7	55	25	1	2026-07-19 17:35:00-07	2026-07-19 22:45:00-07	2026-07-19 17:58:00-07	2026-07-19 23:03:00-07	Delayed
+296	1296	2026-07-20	8	56	2	9	2026-07-20 17:52:00-07	2026-07-20 19:15:00-07	2026-07-20 18:22:00-07	2026-07-20 19:40:00-07	Delayed
+297	1297	2026-07-21	9	57	9	17	2026-07-21 18:09:00-07	2026-07-21 19:45:00-07	2026-07-21 18:46:00-07	2026-07-21 20:17:00-07	Delayed
+298	1298	2026-07-22	10	58	16	25	2026-07-22 18:26:00-07	2026-07-22 20:15:00-07	2026-07-22 19:10:00-07	2026-07-22 20:54:00-07	Delayed
+299	1299	2026-07-23	11	59	23	3	2026-07-23 18:43:00-07	2026-07-23 20:45:00-07	2026-07-23 19:34:00-07	2026-07-23 21:31:00-07	Delayed
+300	1300	2026-07-24	12	60	30	11	2026-07-24 19:00:00-07	2026-07-24 21:15:00-07	\N	\N	Cancelled
+301	1301	2026-07-25	1	61	7	19	2026-07-25 19:17:00-07	2026-07-25 21:45:00-07	2026-07-25 20:22:00-07	2026-07-25 22:45:00-07	Delayed
+302	1302	2026-07-26	2	62	14	27	2026-07-26 19:34:00-07	2026-07-26 22:15:00-07	2026-07-26 20:46:00-07	2026-07-26 23:22:00-07	Delayed
+303	1303	2026-07-27	3	63	21	5	2026-07-27 19:51:00-07	2026-07-27 22:45:00-07	2026-07-27 21:10:00-07	2026-07-27 23:59:00-07	Delayed
+304	1304	2026-07-28	4	64	28	13	2026-07-28 20:08:00-07	2026-07-28 23:15:00-07	2026-07-28 21:34:00-07	2026-07-29 00:36:00-07	Delayed
+305	1305	2026-07-29	5	65	5	21	2026-07-29 20:25:00-07	2026-07-29 23:45:00-07	2026-07-29 21:58:00-07	2026-07-30 01:13:00-07	Delayed
+306	1306	2026-07-30	6	66	12	29	2026-07-30 20:42:00-07	2026-07-31 00:15:00-07	2026-07-30 22:22:00-07	2026-07-31 01:50:00-07	Delayed
+307	1307	2026-07-31	7	67	19	7	2026-07-31 20:59:00-07	2026-08-01 00:45:00-07	2026-07-31 22:46:00-07	2026-08-01 02:27:00-07	Delayed
+308	1308	2026-08-01	8	68	26	15	2026-08-01 21:16:00-07	2026-08-02 01:15:00-07	2026-08-01 23:10:00-07	2026-08-02 03:04:00-07	Delayed
+309	1309	2026-08-02	9	69	3	23	2026-08-02 21:33:00-07	2026-08-03 01:45:00-07	2026-08-02 23:34:00-07	2026-08-03 03:41:00-07	Delayed
+310	1310	2026-08-03	10	70	10	1	2026-08-03 21:50:00-07	2026-08-04 02:15:00-07	2026-08-03 23:58:00-07	2026-08-04 04:18:00-07	Delayed
+311	1311	2026-08-04	11	71	17	9	2026-08-04 22:07:00-07	2026-08-05 02:45:00-07	2026-08-05 00:22:00-07	2026-08-05 04:55:00-07	Delayed
+312	1312	2026-08-05	12	72	24	17	2026-08-05 22:24:00-07	2026-08-06 03:15:00-07	2026-08-06 00:46:00-07	2026-08-06 05:32:00-07	Delayed
+313	1313	2026-08-06	1	73	1	25	2026-08-06 22:41:00-07	2026-08-07 03:45:00-07	2026-08-07 01:10:00-07	2026-08-07 06:09:00-07	Delayed
+314	1314	2026-08-07	2	74	8	3	2026-08-07 22:58:00-07	2026-08-08 00:15:00-07	2026-08-08 01:34:00-07	2026-08-08 02:46:00-07	Delayed
+315	1315	2026-08-08	3	75	15	11	2026-08-08 23:15:00-07	2026-08-09 00:45:00-07	2026-08-09 01:58:00-07	2026-08-09 03:23:00-07	Delayed
+316	1316	2026-08-09	4	76	22	19	2026-08-09 23:32:00-07	2026-08-10 01:15:00-07	2026-08-10 02:22:00-07	2026-08-10 04:00:00-07	Delayed
+317	1317	2026-08-10	5	77	29	27	2026-08-10 23:49:00-07	2026-08-11 01:45:00-07	2026-08-11 02:46:00-07	2026-08-11 04:37:00-07	Delayed
+318	1318	2026-08-11	6	78	6	5	2026-08-11 06:06:00-07	2026-08-11 08:15:00-07	2026-08-11 06:19:00-07	2026-08-11 08:23:00-07	Delayed
+319	1319	2026-08-12	7	79	13	14	2026-08-12 06:23:00-07	2026-08-12 08:45:00-07	2026-08-12 06:43:00-07	2026-08-12 09:00:00-07	Delayed
+320	1320	2026-08-13	8	80	20	22	2026-08-13 06:40:00-07	2026-08-13 09:15:00-07	2026-08-13 07:07:00-07	2026-08-13 09:37:00-07	Delayed
+321	1321	2026-08-14	9	81	27	30	2026-08-14 06:57:00-07	2026-08-14 09:45:00-07	2026-08-14 07:31:00-07	2026-08-14 10:14:00-07	Delayed
+322	1322	2026-08-15	10	82	4	8	2026-08-15 07:14:00-07	2026-08-15 10:15:00-07	2026-08-15 07:55:00-07	2026-08-15 10:51:00-07	Delayed
+323	1323	2026-08-16	11	83	11	16	2026-08-16 07:31:00-07	2026-08-16 10:45:00-07	2026-08-16 08:19:00-07	2026-08-16 11:28:00-07	Delayed
+324	1324	2026-08-17	12	84	18	24	2026-08-17 07:48:00-07	2026-08-17 11:15:00-07	2026-08-17 08:43:00-07	2026-08-17 12:05:00-07	Delayed
+325	1325	2026-08-18	1	85	25	2	2026-08-18 08:05:00-07	2026-08-18 11:45:00-07	\N	\N	Cancelled
+326	1326	2026-08-19	2	86	2	10	2026-08-19 08:22:00-07	2026-08-19 12:15:00-07	2026-08-19 09:31:00-07	2026-08-19 13:19:00-07	Delayed
+327	1327	2026-08-20	3	87	9	18	2026-08-20 08:39:00-07	2026-08-20 12:45:00-07	2026-08-20 09:55:00-07	2026-08-20 13:56:00-07	Delayed
+328	1328	2026-08-21	4	88	16	26	2026-08-21 08:56:00-07	2026-08-21 13:15:00-07	2026-08-21 10:19:00-07	2026-08-21 14:33:00-07	Delayed
+329	1329	2026-08-22	5	89	23	4	2026-08-22 09:13:00-07	2026-08-22 13:45:00-07	2026-08-22 10:43:00-07	2026-08-22 15:10:00-07	Delayed
+330	1330	2026-08-23	6	90	30	12	2026-08-23 09:30:00-07	2026-08-23 14:15:00-07	2026-08-23 11:07:00-07	2026-08-23 15:47:00-07	Delayed
+331	1331	2026-08-24	7	91	7	20	2026-08-24 09:47:00-07	2026-08-24 14:45:00-07	2026-08-24 11:31:00-07	2026-08-24 16:24:00-07	Delayed
+332	1332	2026-08-25	8	92	14	28	2026-08-25 10:04:00-07	2026-08-25 15:15:00-07	2026-08-25 11:55:00-07	2026-08-25 17:01:00-07	Delayed
+333	1333	2026-08-26	9	93	21	6	2026-08-26 10:21:00-07	2026-08-26 11:45:00-07	2026-08-26 12:19:00-07	2026-08-26 13:38:00-07	Delayed
+334	1334	2026-08-27	10	94	28	14	2026-08-27 10:38:00-07	2026-08-27 12:15:00-07	2026-08-27 12:43:00-07	2026-08-27 14:15:00-07	Delayed
+335	1335	2026-08-28	11	95	5	22	2026-08-28 10:55:00-07	2026-08-28 12:45:00-07	2026-08-28 13:07:00-07	2026-08-28 14:52:00-07	Delayed
+336	1336	2026-08-29	12	96	12	30	2026-08-29 11:12:00-07	2026-08-29 13:15:00-07	2026-08-29 13:31:00-07	2026-08-29 15:29:00-07	Delayed
+337	1337	2026-08-30	1	97	19	8	2026-08-30 11:29:00-07	2026-08-30 13:45:00-07	2026-08-30 13:55:00-07	2026-08-30 16:06:00-07	Delayed
+338	1338	2026-08-31	2	98	26	16	2026-08-31 11:46:00-07	2026-08-31 14:15:00-07	2026-08-31 14:19:00-07	2026-08-31 16:43:00-07	Delayed
+339	1339	2026-09-01	3	99	3	24	2026-09-01 12:03:00-07	2026-09-01 14:45:00-07	2026-09-01 14:43:00-07	2026-09-01 17:20:00-07	Delayed
+340	1340	2026-09-02	4	100	10	2	2026-09-02 12:20:00-07	2026-09-02 15:15:00-07	2026-09-02 15:07:00-07	2026-09-02 17:57:00-07	Delayed
+341	1341	2026-09-03	5	101	17	10	2026-09-03 12:37:00-07	2026-09-03 15:45:00-07	2026-09-03 15:31:00-07	2026-09-03 18:34:00-07	Delayed
+342	1342	2026-09-04	6	102	24	18	2026-09-04 12:54:00-07	2026-09-04 16:15:00-07	2026-09-04 13:04:00-07	2026-09-04 16:20:00-07	Delayed
+343	1343	2026-09-05	7	103	1	26	2026-09-05 13:11:00-07	2026-09-05 16:45:00-07	2026-09-05 13:28:00-07	2026-09-05 16:57:00-07	Delayed
+344	1344	2026-09-06	8	104	8	4	2026-09-06 13:28:00-07	2026-09-06 17:15:00-07	2026-09-06 13:52:00-07	2026-09-06 17:34:00-07	Delayed
+345	1345	2026-09-07	9	105	15	12	2026-09-07 13:45:00-07	2026-09-07 17:45:00-07	2026-09-07 14:16:00-07	2026-09-07 18:11:00-07	Delayed
+346	1346	2026-09-08	10	106	22	20	2026-09-08 14:02:00-07	2026-09-08 18:15:00-07	2026-09-08 14:40:00-07	2026-09-08 18:48:00-07	Delayed
+347	1347	2026-09-09	11	107	29	28	2026-09-09 14:19:00-07	2026-09-09 18:45:00-07	2026-09-09 15:04:00-07	2026-09-09 19:25:00-07	Delayed
+348	1348	2026-09-10	12	108	6	7	2026-09-10 14:36:00-07	2026-09-10 19:15:00-07	2026-09-10 15:28:00-07	2026-09-10 20:02:00-07	Delayed
+349	1349	2026-09-11	1	109	13	15	2026-09-11 14:53:00-07	2026-09-11 19:45:00-07	2026-09-11 15:52:00-07	2026-09-11 20:39:00-07	Delayed
+350	1350	2026-09-12	2	110	20	23	2026-09-12 15:10:00-07	2026-09-12 20:15:00-07	\N	\N	Cancelled
+351	1351	2026-09-13	3	111	27	1	2026-09-13 15:27:00-07	2026-09-13 16:45:00-07	2026-09-13 16:40:00-07	2026-09-13 17:53:00-07	Delayed
+352	1352	2026-09-14	4	112	4	9	2026-09-14 15:44:00-07	2026-09-14 17:15:00-07	2026-09-14 17:04:00-07	2026-09-14 18:30:00-07	Delayed
+353	1353	2026-09-15	5	113	11	17	2026-09-15 16:01:00-07	2026-09-15 17:45:00-07	2026-09-15 17:28:00-07	2026-09-15 19:07:00-07	Delayed
+354	1354	2026-09-16	6	114	18	25	2026-09-16 16:18:00-07	2026-09-16 18:15:00-07	2026-09-16 17:52:00-07	2026-09-16 19:44:00-07	Delayed
+355	1355	2026-09-17	7	115	25	3	2026-09-17 16:35:00-07	2026-09-17 18:45:00-07	2026-09-17 18:16:00-07	2026-09-17 20:21:00-07	Delayed
+356	1356	2026-09-18	8	116	2	11	2026-09-18 16:52:00-07	2026-09-18 19:15:00-07	2026-09-18 18:40:00-07	2026-09-18 20:58:00-07	Delayed
+357	1357	2026-09-19	9	117	9	19	2026-09-19 17:09:00-07	2026-09-19 19:45:00-07	2026-09-19 19:04:00-07	2026-09-19 21:35:00-07	Delayed
+358	1358	2026-09-20	10	118	16	27	2026-09-20 17:26:00-07	2026-09-20 20:15:00-07	2026-09-20 19:28:00-07	2026-09-20 22:12:00-07	Delayed
+359	1359	2026-09-21	11	119	23	5	2026-09-21 17:43:00-07	2026-09-21 20:45:00-07	2026-09-21 19:52:00-07	2026-09-21 22:49:00-07	Delayed
+360	1360	2026-09-22	12	120	30	13	2026-09-22 18:00:00-07	2026-09-22 21:15:00-07	2026-09-22 20:16:00-07	2026-09-22 23:26:00-07	Delayed
+361	1361	2026-09-23	1	121	7	21	2026-09-23 18:17:00-07	2026-09-23 21:45:00-07	2026-09-23 20:40:00-07	2026-09-24 00:03:00-07	Delayed
+362	1362	2026-09-24	2	122	14	29	2026-09-24 18:34:00-07	2026-09-24 22:15:00-07	2026-09-24 21:04:00-07	2026-09-25 00:40:00-07	Delayed
+363	1363	2026-09-25	3	123	21	7	2026-09-25 18:51:00-07	2026-09-25 22:45:00-07	2026-09-25 21:28:00-07	2026-09-26 01:17:00-07	Delayed
+364	1364	2026-09-26	4	124	28	15	2026-09-26 19:08:00-07	2026-09-26 23:15:00-07	2026-09-26 21:52:00-07	2026-09-27 01:54:00-07	Delayed
+365	1365	2026-09-27	5	125	5	23	2026-09-27 19:25:00-07	2026-09-27 23:45:00-07	2026-09-27 22:16:00-07	2026-09-28 02:31:00-07	Delayed
+366	1366	2026-09-28	6	126	12	1	2026-09-28 19:42:00-07	2026-09-29 00:15:00-07	2026-09-28 22:40:00-07	2026-09-29 03:08:00-07	Delayed
+367	1367	2026-09-29	7	127	19	9	2026-09-29 19:59:00-07	2026-09-30 00:45:00-07	2026-09-29 20:13:00-07	2026-09-30 00:54:00-07	Delayed
+368	1368	2026-09-30	8	128	26	17	2026-09-30 20:16:00-07	2026-10-01 01:15:00-07	2026-09-30 20:37:00-07	2026-10-01 01:31:00-07	Delayed
+369	1369	2026-07-01	9	129	3	25	2026-07-01 20:33:00-07	2026-07-02 01:45:00-07	2026-07-01 21:01:00-07	2026-07-02 02:08:00-07	Delayed
+370	1370	2026-07-02	10	130	10	3	2026-07-02 20:50:00-07	2026-07-02 22:15:00-07	2026-07-02 21:25:00-07	2026-07-02 22:45:00-07	Delayed
+371	1371	2026-07-03	11	131	17	11	2026-07-03 21:07:00-07	2026-07-03 22:45:00-07	2026-07-03 21:49:00-07	2026-07-03 23:22:00-07	Delayed
+372	1372	2026-07-04	12	132	24	19	2026-07-04 21:24:00-07	2026-07-04 23:15:00-07	2026-07-04 22:13:00-07	2026-07-04 23:59:00-07	Delayed
+373	1373	2026-07-05	1	133	1	27	2026-07-05 21:41:00-07	2026-07-05 23:45:00-07	2026-07-05 22:37:00-07	2026-07-06 00:36:00-07	Delayed
+374	1374	2026-07-06	2	134	8	5	2026-07-06 21:58:00-07	2026-07-07 00:15:00-07	2026-07-06 23:01:00-07	2026-07-07 01:13:00-07	Delayed
+375	1375	2026-07-07	3	135	15	13	2026-07-07 22:15:00-07	2026-07-08 00:45:00-07	\N	\N	Cancelled
+376	1376	2026-07-08	4	136	22	21	2026-07-08 22:32:00-07	2026-07-09 01:15:00-07	2026-07-08 23:49:00-07	2026-07-09 02:27:00-07	Delayed
+377	1377	2026-07-09	5	137	29	30	2026-07-09 22:49:00-07	2026-07-10 01:45:00-07	2026-07-10 00:13:00-07	2026-07-10 03:04:00-07	Delayed
+378	1378	2026-07-10	6	138	6	8	2026-07-10 23:06:00-07	2026-07-11 02:15:00-07	2026-07-11 00:37:00-07	2026-07-11 03:41:00-07	Delayed
+379	1379	2026-07-11	7	139	13	16	2026-07-11 23:23:00-07	2026-07-12 02:45:00-07	2026-07-12 01:01:00-07	2026-07-12 04:18:00-07	Delayed
+380	1380	2026-07-12	8	140	20	24	2026-07-12 23:40:00-07	2026-07-13 03:15:00-07	2026-07-13 01:25:00-07	2026-07-13 04:55:00-07	Delayed
+381	1381	2026-07-13	9	141	27	2	2026-07-13 23:57:00-07	2026-07-14 03:45:00-07	2026-07-14 01:49:00-07	2026-07-14 05:32:00-07	Delayed
+382	1382	2026-07-14	10	142	4	10	2026-07-14 06:14:00-07	2026-07-14 10:15:00-07	2026-07-14 08:13:00-07	2026-07-14 12:09:00-07	Delayed
+383	1383	2026-07-15	11	143	11	18	2026-07-15 06:31:00-07	2026-07-15 10:45:00-07	2026-07-15 08:37:00-07	2026-07-15 12:46:00-07	Delayed
+384	1384	2026-07-16	12	144	18	26	2026-07-16 06:48:00-07	2026-07-16 11:15:00-07	2026-07-16 09:01:00-07	2026-07-16 13:23:00-07	Delayed
+385	1385	2026-07-17	1	145	25	4	2026-07-17 07:05:00-07	2026-07-17 11:45:00-07	2026-07-17 09:25:00-07	2026-07-17 14:00:00-07	Delayed
+386	1386	2026-07-18	2	146	2	12	2026-07-18 07:22:00-07	2026-07-18 12:15:00-07	2026-07-18 09:49:00-07	2026-07-18 14:37:00-07	Delayed
+387	1387	2026-07-19	3	147	9	20	2026-07-19 07:39:00-07	2026-07-19 12:45:00-07	2026-07-19 10:13:00-07	2026-07-19 15:14:00-07	Delayed
+388	1388	2026-07-20	4	148	16	28	2026-07-20 07:56:00-07	2026-07-20 09:15:00-07	2026-07-20 10:37:00-07	2026-07-20 11:51:00-07	Delayed
+389	1389	2026-07-21	5	149	23	6	2026-07-21 08:13:00-07	2026-07-21 09:45:00-07	2026-07-21 11:01:00-07	2026-07-21 12:28:00-07	Delayed
+390	1390	2026-07-22	6	150	30	14	2026-07-22 08:30:00-07	2026-07-22 10:15:00-07	2026-07-22 11:25:00-07	2026-07-22 13:05:00-07	Delayed
+391	1391	2026-07-23	7	151	7	22	2026-07-23 08:47:00-07	2026-07-23 10:45:00-07	2026-07-23 08:58:00-07	2026-07-23 10:51:00-07	Delayed
+392	1392	2026-07-24	8	152	14	30	2026-07-24 09:04:00-07	2026-07-24 11:15:00-07	2026-07-24 09:22:00-07	2026-07-24 11:28:00-07	Delayed
+393	1393	2026-07-25	9	153	21	8	2026-07-25 09:21:00-07	2026-07-25 11:45:00-07	2026-07-25 09:46:00-07	2026-07-25 12:05:00-07	Delayed
+394	1394	2026-07-26	10	154	28	16	2026-07-26 09:38:00-07	2026-07-26 12:15:00-07	2026-07-26 10:10:00-07	2026-07-26 12:42:00-07	Delayed
+395	1395	2026-07-27	11	155	5	24	2026-07-27 09:55:00-07	2026-07-27 12:45:00-07	2026-07-27 10:34:00-07	2026-07-27 13:19:00-07	Delayed
+396	1396	2026-07-28	12	156	12	2	2026-07-28 10:12:00-07	2026-07-28 13:15:00-07	2026-07-28 10:58:00-07	2026-07-28 13:56:00-07	Delayed
+397	1397	2026-07-29	1	157	19	10	2026-07-29 10:29:00-07	2026-07-29 13:45:00-07	2026-07-29 11:22:00-07	2026-07-29 14:33:00-07	Delayed
+398	1398	2026-07-30	2	158	26	18	2026-07-30 10:46:00-07	2026-07-30 14:15:00-07	2026-07-30 11:46:00-07	2026-07-30 15:10:00-07	Delayed
+399	1399	2026-07-31	3	159	3	26	2026-07-31 11:03:00-07	2026-07-31 14:45:00-07	2026-07-31 12:10:00-07	2026-07-31 15:47:00-07	Delayed
+400	1400	2026-08-01	4	160	10	4	2026-08-01 11:20:00-07	2026-08-01 15:15:00-07	\N	\N	Cancelled
+401	1401	2026-08-02	5	161	17	12	2026-08-02 11:37:00-07	2026-08-02 15:45:00-07	2026-08-02 12:58:00-07	2026-08-02 17:01:00-07	Delayed
+402	1402	2026-08-03	6	162	24	20	2026-08-03 11:54:00-07	2026-08-03 16:15:00-07	2026-08-03 13:22:00-07	2026-08-03 17:38:00-07	Delayed
+403	1403	2026-08-04	7	163	1	28	2026-08-04 12:11:00-07	2026-08-04 16:45:00-07	2026-08-04 13:46:00-07	2026-08-04 18:15:00-07	Delayed
+404	1404	2026-08-05	8	164	8	6	2026-08-05 12:28:00-07	2026-08-05 17:15:00-07	2026-08-05 14:10:00-07	2026-08-05 18:52:00-07	Delayed
+405	1405	2026-08-06	9	165	15	14	2026-08-06 12:45:00-07	2026-08-06 17:45:00-07	2026-08-06 14:34:00-07	2026-08-06 19:29:00-07	Delayed
+406	1406	2026-08-07	10	166	22	23	2026-08-07 13:02:00-07	2026-08-07 18:15:00-07	2026-08-07 14:58:00-07	2026-08-07 20:06:00-07	Delayed
+407	1407	2026-08-08	11	167	29	1	2026-08-08 13:19:00-07	2026-08-08 14:45:00-07	2026-08-08 15:22:00-07	2026-08-08 16:43:00-07	Delayed
+408	1408	2026-08-09	12	168	6	9	2026-08-09 13:36:00-07	2026-08-09 15:15:00-07	2026-08-09 15:46:00-07	2026-08-09 17:20:00-07	Delayed
+409	1409	2026-08-10	1	169	13	17	2026-08-10 13:53:00-07	2026-08-10 15:45:00-07	2026-08-10 16:10:00-07	2026-08-10 17:57:00-07	Delayed
+410	1410	2026-08-11	2	170	20	25	2026-08-11 14:10:00-07	2026-08-11 16:15:00-07	2026-08-11 16:34:00-07	2026-08-11 18:34:00-07	Delayed
+411	1411	2026-08-12	3	171	27	3	2026-08-12 14:27:00-07	2026-08-12 16:45:00-07	2026-08-12 16:58:00-07	2026-08-12 19:11:00-07	Delayed
+412	1412	2026-08-13	4	172	4	11	2026-08-13 14:44:00-07	2026-08-13 17:15:00-07	2026-08-13 17:22:00-07	2026-08-13 19:48:00-07	Delayed
+413	1413	2026-08-14	5	173	11	19	2026-08-14 15:01:00-07	2026-08-14 17:45:00-07	2026-08-14 17:46:00-07	2026-08-14 20:25:00-07	Delayed
+414	1414	2026-08-15	6	174	18	27	2026-08-15 15:18:00-07	2026-08-15 18:15:00-07	2026-08-15 18:10:00-07	2026-08-15 21:02:00-07	Delayed
+415	1415	2026-08-16	7	175	25	5	2026-08-16 15:35:00-07	2026-08-16 18:45:00-07	2026-08-16 18:34:00-07	2026-08-16 21:39:00-07	Delayed
+416	1416	2026-08-17	8	176	2	13	2026-08-17 15:52:00-07	2026-08-17 19:15:00-07	2026-08-17 16:07:00-07	2026-08-17 19:25:00-07	Delayed
+417	1417	2026-08-18	9	177	9	21	2026-08-18 16:09:00-07	2026-08-18 19:45:00-07	2026-08-18 16:31:00-07	2026-08-18 20:02:00-07	Delayed
+418	1418	2026-08-19	10	178	16	29	2026-08-19 16:26:00-07	2026-08-19 20:15:00-07	2026-08-19 16:55:00-07	2026-08-19 20:39:00-07	Delayed
+419	1419	2026-08-20	11	179	23	7	2026-08-20 16:43:00-07	2026-08-20 20:45:00-07	2026-08-20 17:19:00-07	2026-08-20 21:16:00-07	Delayed
+420	1420	2026-08-21	12	180	30	15	2026-08-21 17:00:00-07	2026-08-21 21:15:00-07	2026-08-21 17:43:00-07	2026-08-21 21:53:00-07	Delayed
+421	1421	2026-08-22	1	181	7	23	2026-08-22 17:17:00-07	2026-08-22 21:45:00-07	2026-08-22 18:07:00-07	2026-08-22 22:30:00-07	Delayed
+422	1422	2026-08-23	2	182	14	1	2026-08-23 17:34:00-07	2026-08-23 22:15:00-07	2026-08-23 18:31:00-07	2026-08-23 23:07:00-07	Delayed
+423	1423	2026-08-24	3	183	21	9	2026-08-24 17:51:00-07	2026-08-24 22:45:00-07	2026-08-24 18:55:00-07	2026-08-24 23:44:00-07	Delayed
+424	1424	2026-08-25	4	184	28	17	2026-08-25 18:08:00-07	2026-08-25 23:15:00-07	2026-08-25 19:19:00-07	2026-08-26 00:21:00-07	Delayed
+425	1425	2026-08-26	5	185	5	25	2026-08-26 18:25:00-07	2026-08-26 19:45:00-07	\N	\N	Cancelled
+426	1426	2026-08-27	6	186	12	3	2026-08-27 18:42:00-07	2026-08-27 20:15:00-07	2026-08-27 20:07:00-07	2026-08-27 21:35:00-07	Delayed
+427	1427	2026-08-28	7	187	19	11	2026-08-28 18:59:00-07	2026-08-28 20:45:00-07	2026-08-28 20:31:00-07	2026-08-28 22:12:00-07	Delayed
+428	1428	2026-08-29	8	188	26	19	2026-08-29 19:16:00-07	2026-08-29 21:15:00-07	2026-08-29 20:55:00-07	2026-08-29 22:49:00-07	Delayed
+429	1429	2026-08-30	9	189	3	27	2026-08-30 19:33:00-07	2026-08-30 21:45:00-07	2026-08-30 21:19:00-07	2026-08-30 23:26:00-07	Delayed
+430	1430	2026-08-31	10	190	10	5	2026-08-31 19:50:00-07	2026-08-31 22:15:00-07	2026-08-31 21:43:00-07	2026-09-01 00:03:00-07	Delayed
+431	1431	2026-09-01	11	191	17	13	2026-09-01 20:07:00-07	2026-09-01 22:45:00-07	2026-09-01 22:07:00-07	2026-09-02 00:40:00-07	Delayed
+432	1432	2026-09-02	12	192	24	21	2026-09-02 20:24:00-07	2026-09-02 23:15:00-07	2026-09-02 22:31:00-07	2026-09-03 01:17:00-07	Delayed
+433	1433	2026-09-03	1	193	1	29	2026-09-03 20:41:00-07	2026-09-03 23:45:00-07	2026-09-03 22:55:00-07	2026-09-04 01:54:00-07	Delayed
+434	1434	2026-09-04	2	194	8	7	2026-09-04 20:58:00-07	2026-09-05 00:15:00-07	2026-09-04 23:19:00-07	2026-09-05 02:31:00-07	Delayed
+435	1435	2026-09-05	3	195	15	16	2026-09-05 21:15:00-07	2026-09-06 00:45:00-07	2026-09-05 23:43:00-07	2026-09-06 03:08:00-07	Delayed
+436	1436	2026-09-06	4	196	22	24	2026-09-06 21:32:00-07	2026-09-07 01:15:00-07	2026-09-07 00:07:00-07	2026-09-07 03:45:00-07	Delayed
+437	1437	2026-09-07	5	197	29	2	2026-09-07 21:49:00-07	2026-09-08 01:45:00-07	2026-09-08 00:31:00-07	2026-09-08 04:22:00-07	Delayed
+438	1438	2026-09-08	6	198	6	10	2026-09-08 22:06:00-07	2026-09-09 02:15:00-07	2026-09-09 00:55:00-07	2026-09-09 04:59:00-07	Delayed
+439	1439	2026-09-09	7	199	13	18	2026-09-09 22:23:00-07	2026-09-10 02:45:00-07	2026-09-10 01:19:00-07	2026-09-10 05:36:00-07	Delayed
+440	1440	2026-09-10	8	200	20	26	2026-09-10 22:40:00-07	2026-09-11 03:15:00-07	2026-09-10 22:52:00-07	2026-09-11 03:22:00-07	Delayed
+441	1441	2026-09-11	9	201	27	4	2026-09-11 22:57:00-07	2026-09-12 03:45:00-07	2026-09-11 23:16:00-07	2026-09-12 03:59:00-07	Delayed
+442	1442	2026-09-12	10	202	4	12	2026-09-12 23:14:00-07	2026-09-13 04:15:00-07	2026-09-12 23:40:00-07	2026-09-13 04:36:00-07	Delayed
+443	1443	2026-09-13	11	203	11	20	2026-09-13 23:31:00-07	2026-09-14 04:45:00-07	2026-09-14 00:04:00-07	2026-09-14 05:13:00-07	Delayed
+444	1444	2026-09-14	12	204	18	28	2026-09-14 23:48:00-07	2026-09-15 01:15:00-07	2026-09-15 00:28:00-07	2026-09-15 01:50:00-07	Delayed
+445	1445	2026-09-15	1	205	25	6	2026-09-15 06:05:00-07	2026-09-15 07:45:00-07	2026-09-15 06:52:00-07	2026-09-15 08:27:00-07	Delayed
+446	1446	2026-09-16	2	206	2	14	2026-09-16 06:22:00-07	2026-09-16 08:15:00-07	2026-09-16 07:16:00-07	2026-09-16 09:04:00-07	Delayed
+447	1447	2026-09-17	3	207	9	22	2026-09-17 06:39:00-07	2026-09-17 08:45:00-07	2026-09-17 07:40:00-07	2026-09-17 09:41:00-07	Delayed
+448	1448	2026-09-18	4	208	16	30	2026-09-18 06:56:00-07	2026-09-18 09:15:00-07	2026-09-18 08:04:00-07	2026-09-18 10:18:00-07	Delayed
+449	1449	2026-09-19	5	209	23	8	2026-09-19 07:13:00-07	2026-09-19 09:45:00-07	2026-09-19 08:28:00-07	2026-09-19 10:55:00-07	Delayed
+450	1450	2026-09-20	6	210	30	16	2026-09-20 07:30:00-07	2026-09-20 10:15:00-07	\N	\N	Cancelled
+451	1451	2026-09-21	7	211	7	24	2026-09-21 07:47:00-07	2026-09-21 10:45:00-07	2026-09-21 09:16:00-07	2026-09-21 12:09:00-07	Delayed
+452	1452	2026-09-22	8	212	14	2	2026-09-22 08:04:00-07	2026-09-22 11:15:00-07	2026-09-22 09:40:00-07	2026-09-22 12:46:00-07	Delayed
+453	1453	2026-09-23	9	213	21	10	2026-09-23 08:21:00-07	2026-09-23 11:45:00-07	2026-09-23 10:04:00-07	2026-09-23 13:23:00-07	Delayed
+454	1454	2026-09-24	10	214	28	18	2026-09-24 08:38:00-07	2026-09-24 12:15:00-07	2026-09-24 10:28:00-07	2026-09-24 14:00:00-07	Delayed
+455	1455	2026-09-25	11	215	5	26	2026-09-25 08:55:00-07	2026-09-25 12:45:00-07	2026-09-25 10:52:00-07	2026-09-25 14:37:00-07	Delayed
+456	1456	2026-09-26	12	216	12	4	2026-09-26 09:12:00-07	2026-09-26 13:15:00-07	2026-09-26 11:16:00-07	2026-09-26 15:14:00-07	Delayed
+457	1457	2026-09-27	1	217	19	12	2026-09-27 09:29:00-07	2026-09-27 13:45:00-07	2026-09-27 11:40:00-07	2026-09-27 15:51:00-07	Delayed
+458	1458	2026-09-28	2	218	26	20	2026-09-28 09:46:00-07	2026-09-28 14:15:00-07	2026-09-28 12:04:00-07	2026-09-28 16:28:00-07	Delayed
+459	1459	2026-09-29	3	219	3	28	2026-09-29 10:03:00-07	2026-09-29 14:45:00-07	2026-09-29 12:28:00-07	2026-09-29 17:05:00-07	Delayed
+460	1460	2026-09-30	4	220	10	6	2026-09-30 10:20:00-07	2026-09-30 15:15:00-07	2026-09-30 12:52:00-07	2026-09-30 17:42:00-07	Delayed
+461	1461	2026-07-01	5	221	17	14	2026-07-01 10:37:00-07	2026-07-01 15:45:00-07	2026-07-01 13:16:00-07	2026-07-01 18:19:00-07	Delayed
+462	1462	2026-07-02	6	222	24	22	2026-07-02 10:54:00-07	2026-07-02 12:15:00-07	2026-07-02 13:40:00-07	2026-07-02 14:56:00-07	Delayed
+463	1463	2026-07-03	7	223	1	30	2026-07-03 11:11:00-07	2026-07-03 12:45:00-07	2026-07-03 14:04:00-07	2026-07-03 15:33:00-07	Delayed
+464	1464	2026-07-04	8	224	8	9	2026-07-04 11:28:00-07	2026-07-04 13:15:00-07	2026-07-04 14:28:00-07	2026-07-04 16:10:00-07	Delayed
+465	1465	2026-07-05	9	225	15	17	2026-07-05 11:45:00-07	2026-07-05 13:45:00-07	2026-07-05 12:01:00-07	2026-07-05 13:56:00-07	Delayed
+466	1466	2026-07-06	10	226	22	25	2026-07-06 12:02:00-07	2026-07-06 14:15:00-07	2026-07-06 12:25:00-07	2026-07-06 14:33:00-07	Delayed
+467	1467	2026-07-07	11	227	29	3	2026-07-07 12:19:00-07	2026-07-07 14:45:00-07	2026-07-07 12:49:00-07	2026-07-07 15:10:00-07	Delayed
+468	1468	2026-07-08	12	228	6	11	2026-07-08 12:36:00-07	2026-07-08 15:15:00-07	2026-07-08 13:13:00-07	2026-07-08 15:47:00-07	Delayed
+469	1469	2026-07-09	1	229	13	19	2026-07-09 12:53:00-07	2026-07-09 15:45:00-07	2026-07-09 13:37:00-07	2026-07-09 16:24:00-07	Delayed
+470	1470	2026-07-10	2	230	20	27	2026-07-10 13:10:00-07	2026-07-10 16:15:00-07	2026-07-10 14:01:00-07	2026-07-10 17:01:00-07	Delayed
+471	1471	2026-07-11	3	231	27	5	2026-07-11 13:27:00-07	2026-07-11 16:45:00-07	2026-07-11 14:25:00-07	2026-07-11 17:38:00-07	Delayed
+472	1472	2026-07-12	4	232	4	13	2026-07-12 13:44:00-07	2026-07-12 17:15:00-07	2026-07-12 14:49:00-07	2026-07-12 18:15:00-07	Delayed
+473	1473	2026-07-13	5	233	11	21	2026-07-13 14:01:00-07	2026-07-13 17:45:00-07	2026-07-13 15:13:00-07	2026-07-13 18:52:00-07	Delayed
+474	1474	2026-07-14	6	234	18	29	2026-07-14 14:18:00-07	2026-07-14 18:15:00-07	2026-07-14 15:37:00-07	2026-07-14 19:29:00-07	Delayed
+475	1475	2026-07-15	7	235	25	7	2026-07-15 14:35:00-07	2026-07-15 18:45:00-07	\N	\N	Cancelled
+476	1476	2026-07-16	8	236	2	15	2026-07-16 14:52:00-07	2026-07-16 19:15:00-07	2026-07-16 16:25:00-07	2026-07-16 20:43:00-07	Delayed
+477	1477	2026-07-17	9	237	9	23	2026-07-17 15:09:00-07	2026-07-17 19:45:00-07	2026-07-17 16:49:00-07	2026-07-17 21:20:00-07	Delayed
+478	1478	2026-07-18	10	238	16	1	2026-07-18 15:26:00-07	2026-07-18 20:15:00-07	2026-07-18 17:13:00-07	2026-07-18 21:57:00-07	Delayed
+479	1479	2026-07-19	11	239	23	9	2026-07-19 15:43:00-07	2026-07-19 20:45:00-07	2026-07-19 17:37:00-07	2026-07-19 22:34:00-07	Delayed
+480	1480	2026-07-20	12	240	30	17	2026-07-20 16:00:00-07	2026-07-20 17:15:00-07	2026-07-20 18:01:00-07	2026-07-20 19:11:00-07	Delayed
+481	1481	2026-07-21	1	1	7	25	2026-07-21 16:17:00-07	2026-07-21 17:45:00-07	2026-07-21 18:25:00-07	2026-07-21 19:48:00-07	Delayed
+482	1482	2026-07-22	2	2	14	3	2026-07-22 16:34:00-07	2026-07-22 18:15:00-07	2026-07-22 18:49:00-07	2026-07-22 20:25:00-07	Delayed
+483	1483	2026-07-23	3	3	21	11	2026-07-23 16:51:00-07	2026-07-23 18:45:00-07	2026-07-23 19:13:00-07	2026-07-23 21:02:00-07	Delayed
+484	1484	2026-07-24	4	4	28	19	2026-07-24 17:08:00-07	2026-07-24 19:15:00-07	2026-07-24 19:37:00-07	2026-07-24 21:39:00-07	Delayed
+485	1485	2026-07-25	5	5	5	27	2026-07-25 17:25:00-07	2026-07-25 19:45:00-07	2026-07-25 20:01:00-07	2026-07-25 22:16:00-07	Delayed
+486	1486	2026-07-26	6	6	12	5	2026-07-26 17:42:00-07	2026-07-26 20:15:00-07	2026-07-26 20:25:00-07	2026-07-26 22:53:00-07	Delayed
+487	1487	2026-07-27	7	7	19	13	2026-07-27 17:59:00-07	2026-07-27 20:45:00-07	2026-07-27 20:49:00-07	2026-07-27 23:30:00-07	Delayed
+488	1488	2026-07-28	8	8	26	21	2026-07-28 18:16:00-07	2026-07-28 21:15:00-07	2026-07-28 21:13:00-07	2026-07-29 00:07:00-07	Delayed
+489	1489	2026-07-29	9	9	3	29	2026-07-29 18:33:00-07	2026-07-29 21:45:00-07	2026-07-29 18:46:00-07	2026-07-29 21:53:00-07	Delayed
+490	1490	2026-07-30	10	10	10	7	2026-07-30 18:50:00-07	2026-07-30 22:15:00-07	2026-07-30 19:10:00-07	2026-07-30 22:30:00-07	Delayed
+491	1491	2026-07-31	11	11	17	15	2026-07-31 19:07:00-07	2026-07-31 22:45:00-07	2026-07-31 19:34:00-07	2026-07-31 23:07:00-07	Delayed
+492	1492	2026-08-01	12	12	24	23	2026-08-01 19:24:00-07	2026-08-01 23:15:00-07	2026-08-01 19:58:00-07	2026-08-01 23:44:00-07	Delayed
+493	1493	2026-08-02	1	13	1	2	2026-08-02 19:41:00-07	2026-08-02 23:45:00-07	2026-08-02 20:22:00-07	2026-08-03 00:21:00-07	Delayed
+494	1494	2026-08-03	2	14	8	10	2026-08-03 19:58:00-07	2026-08-04 00:15:00-07	2026-08-03 20:46:00-07	2026-08-04 00:58:00-07	Delayed
+495	1495	2026-08-04	3	15	15	18	2026-08-04 20:15:00-07	2026-08-05 00:45:00-07	2026-08-04 21:10:00-07	2026-08-05 01:35:00-07	Delayed
+496	1496	2026-08-05	4	16	22	26	2026-08-05 20:32:00-07	2026-08-06 01:15:00-07	2026-08-05 21:34:00-07	2026-08-06 02:12:00-07	Delayed
+497	1497	2026-08-06	5	17	29	4	2026-08-06 20:49:00-07	2026-08-07 01:45:00-07	2026-08-06 21:58:00-07	2026-08-07 02:49:00-07	Delayed
+498	1498	2026-08-07	6	18	6	12	2026-08-07 21:06:00-07	2026-08-08 02:15:00-07	2026-08-07 22:22:00-07	2026-08-08 03:26:00-07	Delayed
+499	1499	2026-08-08	7	19	13	20	2026-08-08 21:23:00-07	2026-08-08 22:45:00-07	2026-08-08 22:46:00-07	2026-08-09 00:03:00-07	Delayed
+500	1500	2026-08-09	8	20	20	28	2026-08-09 21:40:00-07	2026-08-09 23:15:00-07	\N	\N	Cancelled
+501	1501	2026-08-10	9	21	27	6	2026-08-10 21:57:00-07	2026-08-10 23:45:00-07	2026-08-10 23:34:00-07	2026-08-11 01:17:00-07	Delayed
+502	1502	2026-08-11	10	22	4	14	2026-08-11 22:14:00-07	2026-08-12 00:15:00-07	2026-08-11 23:58:00-07	2026-08-12 01:54:00-07	Delayed
+503	1503	2026-08-12	11	23	11	22	2026-08-12 22:31:00-07	2026-08-13 00:45:00-07	2026-08-13 00:22:00-07	2026-08-13 02:31:00-07	Delayed
+504	1504	2026-08-13	12	24	18	30	2026-08-13 22:48:00-07	2026-08-14 01:15:00-07	2026-08-14 00:46:00-07	2026-08-14 03:08:00-07	Delayed
+505	1505	2026-08-14	1	25	25	8	2026-08-14 23:05:00-07	2026-08-15 01:45:00-07	2026-08-15 01:10:00-07	2026-08-15 03:45:00-07	Delayed
+506	1506	2026-08-15	2	26	2	16	2026-08-15 23:22:00-07	2026-08-16 02:15:00-07	2026-08-16 01:34:00-07	2026-08-16 04:22:00-07	Delayed
+507	1507	2026-08-16	3	27	9	24	2026-08-16 23:39:00-07	2026-08-17 02:45:00-07	2026-08-17 01:58:00-07	2026-08-17 04:59:00-07	Delayed
+508	1508	2026-08-17	4	28	16	2	2026-08-17 23:56:00-07	2026-08-18 03:15:00-07	2026-08-18 02:22:00-07	2026-08-18 05:36:00-07	Delayed
+509	1509	2026-08-18	5	29	23	10	2026-08-18 06:13:00-07	2026-08-18 09:45:00-07	2026-08-18 08:46:00-07	2026-08-18 12:13:00-07	Delayed
+510	1510	2026-08-19	6	30	30	18	2026-08-19 06:30:00-07	2026-08-19 10:15:00-07	2026-08-19 09:10:00-07	2026-08-19 12:50:00-07	Delayed
+511	1511	2026-08-20	7	31	7	26	2026-08-20 06:47:00-07	2026-08-20 10:45:00-07	2026-08-20 09:34:00-07	2026-08-20 13:27:00-07	Delayed
+512	1512	2026-08-21	8	32	14	4	2026-08-21 07:04:00-07	2026-08-21 11:15:00-07	2026-08-21 09:58:00-07	2026-08-21 14:04:00-07	Delayed
+513	1513	2026-08-22	9	33	21	12	2026-08-22 07:21:00-07	2026-08-22 11:45:00-07	2026-08-22 07:31:00-07	2026-08-22 11:50:00-07	Delayed
+514	1514	2026-08-23	10	34	28	20	2026-08-23 07:38:00-07	2026-08-23 12:15:00-07	2026-08-23 07:55:00-07	2026-08-23 12:27:00-07	Delayed
+515	1515	2026-08-24	11	35	5	28	2026-08-24 07:55:00-07	2026-08-24 12:45:00-07	2026-08-24 08:19:00-07	2026-08-24 13:04:00-07	Delayed
+516	1516	2026-08-25	12	36	12	6	2026-08-25 08:12:00-07	2026-08-25 13:15:00-07	2026-08-25 08:43:00-07	2026-08-25 13:41:00-07	Delayed
+517	1517	2026-08-26	1	37	19	14	2026-08-26 08:29:00-07	2026-08-26 09:45:00-07	2026-08-26 09:07:00-07	2026-08-26 10:18:00-07	Delayed
+518	1518	2026-08-27	2	38	26	22	2026-08-27 08:46:00-07	2026-08-27 10:15:00-07	2026-08-27 09:31:00-07	2026-08-27 10:55:00-07	Delayed
+519	1519	2026-08-28	3	39	3	30	2026-08-28 09:03:00-07	2026-08-28 10:45:00-07	2026-08-28 09:55:00-07	2026-08-28 11:32:00-07	Delayed
+520	1520	2026-08-29	4	40	10	8	2026-08-29 09:20:00-07	2026-08-29 11:15:00-07	2026-08-29 10:19:00-07	2026-08-29 12:09:00-07	Delayed
+521	1521	2026-08-30	5	41	17	16	2026-08-30 09:37:00-07	2026-08-30 11:45:00-07	2026-08-30 10:43:00-07	2026-08-30 12:46:00-07	Delayed
+522	1522	2026-08-31	6	42	24	25	2026-08-31 09:54:00-07	2026-08-31 12:15:00-07	2026-08-31 11:07:00-07	2026-08-31 13:23:00-07	Delayed
+523	1523	2026-09-01	7	43	1	3	2026-09-01 10:11:00-07	2026-09-01 12:45:00-07	2026-09-01 11:31:00-07	2026-09-01 14:00:00-07	Delayed
+524	1524	2026-09-02	8	44	8	11	2026-09-02 10:28:00-07	2026-09-02 13:15:00-07	2026-09-02 11:55:00-07	2026-09-02 14:37:00-07	Delayed
+525	1525	2026-09-03	9	45	15	19	2026-09-03 10:45:00-07	2026-09-03 13:45:00-07	\N	\N	Cancelled
+526	1526	2026-09-04	10	46	22	27	2026-09-04 11:02:00-07	2026-09-04 14:15:00-07	2026-09-04 12:43:00-07	2026-09-04 15:51:00-07	Delayed
+527	1527	2026-09-05	11	47	29	5	2026-09-05 11:19:00-07	2026-09-05 14:45:00-07	2026-09-05 13:07:00-07	2026-09-05 16:28:00-07	Delayed
+528	1528	2026-09-06	12	48	6	13	2026-09-06 11:36:00-07	2026-09-06 15:15:00-07	2026-09-06 13:31:00-07	2026-09-06 17:05:00-07	Delayed
+529	1529	2026-09-07	1	49	13	21	2026-09-07 11:53:00-07	2026-09-07 15:45:00-07	2026-09-07 13:55:00-07	2026-09-07 17:42:00-07	Delayed
+530	1530	2026-09-08	2	50	20	29	2026-09-08 12:10:00-07	2026-09-08 16:15:00-07	2026-09-08 14:19:00-07	2026-09-08 18:19:00-07	Delayed
+531	1531	2026-09-09	3	51	27	7	2026-09-09 12:27:00-07	2026-09-09 16:45:00-07	2026-09-09 14:43:00-07	2026-09-09 18:56:00-07	Delayed
+532	1532	2026-09-10	4	52	4	15	2026-09-10 12:44:00-07	2026-09-10 17:15:00-07	2026-09-10 15:07:00-07	2026-09-10 19:33:00-07	Delayed
+533	1533	2026-09-11	5	53	11	23	2026-09-11 13:01:00-07	2026-09-11 17:45:00-07	2026-09-11 15:31:00-07	2026-09-11 20:10:00-07	Delayed
+534	1534	2026-09-12	6	54	18	1	2026-09-12 13:18:00-07	2026-09-12 18:15:00-07	2026-09-12 15:55:00-07	2026-09-12 20:47:00-07	Delayed
+535	1535	2026-09-13	7	55	25	9	2026-09-13 13:35:00-07	2026-09-13 18:45:00-07	2026-09-13 16:19:00-07	2026-09-13 21:24:00-07	Delayed
+536	1536	2026-09-14	8	56	2	17	2026-09-14 13:52:00-07	2026-09-14 15:15:00-07	2026-09-14 16:43:00-07	2026-09-14 18:01:00-07	Delayed
+537	1537	2026-09-15	9	57	9	25	2026-09-15 14:09:00-07	2026-09-15 15:45:00-07	2026-09-15 17:07:00-07	2026-09-15 18:38:00-07	Delayed
+538	1538	2026-09-16	10	58	16	3	2026-09-16 14:26:00-07	2026-09-16 16:15:00-07	2026-09-16 14:40:00-07	2026-09-16 16:24:00-07	Delayed
+539	1539	2026-09-17	11	59	23	11	2026-09-17 14:43:00-07	2026-09-17 16:45:00-07	2026-09-17 15:04:00-07	2026-09-17 17:01:00-07	Delayed
+540	1540	2026-09-18	12	60	30	19	2026-09-18 15:00:00-07	2026-09-18 17:15:00-07	2026-09-18 15:28:00-07	2026-09-18 17:38:00-07	Delayed
+541	1541	2026-09-19	1	61	7	27	2026-09-19 15:17:00-07	2026-09-19 17:45:00-07	2026-09-19 15:52:00-07	2026-09-19 18:15:00-07	Delayed
+542	1542	2026-09-20	2	62	14	5	2026-09-20 15:34:00-07	2026-09-20 18:15:00-07	2026-09-20 16:16:00-07	2026-09-20 18:52:00-07	Delayed
+543	1543	2026-09-21	3	63	21	13	2026-09-21 15:51:00-07	2026-09-21 18:45:00-07	2026-09-21 16:40:00-07	2026-09-21 19:29:00-07	Delayed
+544	1544	2026-09-22	4	64	28	21	2026-09-22 16:08:00-07	2026-09-22 19:15:00-07	2026-09-22 17:04:00-07	2026-09-22 20:06:00-07	Delayed
+545	1545	2026-09-23	5	65	5	29	2026-09-23 16:25:00-07	2026-09-23 19:45:00-07	2026-09-23 17:28:00-07	2026-09-23 20:43:00-07	Delayed
+546	1546	2026-09-24	6	66	12	7	2026-09-24 16:42:00-07	2026-09-24 20:15:00-07	2026-09-24 17:52:00-07	2026-09-24 21:20:00-07	Delayed
+547	1547	2026-09-25	7	67	19	15	2026-09-25 16:59:00-07	2026-09-25 20:45:00-07	2026-09-25 18:16:00-07	2026-09-25 21:57:00-07	Delayed
+548	1548	2026-09-26	8	68	26	23	2026-09-26 17:16:00-07	2026-09-26 21:15:00-07	2026-09-26 18:40:00-07	2026-09-26 22:34:00-07	Delayed
+549	1549	2026-09-27	9	69	3	1	2026-09-27 17:33:00-07	2026-09-27 21:45:00-07	2026-09-27 19:04:00-07	2026-09-27 23:11:00-07	Delayed
+550	1550	2026-09-28	10	70	10	9	2026-09-28 17:50:00-07	2026-09-28 22:15:00-07	\N	\N	Cancelled
+551	1551	2026-09-29	11	71	17	18	2026-09-29 18:07:00-07	2026-09-29 22:45:00-07	2026-09-29 19:52:00-07	2026-09-30 00:25:00-07	Delayed
+552	1552	2026-09-30	12	72	24	26	2026-09-30 18:24:00-07	2026-09-30 23:15:00-07	2026-09-30 20:16:00-07	2026-10-01 01:02:00-07	Delayed
+553	1553	2026-07-01	1	73	1	4	2026-07-01 18:41:00-07	2026-07-01 23:45:00-07	2026-07-01 20:40:00-07	2026-07-02 01:39:00-07	Delayed
+554	1554	2026-07-02	2	74	8	12	2026-07-02 18:58:00-07	2026-07-02 20:15:00-07	2026-07-02 21:04:00-07	2026-07-02 22:16:00-07	Delayed
+555	1555	2026-07-03	3	75	15	20	2026-07-03 19:15:00-07	2026-07-03 20:45:00-07	2026-07-03 21:28:00-07	2026-07-03 22:53:00-07	Delayed
+556	1556	2026-07-04	4	76	22	28	2026-07-04 19:32:00-07	2026-07-04 21:15:00-07	2026-07-04 21:52:00-07	2026-07-04 23:30:00-07	Delayed
+557	1557	2026-07-05	5	77	29	6	2026-07-05 19:49:00-07	2026-07-05 21:45:00-07	2026-07-05 22:16:00-07	2026-07-06 00:07:00-07	Delayed
+558	1558	2026-07-06	6	78	6	14	2026-07-06 20:06:00-07	2026-07-06 22:15:00-07	2026-07-06 22:40:00-07	2026-07-07 00:44:00-07	Delayed
+559	1559	2026-07-07	7	79	13	22	2026-07-07 20:23:00-07	2026-07-07 22:45:00-07	2026-07-07 23:04:00-07	2026-07-08 01:21:00-07	Delayed
+560	1560	2026-07-08	8	80	20	30	2026-07-08 20:40:00-07	2026-07-08 23:15:00-07	2026-07-08 23:28:00-07	2026-07-09 01:58:00-07	Delayed
+561	1561	2026-07-09	9	81	27	8	2026-07-09 20:57:00-07	2026-07-09 23:45:00-07	2026-07-09 23:52:00-07	2026-07-10 02:35:00-07	Delayed
+562	1562	2026-07-10	10	82	4	16	2026-07-10 21:14:00-07	2026-07-11 00:15:00-07	2026-07-10 21:25:00-07	2026-07-11 00:21:00-07	Delayed
+563	1563	2026-07-11	11	83	11	24	2026-07-11 21:31:00-07	2026-07-12 00:45:00-07	2026-07-11 21:49:00-07	2026-07-12 00:58:00-07	Delayed
+564	1564	2026-07-12	12	84	18	2	2026-07-12 21:48:00-07	2026-07-13 01:15:00-07	2026-07-12 22:13:00-07	2026-07-13 01:35:00-07	Delayed
+565	1565	2026-07-13	1	85	25	10	2026-07-13 22:05:00-07	2026-07-14 01:45:00-07	2026-07-13 22:37:00-07	2026-07-14 02:12:00-07	Delayed
+566	1566	2026-07-14	2	86	2	18	2026-07-14 22:22:00-07	2026-07-15 02:15:00-07	2026-07-14 23:01:00-07	2026-07-15 02:49:00-07	Delayed
+567	1567	2026-07-15	3	87	9	26	2026-07-15 22:39:00-07	2026-07-16 02:45:00-07	2026-07-15 23:25:00-07	2026-07-16 03:26:00-07	Delayed
+568	1568	2026-07-16	4	88	16	4	2026-07-16 22:56:00-07	2026-07-17 03:15:00-07	2026-07-16 23:49:00-07	2026-07-17 04:03:00-07	Delayed
+569	1569	2026-07-17	5	89	23	12	2026-07-17 23:13:00-07	2026-07-18 03:45:00-07	2026-07-18 00:13:00-07	2026-07-18 04:40:00-07	Delayed
+570	1570	2026-07-18	6	90	30	20	2026-07-18 23:30:00-07	2026-07-19 04:15:00-07	2026-07-19 00:37:00-07	2026-07-19 05:17:00-07	Delayed
+571	1571	2026-07-19	7	91	7	28	2026-07-19 23:47:00-07	2026-07-20 04:45:00-07	2026-07-20 01:01:00-07	2026-07-20 05:54:00-07	Delayed
+572	1572	2026-07-20	8	92	14	6	2026-07-20 06:04:00-07	2026-07-20 11:15:00-07	2026-07-20 07:25:00-07	2026-07-20 12:31:00-07	Delayed
+573	1573	2026-07-21	9	93	21	14	2026-07-21 06:21:00-07	2026-07-21 07:45:00-07	2026-07-21 07:49:00-07	2026-07-21 09:08:00-07	Delayed
+574	1574	2026-07-22	10	94	28	22	2026-07-22 06:38:00-07	2026-07-22 08:15:00-07	2026-07-22 08:13:00-07	2026-07-22 09:45:00-07	Delayed
+575	1575	2026-07-23	11	95	5	30	2026-07-23 06:55:00-07	2026-07-23 08:45:00-07	\N	\N	Cancelled
+576	1576	2026-07-24	12	96	12	8	2026-07-24 07:12:00-07	2026-07-24 09:15:00-07	2026-07-24 09:01:00-07	2026-07-24 10:59:00-07	Delayed
+577	1577	2026-07-25	1	97	19	16	2026-07-25 07:29:00-07	2026-07-25 09:45:00-07	2026-07-25 09:25:00-07	2026-07-25 11:36:00-07	Delayed
+578	1578	2026-07-26	2	98	26	24	2026-07-26 07:46:00-07	2026-07-26 10:15:00-07	2026-07-26 09:49:00-07	2026-07-26 12:13:00-07	Delayed
+579	1579	2026-07-27	3	99	3	2	2026-07-27 08:03:00-07	2026-07-27 10:45:00-07	2026-07-27 10:13:00-07	2026-07-27 12:50:00-07	Delayed
+580	1580	2026-07-28	4	100	10	11	2026-07-28 08:20:00-07	2026-07-28 11:15:00-07	2026-07-28 10:37:00-07	2026-07-28 13:27:00-07	Delayed
+581	1581	2026-07-29	5	101	17	19	2026-07-29 08:37:00-07	2026-07-29 11:45:00-07	2026-07-29 11:01:00-07	2026-07-29 14:04:00-07	Delayed
+582	1582	2026-07-30	6	102	24	27	2026-07-30 08:54:00-07	2026-07-30 12:15:00-07	2026-07-30 11:25:00-07	2026-07-30 14:41:00-07	Delayed
+583	1583	2026-07-31	7	103	1	5	2026-07-31 09:11:00-07	2026-07-31 12:45:00-07	2026-07-31 11:49:00-07	2026-07-31 15:18:00-07	Delayed
+584	1584	2026-08-01	8	104	8	13	2026-08-01 09:28:00-07	2026-08-01 13:15:00-07	2026-08-01 12:13:00-07	2026-08-01 15:55:00-07	Delayed
+585	1585	2026-08-02	9	105	15	21	2026-08-02 09:45:00-07	2026-08-02 13:45:00-07	2026-08-02 12:37:00-07	2026-08-02 16:32:00-07	Delayed
+586	1586	2026-08-03	10	106	22	29	2026-08-03 10:02:00-07	2026-08-03 14:15:00-07	2026-08-03 13:01:00-07	2026-08-03 17:09:00-07	Delayed
+587	1587	2026-08-04	11	107	29	7	2026-08-04 10:19:00-07	2026-08-04 14:45:00-07	2026-08-04 10:34:00-07	2026-08-04 14:55:00-07	Delayed
+588	1588	2026-08-05	12	108	6	15	2026-08-05 10:36:00-07	2026-08-05 15:15:00-07	2026-08-05 10:58:00-07	2026-08-05 15:32:00-07	Delayed
+589	1589	2026-08-06	1	109	13	23	2026-08-06 10:53:00-07	2026-08-06 15:45:00-07	2026-08-06 11:22:00-07	2026-08-06 16:09:00-07	Delayed
+590	1590	2026-08-07	2	110	20	1	2026-08-07 11:10:00-07	2026-08-07 16:15:00-07	2026-08-07 11:46:00-07	2026-08-07 16:46:00-07	Delayed
+591	1591	2026-08-08	3	111	27	9	2026-08-08 11:27:00-07	2026-08-08 12:45:00-07	2026-08-08 12:10:00-07	2026-08-08 13:23:00-07	Delayed
+592	1592	2026-08-09	4	112	4	17	2026-08-09 11:44:00-07	2026-08-09 13:15:00-07	2026-08-09 12:34:00-07	2026-08-09 14:00:00-07	Delayed
+593	1593	2026-08-10	5	113	11	25	2026-08-10 12:01:00-07	2026-08-10 13:45:00-07	2026-08-10 12:58:00-07	2026-08-10 14:37:00-07	Delayed
+594	1594	2026-08-11	6	114	18	3	2026-08-11 12:18:00-07	2026-08-11 14:15:00-07	2026-08-11 13:22:00-07	2026-08-11 15:14:00-07	Delayed
+595	1595	2026-08-12	7	115	25	11	2026-08-12 12:35:00-07	2026-08-12 14:45:00-07	2026-08-12 13:46:00-07	2026-08-12 15:51:00-07	Delayed
+596	1596	2026-08-13	8	116	2	19	2026-08-13 12:52:00-07	2026-08-13 15:15:00-07	2026-08-13 14:10:00-07	2026-08-13 16:28:00-07	Delayed
+597	1597	2026-08-14	9	117	9	27	2026-08-14 13:09:00-07	2026-08-14 15:45:00-07	2026-08-14 14:34:00-07	2026-08-14 17:05:00-07	Delayed
+598	1598	2026-08-15	10	118	16	5	2026-08-15 13:26:00-07	2026-08-15 16:15:00-07	2026-08-15 14:58:00-07	2026-08-15 17:42:00-07	Delayed
+599	1599	2026-08-16	11	119	23	13	2026-08-16 13:43:00-07	2026-08-16 16:45:00-07	2026-08-16 15:22:00-07	2026-08-16 18:19:00-07	Delayed
+600	1600	2026-08-17	12	120	30	21	2026-08-17 14:00:00-07	2026-08-17 17:15:00-07	\N	\N	Cancelled
+601	1601	2026-08-18	1	121	7	29	2026-08-18 14:17:00-07	2026-08-18 17:45:00-07	2026-08-18 16:10:00-07	2026-08-18 19:33:00-07	Delayed
+602	1602	2026-08-19	2	122	14	7	2026-08-19 14:34:00-07	2026-08-19 18:15:00-07	2026-08-19 16:34:00-07	2026-08-19 20:10:00-07	Delayed
+603	1603	2026-08-20	3	123	21	15	2026-08-20 14:51:00-07	2026-08-20 18:45:00-07	2026-08-20 16:58:00-07	2026-08-20 20:47:00-07	Delayed
+604	1604	2026-08-21	4	124	28	23	2026-08-21 15:08:00-07	2026-08-21 19:15:00-07	2026-08-21 17:22:00-07	2026-08-21 21:24:00-07	Delayed
+605	1605	2026-08-22	5	125	5	1	2026-08-22 15:25:00-07	2026-08-22 19:45:00-07	2026-08-22 17:46:00-07	2026-08-22 22:01:00-07	Delayed
+606	1606	2026-08-23	6	126	12	9	2026-08-23 15:42:00-07	2026-08-23 20:15:00-07	2026-08-23 18:10:00-07	2026-08-23 22:38:00-07	Delayed
+607	1607	2026-08-24	7	127	19	17	2026-08-24 15:59:00-07	2026-08-24 20:45:00-07	2026-08-24 18:34:00-07	2026-08-24 23:15:00-07	Delayed
+608	1608	2026-08-25	8	128	26	25	2026-08-25 16:16:00-07	2026-08-25 21:15:00-07	2026-08-25 18:58:00-07	2026-08-25 23:52:00-07	Delayed
+609	1609	2026-08-26	9	129	3	4	2026-08-26 16:33:00-07	2026-08-26 21:45:00-07	2026-08-26 19:22:00-07	2026-08-27 00:29:00-07	Delayed
+610	1610	2026-08-27	10	130	10	12	2026-08-27 16:50:00-07	2026-08-27 18:15:00-07	2026-08-27 19:46:00-07	2026-08-27 21:06:00-07	Delayed
+611	1611	2026-08-28	11	131	17	20	2026-08-28 17:07:00-07	2026-08-28 18:45:00-07	2026-08-28 17:19:00-07	2026-08-28 18:52:00-07	Delayed
+612	1612	2026-08-29	12	132	24	28	2026-08-29 17:24:00-07	2026-08-29 19:15:00-07	2026-08-29 17:43:00-07	2026-08-29 19:29:00-07	Delayed
+613	1613	2026-08-30	1	133	1	6	2026-08-30 17:41:00-07	2026-08-30 19:45:00-07	2026-08-30 18:07:00-07	2026-08-30 20:06:00-07	Delayed
+614	1614	2026-08-31	2	134	8	14	2026-08-31 17:58:00-07	2026-08-31 20:15:00-07	2026-08-31 18:31:00-07	2026-08-31 20:43:00-07	Delayed
+615	1615	2026-09-01	3	135	15	22	2026-09-01 18:15:00-07	2026-09-01 20:45:00-07	2026-09-01 18:55:00-07	2026-09-01 21:20:00-07	Delayed
+616	1616	2026-09-02	4	136	22	30	2026-09-02 18:32:00-07	2026-09-02 21:15:00-07	2026-09-02 19:19:00-07	2026-09-02 21:57:00-07	Delayed
+617	1617	2026-09-03	5	137	29	8	2026-09-03 18:49:00-07	2026-09-03 21:45:00-07	2026-09-03 19:43:00-07	2026-09-03 22:34:00-07	Delayed
+618	1618	2026-09-04	6	138	6	16	2026-09-04 19:06:00-07	2026-09-04 22:15:00-07	2026-09-04 20:07:00-07	2026-09-04 23:11:00-07	Delayed
+619	1619	2026-09-05	7	139	13	24	2026-09-05 19:23:00-07	2026-09-05 22:45:00-07	2026-09-05 20:31:00-07	2026-09-05 23:48:00-07	Delayed
+620	1620	2026-09-06	8	140	20	2	2026-09-06 19:40:00-07	2026-09-06 23:15:00-07	2026-09-06 20:55:00-07	2026-09-07 00:25:00-07	Delayed
+621	1621	2026-09-07	9	141	27	10	2026-09-07 19:57:00-07	2026-09-07 23:45:00-07	2026-09-07 21:19:00-07	2026-09-08 01:02:00-07	Delayed
+622	1622	2026-09-08	10	142	4	18	2026-09-08 20:14:00-07	2026-09-09 00:15:00-07	2026-09-08 21:43:00-07	2026-09-09 01:39:00-07	Delayed
+623	1623	2026-09-09	11	143	11	26	2026-09-09 20:31:00-07	2026-09-10 00:45:00-07	2026-09-09 22:07:00-07	2026-09-10 02:16:00-07	Delayed
+624	1624	2026-09-10	12	144	18	4	2026-09-10 20:48:00-07	2026-09-11 01:15:00-07	2026-09-10 22:31:00-07	2026-09-11 02:53:00-07	Delayed
+625	1625	2026-09-11	1	145	25	12	2026-09-11 21:05:00-07	2026-09-12 01:45:00-07	\N	\N	Cancelled
+626	1626	2026-09-12	2	146	2	20	2026-09-12 21:22:00-07	2026-09-13 02:15:00-07	2026-09-12 23:19:00-07	2026-09-13 04:07:00-07	Delayed
+627	1627	2026-09-13	3	147	9	28	2026-09-13 21:39:00-07	2026-09-14 02:45:00-07	2026-09-13 23:43:00-07	2026-09-14 04:44:00-07	Delayed
+628	1628	2026-09-14	4	148	16	6	2026-09-14 21:56:00-07	2026-09-14 23:15:00-07	2026-09-15 00:07:00-07	2026-09-15 01:21:00-07	Delayed
+629	1629	2026-09-15	5	149	23	14	2026-09-15 22:13:00-07	2026-09-15 23:45:00-07	2026-09-16 00:31:00-07	2026-09-16 01:58:00-07	Delayed
+630	1630	2026-09-16	6	150	30	22	2026-09-16 22:30:00-07	2026-09-17 00:15:00-07	2026-09-17 00:55:00-07	2026-09-17 02:35:00-07	Delayed
+631	1631	2026-09-17	7	151	7	30	2026-09-17 22:47:00-07	2026-09-18 00:45:00-07	2026-09-18 01:19:00-07	2026-09-18 03:12:00-07	Delayed
+632	1632	2026-09-18	8	152	14	8	2026-09-18 23:04:00-07	2026-09-19 01:15:00-07	2026-09-19 01:43:00-07	2026-09-19 03:49:00-07	Delayed
+633	1633	2026-09-19	9	153	21	16	2026-09-19 23:21:00-07	2026-09-20 01:45:00-07	2026-09-20 02:07:00-07	2026-09-20 04:26:00-07	Delayed
+634	1634	2026-09-20	10	154	28	24	2026-09-20 23:38:00-07	2026-09-21 02:15:00-07	2026-09-21 02:31:00-07	2026-09-21 05:03:00-07	Delayed
+635	1635	2026-09-21	11	155	5	2	2026-09-21 23:55:00-07	2026-09-22 02:45:00-07	2026-09-22 02:55:00-07	2026-09-22 05:40:00-07	Delayed
+636	1636	2026-09-22	12	156	12	10	2026-09-22 06:12:00-07	2026-09-22 09:15:00-07	2026-09-22 06:28:00-07	2026-09-22 09:26:00-07	Delayed
+637	1637	2026-09-23	1	157	19	18	2026-09-23 06:29:00-07	2026-09-23 09:45:00-07	2026-09-23 06:52:00-07	2026-09-23 10:03:00-07	Delayed
+638	1638	2026-09-24	2	158	26	27	2026-09-24 06:46:00-07	2026-09-24 10:15:00-07	2026-09-24 07:16:00-07	2026-09-24 10:40:00-07	Delayed
+639	1639	2026-09-25	3	159	3	5	2026-09-25 07:03:00-07	2026-09-25 10:45:00-07	2026-09-25 07:40:00-07	2026-09-25 11:17:00-07	Delayed
+640	1640	2026-09-26	4	160	10	13	2026-09-26 07:20:00-07	2026-09-26 11:15:00-07	2026-09-26 08:04:00-07	2026-09-26 11:54:00-07	Delayed
+641	1641	2026-09-27	5	161	17	21	2026-09-27 07:37:00-07	2026-09-27 11:45:00-07	2026-09-27 08:28:00-07	2026-09-27 12:31:00-07	Delayed
+642	1642	2026-09-28	6	162	24	29	2026-09-28 07:54:00-07	2026-09-28 12:15:00-07	2026-09-28 08:52:00-07	2026-09-28 13:08:00-07	Delayed
+643	1643	2026-09-29	7	163	1	7	2026-09-29 08:11:00-07	2026-09-29 12:45:00-07	2026-09-29 09:16:00-07	2026-09-29 13:45:00-07	Delayed
+644	1644	2026-09-30	8	164	8	15	2026-09-30 08:28:00-07	2026-09-30 13:15:00-07	2026-09-30 09:40:00-07	2026-09-30 14:22:00-07	Delayed
+645	1645	2026-07-01	9	165	15	23	2026-07-01 08:45:00-07	2026-07-01 13:45:00-07	2026-07-01 10:04:00-07	2026-07-01 14:59:00-07	Delayed
+646	1646	2026-07-02	10	166	22	1	2026-07-02 09:02:00-07	2026-07-02 14:15:00-07	2026-07-02 10:28:00-07	2026-07-02 15:36:00-07	Delayed
+647	1647	2026-07-03	11	167	29	9	2026-07-03 09:19:00-07	2026-07-03 10:45:00-07	2026-07-03 10:52:00-07	2026-07-03 12:13:00-07	Delayed
+648	1648	2026-07-04	12	168	6	17	2026-07-04 09:36:00-07	2026-07-04 11:15:00-07	2026-07-04 11:16:00-07	2026-07-04 12:50:00-07	Delayed
+649	1649	2026-07-05	1	169	13	25	2026-07-05 09:53:00-07	2026-07-05 11:45:00-07	2026-07-05 11:40:00-07	2026-07-05 13:27:00-07	Delayed
+650	1650	2026-07-06	2	170	20	3	2026-07-06 10:10:00-07	2026-07-06 12:15:00-07	\N	\N	Cancelled
+651	1651	2026-07-07	3	171	27	11	2026-07-07 10:27:00-07	2026-07-07 12:45:00-07	2026-07-07 12:28:00-07	2026-07-07 14:41:00-07	Delayed
+652	1652	2026-07-08	4	172	4	19	2026-07-08 10:44:00-07	2026-07-08 13:15:00-07	2026-07-08 12:52:00-07	2026-07-08 15:18:00-07	Delayed
+653	1653	2026-07-09	5	173	11	27	2026-07-09 11:01:00-07	2026-07-09 13:45:00-07	2026-07-09 13:16:00-07	2026-07-09 15:55:00-07	Delayed
+654	1654	2026-07-10	6	174	18	5	2026-07-10 11:18:00-07	2026-07-10 14:15:00-07	2026-07-10 13:40:00-07	2026-07-10 16:32:00-07	Delayed
+655	1655	2026-07-11	7	175	25	13	2026-07-11 11:35:00-07	2026-07-11 14:45:00-07	2026-07-11 14:04:00-07	2026-07-11 17:09:00-07	Delayed
+656	1656	2026-07-12	8	176	2	21	2026-07-12 11:52:00-07	2026-07-12 15:15:00-07	2026-07-12 14:28:00-07	2026-07-12 17:46:00-07	Delayed
+657	1657	2026-07-13	9	177	9	29	2026-07-13 12:09:00-07	2026-07-13 15:45:00-07	2026-07-13 14:52:00-07	2026-07-13 18:23:00-07	Delayed
+658	1658	2026-07-14	10	178	16	7	2026-07-14 12:26:00-07	2026-07-14 16:15:00-07	2026-07-14 15:16:00-07	2026-07-14 19:00:00-07	Delayed
+659	1659	2026-07-15	11	179	23	15	2026-07-15 12:43:00-07	2026-07-15 16:45:00-07	2026-07-15 15:40:00-07	2026-07-15 19:37:00-07	Delayed
+660	1660	2026-07-16	12	180	30	23	2026-07-16 13:00:00-07	2026-07-16 17:15:00-07	2026-07-16 13:13:00-07	2026-07-16 17:23:00-07	Delayed
+661	1661	2026-07-17	1	181	7	1	2026-07-17 13:17:00-07	2026-07-17 17:45:00-07	2026-07-17 13:37:00-07	2026-07-17 18:00:00-07	Delayed
+662	1662	2026-07-18	2	182	14	9	2026-07-18 13:34:00-07	2026-07-18 18:15:00-07	2026-07-18 14:01:00-07	2026-07-18 18:37:00-07	Delayed
+663	1663	2026-07-19	3	183	21	17	2026-07-19 13:51:00-07	2026-07-19 18:45:00-07	2026-07-19 14:25:00-07	2026-07-19 19:14:00-07	Delayed
+664	1664	2026-07-20	4	184	28	25	2026-07-20 14:08:00-07	2026-07-20 19:15:00-07	2026-07-20 14:49:00-07	2026-07-20 19:51:00-07	Delayed
+665	1665	2026-07-21	5	185	5	3	2026-07-21 14:25:00-07	2026-07-21 15:45:00-07	2026-07-21 15:13:00-07	2026-07-21 16:28:00-07	Delayed
+666	1666	2026-07-22	6	186	12	11	2026-07-22 14:42:00-07	2026-07-22 16:15:00-07	2026-07-22 15:37:00-07	2026-07-22 17:05:00-07	Delayed
+667	1667	2026-07-23	7	187	19	20	2026-07-23 14:59:00-07	2026-07-23 16:45:00-07	2026-07-23 16:01:00-07	2026-07-23 17:42:00-07	Delayed
+668	1668	2026-07-24	8	188	26	28	2026-07-24 15:16:00-07	2026-07-24 17:15:00-07	2026-07-24 16:25:00-07	2026-07-24 18:19:00-07	Delayed
+669	1669	2026-07-25	9	189	3	6	2026-07-25 15:33:00-07	2026-07-25 17:45:00-07	2026-07-25 16:49:00-07	2026-07-25 18:56:00-07	Delayed
+670	1670	2026-07-26	10	190	10	14	2026-07-26 15:50:00-07	2026-07-26 18:15:00-07	2026-07-26 17:13:00-07	2026-07-26 19:33:00-07	Delayed
+671	1671	2026-07-27	11	191	17	22	2026-07-27 16:07:00-07	2026-07-27 18:45:00-07	2026-07-27 17:37:00-07	2026-07-27 20:10:00-07	Delayed
+672	1672	2026-07-28	12	192	24	30	2026-07-28 16:24:00-07	2026-07-28 19:15:00-07	2026-07-28 18:01:00-07	2026-07-28 20:47:00-07	Delayed
+673	1673	2026-07-29	1	193	1	8	2026-07-29 16:41:00-07	2026-07-29 19:45:00-07	2026-07-29 18:25:00-07	2026-07-29 21:24:00-07	Delayed
+674	1674	2026-07-30	2	194	8	16	2026-07-30 16:58:00-07	2026-07-30 20:15:00-07	2026-07-30 18:49:00-07	2026-07-30 22:01:00-07	Delayed
+675	1675	2026-07-31	3	195	15	24	2026-07-31 17:15:00-07	2026-07-31 20:45:00-07	\N	\N	Cancelled
+676	1676	2026-08-01	4	196	22	2	2026-08-01 17:32:00-07	2026-08-01 21:15:00-07	2026-08-01 19:37:00-07	2026-08-01 23:15:00-07	Delayed
+677	1677	2026-08-02	5	197	29	10	2026-08-02 17:49:00-07	2026-08-02 21:45:00-07	2026-08-02 20:01:00-07	2026-08-02 23:52:00-07	Delayed
+678	1678	2026-08-03	6	198	6	18	2026-08-03 18:06:00-07	2026-08-03 22:15:00-07	2026-08-03 20:25:00-07	2026-08-04 00:29:00-07	Delayed
+679	1679	2026-08-04	7	199	13	26	2026-08-04 18:23:00-07	2026-08-04 22:45:00-07	2026-08-04 20:49:00-07	2026-08-05 01:06:00-07	Delayed
+680	1680	2026-08-05	8	200	20	4	2026-08-05 18:40:00-07	2026-08-05 23:15:00-07	2026-08-05 21:13:00-07	2026-08-06 01:43:00-07	Delayed
+681	1681	2026-08-06	9	201	27	12	2026-08-06 18:57:00-07	2026-08-06 23:45:00-07	2026-08-06 21:37:00-07	2026-08-07 02:20:00-07	Delayed
+682	1682	2026-08-07	10	202	4	20	2026-08-07 19:14:00-07	2026-08-08 00:15:00-07	2026-08-07 22:01:00-07	2026-08-08 02:57:00-07	Delayed
+683	1683	2026-08-08	11	203	11	28	2026-08-08 19:31:00-07	2026-08-09 00:45:00-07	2026-08-08 22:25:00-07	2026-08-09 03:34:00-07	Delayed
+684	1684	2026-08-09	12	204	18	6	2026-08-09 19:48:00-07	2026-08-09 21:15:00-07	2026-08-09 19:58:00-07	2026-08-09 21:20:00-07	Delayed
+685	1685	2026-08-10	1	205	25	14	2026-08-10 20:05:00-07	2026-08-10 21:45:00-07	2026-08-10 20:22:00-07	2026-08-10 21:57:00-07	Delayed
+686	1686	2026-08-11	2	206	2	22	2026-08-11 20:22:00-07	2026-08-11 22:15:00-07	2026-08-11 20:46:00-07	2026-08-11 22:34:00-07	Delayed
+687	1687	2026-08-12	3	207	9	30	2026-08-12 20:39:00-07	2026-08-12 22:45:00-07	2026-08-12 21:10:00-07	2026-08-12 23:11:00-07	Delayed
+688	1688	2026-08-13	4	208	16	8	2026-08-13 20:56:00-07	2026-08-13 23:15:00-07	2026-08-13 21:34:00-07	2026-08-13 23:48:00-07	Delayed
+689	1689	2026-08-14	5	209	23	16	2026-08-14 21:13:00-07	2026-08-14 23:45:00-07	2026-08-14 21:58:00-07	2026-08-15 00:25:00-07	Delayed
+690	1690	2026-08-15	6	210	30	24	2026-08-15 21:30:00-07	2026-08-16 00:15:00-07	2026-08-15 22:22:00-07	2026-08-16 01:02:00-07	Delayed
+691	1691	2026-08-16	7	211	7	2	2026-08-16 21:47:00-07	2026-08-17 00:45:00-07	2026-08-16 22:46:00-07	2026-08-17 01:39:00-07	Delayed
+692	1692	2026-08-17	8	212	14	10	2026-08-17 22:04:00-07	2026-08-18 01:15:00-07	2026-08-17 23:10:00-07	2026-08-18 02:16:00-07	Delayed
+693	1693	2026-08-18	9	213	21	18	2026-08-18 22:21:00-07	2026-08-19 01:45:00-07	2026-08-18 23:34:00-07	2026-08-19 02:53:00-07	Delayed
+694	1694	2026-08-19	10	214	28	26	2026-08-19 22:38:00-07	2026-08-20 02:15:00-07	2026-08-19 23:58:00-07	2026-08-20 03:30:00-07	Delayed
+695	1695	2026-08-20	11	215	5	4	2026-08-20 22:55:00-07	2026-08-21 02:45:00-07	2026-08-21 00:22:00-07	2026-08-21 04:07:00-07	Delayed
+696	1696	2026-08-21	12	216	12	13	2026-08-21 23:12:00-07	2026-08-22 03:15:00-07	2026-08-22 00:46:00-07	2026-08-22 04:44:00-07	Delayed
+697	1697	2026-08-22	1	217	19	21	2026-08-22 23:29:00-07	2026-08-23 03:45:00-07	2026-08-23 01:10:00-07	2026-08-23 05:21:00-07	Delayed
+698	1698	2026-08-23	2	218	26	29	2026-08-23 23:46:00-07	2026-08-24 04:15:00-07	2026-08-24 01:34:00-07	2026-08-24 05:58:00-07	Delayed
+699	1699	2026-08-24	3	219	3	7	2026-08-24 06:03:00-07	2026-08-24 10:45:00-07	2026-08-24 07:58:00-07	2026-08-24 12:35:00-07	Delayed
+700	1700	2026-08-25	4	220	10	15	2026-08-25 06:20:00-07	2026-08-25 11:15:00-07	\N	\N	Cancelled
+701	1701	2026-08-26	5	221	17	23	2026-08-26 06:37:00-07	2026-08-26 11:45:00-07	2026-08-26 08:46:00-07	2026-08-26 13:49:00-07	Delayed
+702	1702	2026-08-27	6	222	24	1	2026-08-27 06:54:00-07	2026-08-27 08:15:00-07	2026-08-27 09:10:00-07	2026-08-27 10:26:00-07	Delayed
+703	1703	2026-08-28	7	223	1	9	2026-08-28 07:11:00-07	2026-08-28 08:45:00-07	2026-08-28 09:34:00-07	2026-08-28 11:03:00-07	Delayed
+704	1704	2026-08-29	8	224	8	17	2026-08-29 07:28:00-07	2026-08-29 09:15:00-07	2026-08-29 09:58:00-07	2026-08-29 11:40:00-07	Delayed
+705	1705	2026-08-30	9	225	15	25	2026-08-30 07:45:00-07	2026-08-30 09:45:00-07	2026-08-30 10:22:00-07	2026-08-30 12:17:00-07	Delayed
+706	1706	2026-08-31	10	226	22	3	2026-08-31 08:02:00-07	2026-08-31 10:15:00-07	2026-08-31 10:46:00-07	2026-08-31 12:54:00-07	Delayed
+707	1707	2026-09-01	11	227	29	11	2026-09-01 08:19:00-07	2026-09-01 10:45:00-07	2026-09-01 11:10:00-07	2026-09-01 13:31:00-07	Delayed
+708	1708	2026-09-02	12	228	6	19	2026-09-02 08:36:00-07	2026-09-02 11:15:00-07	2026-09-02 11:34:00-07	2026-09-02 14:08:00-07	Delayed
+709	1709	2026-09-03	1	229	13	27	2026-09-03 08:53:00-07	2026-09-03 11:45:00-07	2026-09-03 09:07:00-07	2026-09-03 11:54:00-07	Delayed
+710	1710	2026-09-04	2	230	20	5	2026-09-04 09:10:00-07	2026-09-04 12:15:00-07	2026-09-04 09:31:00-07	2026-09-04 12:31:00-07	Delayed
+711	1711	2026-09-05	3	231	27	13	2026-09-05 09:27:00-07	2026-09-05 12:45:00-07	2026-09-05 09:55:00-07	2026-09-05 13:08:00-07	Delayed
+712	1712	2026-09-06	4	232	4	21	2026-09-06 09:44:00-07	2026-09-06 13:15:00-07	2026-09-06 10:19:00-07	2026-09-06 13:45:00-07	Delayed
+713	1713	2026-09-07	5	233	11	29	2026-09-07 10:01:00-07	2026-09-07 13:45:00-07	2026-09-07 10:43:00-07	2026-09-07 14:22:00-07	Delayed
+714	1714	2026-09-08	6	234	18	7	2026-09-08 10:18:00-07	2026-09-08 14:15:00-07	2026-09-08 11:07:00-07	2026-09-08 14:59:00-07	Delayed
+715	1715	2026-09-09	7	235	25	15	2026-09-09 10:35:00-07	2026-09-09 14:45:00-07	2026-09-09 11:31:00-07	2026-09-09 15:36:00-07	Delayed
+716	1716	2026-09-10	8	236	2	23	2026-09-10 10:52:00-07	2026-09-10 15:15:00-07	2026-09-10 11:55:00-07	2026-09-10 16:13:00-07	Delayed
+717	1717	2026-09-11	9	237	9	1	2026-09-11 11:09:00-07	2026-09-11 15:45:00-07	2026-09-11 12:19:00-07	2026-09-11 16:50:00-07	Delayed
+718	1718	2026-09-12	10	238	16	9	2026-09-12 11:26:00-07	2026-09-12 16:15:00-07	2026-09-12 12:43:00-07	2026-09-12 17:27:00-07	Delayed
+719	1719	2026-09-13	11	239	23	17	2026-09-13 11:43:00-07	2026-09-13 16:45:00-07	2026-09-13 13:07:00-07	2026-09-13 18:04:00-07	Delayed
+720	1720	2026-09-14	12	240	30	25	2026-09-14 12:00:00-07	2026-09-14 13:15:00-07	2026-09-14 13:31:00-07	2026-09-14 14:41:00-07	Delayed
+721	1721	2026-09-15	1	1	7	3	2026-09-15 12:17:00-07	2026-09-15 13:45:00-07	2026-09-15 13:55:00-07	2026-09-15 15:18:00-07	Delayed
+722	1722	2026-09-16	2	2	14	11	2026-09-16 12:34:00-07	2026-09-16 14:15:00-07	2026-09-16 14:19:00-07	2026-09-16 15:55:00-07	Delayed
+723	1723	2026-09-17	3	3	21	19	2026-09-17 12:51:00-07	2026-09-17 14:45:00-07	2026-09-17 14:43:00-07	2026-09-17 16:32:00-07	Delayed
+724	1724	2026-09-18	4	4	28	27	2026-09-18 13:08:00-07	2026-09-18 15:15:00-07	2026-09-18 15:07:00-07	2026-09-18 17:09:00-07	Delayed
+725	1725	2026-09-19	5	5	5	6	2026-09-19 13:25:00-07	2026-09-19 15:45:00-07	\N	\N	Cancelled
+726	1726	2026-09-20	6	6	12	14	2026-09-20 13:42:00-07	2026-09-20 16:15:00-07	2026-09-20 15:55:00-07	2026-09-20 18:23:00-07	Delayed
+727	1727	2026-09-21	7	7	19	22	2026-09-21 13:59:00-07	2026-09-21 16:45:00-07	2026-09-21 16:19:00-07	2026-09-21 19:00:00-07	Delayed
+728	1728	2026-09-22	8	8	26	30	2026-09-22 14:16:00-07	2026-09-22 17:15:00-07	2026-09-22 16:43:00-07	2026-09-22 19:37:00-07	Delayed
+729	1729	2026-09-23	9	9	3	8	2026-09-23 14:33:00-07	2026-09-23 17:45:00-07	2026-09-23 17:07:00-07	2026-09-23 20:14:00-07	Delayed
+730	1730	2026-09-24	10	10	10	16	2026-09-24 14:50:00-07	2026-09-24 18:15:00-07	2026-09-24 17:31:00-07	2026-09-24 20:51:00-07	Delayed
+731	1731	2026-09-25	11	11	17	24	2026-09-25 15:07:00-07	2026-09-25 18:45:00-07	2026-09-25 17:55:00-07	2026-09-25 21:28:00-07	Delayed
+732	1732	2026-09-26	12	12	24	2	2026-09-26 15:24:00-07	2026-09-26 19:15:00-07	2026-09-26 18:19:00-07	2026-09-26 22:05:00-07	Delayed
+733	1733	2026-09-27	1	13	1	10	2026-09-27 15:41:00-07	2026-09-27 19:45:00-07	2026-09-27 15:52:00-07	2026-09-27 19:51:00-07	Delayed
+734	1734	2026-09-28	2	14	8	18	2026-09-28 15:58:00-07	2026-09-28 20:15:00-07	2026-09-28 16:16:00-07	2026-09-28 20:28:00-07	Delayed
+735	1735	2026-09-29	3	15	15	26	2026-09-29 16:15:00-07	2026-09-29 20:45:00-07	2026-09-29 16:40:00-07	2026-09-29 21:05:00-07	Delayed
+736	1736	2026-09-30	4	16	22	4	2026-09-30 16:32:00-07	2026-09-30 21:15:00-07	2026-09-30 17:04:00-07	2026-09-30 21:42:00-07	Delayed
+737	1737	2026-07-01	5	17	29	12	2026-07-01 16:49:00-07	2026-07-01 21:45:00-07	2026-07-01 17:28:00-07	2026-07-01 22:19:00-07	Delayed
+738	1738	2026-07-02	6	18	6	20	2026-07-02 17:06:00-07	2026-07-02 22:15:00-07	2026-07-02 17:52:00-07	2026-07-02 22:56:00-07	Delayed
+739	1739	2026-07-03	7	19	13	28	2026-07-03 17:23:00-07	2026-07-03 18:45:00-07	2026-07-03 18:16:00-07	2026-07-03 19:33:00-07	Delayed
+740	1740	2026-07-04	8	20	20	6	2026-07-04 17:40:00-07	2026-07-04 19:15:00-07	2026-07-04 18:40:00-07	2026-07-04 20:10:00-07	Delayed
+741	1741	2026-07-05	9	21	27	14	2026-07-05 17:57:00-07	2026-07-05 19:45:00-07	2026-07-05 19:04:00-07	2026-07-05 20:47:00-07	Delayed
+742	1742	2026-07-06	10	22	4	22	2026-07-06 18:14:00-07	2026-07-06 20:15:00-07	2026-07-06 19:28:00-07	2026-07-06 21:24:00-07	Delayed
+743	1743	2026-07-07	11	23	11	30	2026-07-07 18:31:00-07	2026-07-07 20:45:00-07	2026-07-07 19:52:00-07	2026-07-07 22:01:00-07	Delayed
+744	1744	2026-07-08	12	24	18	8	2026-07-08 18:48:00-07	2026-07-08 21:15:00-07	2026-07-08 20:16:00-07	2026-07-08 22:38:00-07	Delayed
+745	1745	2026-07-09	1	25	25	16	2026-07-09 19:05:00-07	2026-07-09 21:45:00-07	2026-07-09 20:40:00-07	2026-07-09 23:15:00-07	Delayed
+746	1746	2026-07-10	2	26	2	24	2026-07-10 19:22:00-07	2026-07-10 22:15:00-07	2026-07-10 21:04:00-07	2026-07-10 23:52:00-07	Delayed
+747	1747	2026-07-11	3	27	9	2	2026-07-11 19:39:00-07	2026-07-11 22:45:00-07	2026-07-11 21:28:00-07	2026-07-12 00:29:00-07	Delayed
+748	1748	2026-07-12	4	28	16	10	2026-07-12 19:56:00-07	2026-07-12 23:15:00-07	2026-07-12 21:52:00-07	2026-07-13 01:06:00-07	Delayed
+749	1749	2026-07-13	5	29	23	18	2026-07-13 20:13:00-07	2026-07-13 23:45:00-07	2026-07-13 22:16:00-07	2026-07-14 01:43:00-07	Delayed
+750	1750	2026-07-14	6	30	30	26	2026-07-14 20:30:00-07	2026-07-15 00:15:00-07	\N	\N	Cancelled
+751	1751	2026-07-15	7	31	7	4	2026-07-15 20:47:00-07	2026-07-16 00:45:00-07	2026-07-15 23:04:00-07	2026-07-16 02:57:00-07	Delayed
+752	1752	2026-07-16	8	32	14	12	2026-07-16 21:04:00-07	2026-07-17 01:15:00-07	2026-07-16 23:28:00-07	2026-07-17 03:34:00-07	Delayed
+753	1753	2026-07-17	9	33	21	20	2026-07-17 21:21:00-07	2026-07-18 01:45:00-07	2026-07-17 23:52:00-07	2026-07-18 04:11:00-07	Delayed
+754	1754	2026-07-18	10	34	28	29	2026-07-18 21:38:00-07	2026-07-19 02:15:00-07	2026-07-19 00:16:00-07	2026-07-19 04:48:00-07	Delayed
+755	1755	2026-07-19	11	35	5	7	2026-07-19 21:55:00-07	2026-07-20 02:45:00-07	2026-07-20 00:40:00-07	2026-07-20 05:25:00-07	Delayed
+756	1756	2026-07-20	12	36	12	15	2026-07-20 22:12:00-07	2026-07-21 03:15:00-07	2026-07-21 01:04:00-07	2026-07-21 06:02:00-07	Delayed
+757	1757	2026-07-21	1	37	19	23	2026-07-21 22:29:00-07	2026-07-21 23:45:00-07	2026-07-22 01:28:00-07	2026-07-22 02:39:00-07	Delayed
+758	1758	2026-07-22	2	38	26	1	2026-07-22 22:46:00-07	2026-07-23 00:15:00-07	2026-07-22 23:01:00-07	2026-07-23 00:25:00-07	Delayed
+759	1759	2026-07-23	3	39	3	9	2026-07-23 23:03:00-07	2026-07-24 00:45:00-07	2026-07-23 23:25:00-07	2026-07-24 01:02:00-07	Delayed
+760	1760	2026-07-24	4	40	10	17	2026-07-24 23:20:00-07	2026-07-25 01:15:00-07	2026-07-24 23:49:00-07	2026-07-25 01:39:00-07	Delayed
+761	1761	2026-07-25	5	41	17	25	2026-07-25 23:37:00-07	2026-07-26 01:45:00-07	2026-07-26 00:13:00-07	2026-07-26 02:16:00-07	Delayed
+762	1762	2026-07-26	6	42	24	3	2026-07-26 23:54:00-07	2026-07-27 02:15:00-07	2026-07-27 00:37:00-07	2026-07-27 02:53:00-07	Delayed
+763	1763	2026-07-27	7	43	1	11	2026-07-27 06:11:00-07	2026-07-27 08:45:00-07	2026-07-27 07:01:00-07	2026-07-27 09:30:00-07	Delayed
+764	1764	2026-07-28	8	44	8	19	2026-07-28 06:28:00-07	2026-07-28 09:15:00-07	2026-07-28 07:25:00-07	2026-07-28 10:07:00-07	Delayed
+765	1765	2026-07-29	9	45	15	27	2026-07-29 06:45:00-07	2026-07-29 09:45:00-07	2026-07-29 07:49:00-07	2026-07-29 10:44:00-07	Delayed
+766	1766	2026-07-30	10	46	22	5	2026-07-30 07:02:00-07	2026-07-30 10:15:00-07	2026-07-30 08:13:00-07	2026-07-30 11:21:00-07	Delayed
+767	1767	2026-07-31	11	47	29	13	2026-07-31 07:19:00-07	2026-07-31 10:45:00-07	2026-07-31 08:37:00-07	2026-07-31 11:58:00-07	Delayed
+768	1768	2026-08-01	12	48	6	21	2026-08-01 07:36:00-07	2026-08-01 11:15:00-07	2026-08-01 09:01:00-07	2026-08-01 12:35:00-07	Delayed
+769	1769	2026-08-02	1	49	13	29	2026-08-02 07:53:00-07	2026-08-02 11:45:00-07	2026-08-02 09:25:00-07	2026-08-02 13:12:00-07	Delayed
+770	1770	2026-08-03	2	50	20	7	2026-08-03 08:10:00-07	2026-08-03 12:15:00-07	2026-08-03 09:49:00-07	2026-08-03 13:49:00-07	Delayed
+771	1771	2026-08-04	3	51	27	15	2026-08-04 08:27:00-07	2026-08-04 12:45:00-07	2026-08-04 10:13:00-07	2026-08-04 14:26:00-07	Delayed
+772	1772	2026-08-05	4	52	4	23	2026-08-05 08:44:00-07	2026-08-05 13:15:00-07	2026-08-05 10:37:00-07	2026-08-05 15:03:00-07	Delayed
+773	1773	2026-08-06	5	53	11	1	2026-08-06 09:01:00-07	2026-08-06 13:45:00-07	2026-08-06 11:01:00-07	2026-08-06 15:40:00-07	Delayed
+774	1774	2026-08-07	6	54	18	9	2026-08-07 09:18:00-07	2026-08-07 14:15:00-07	2026-08-07 11:25:00-07	2026-08-07 16:17:00-07	Delayed
+775	1775	2026-08-08	7	55	25	17	2026-08-08 09:35:00-07	2026-08-08 14:45:00-07	\N	\N	Cancelled
+776	1776	2026-08-09	8	56	2	25	2026-08-09 09:52:00-07	2026-08-09 11:15:00-07	2026-08-09 12:13:00-07	2026-08-09 13:31:00-07	Delayed
+777	1777	2026-08-10	9	57	9	3	2026-08-10 10:09:00-07	2026-08-10 11:45:00-07	2026-08-10 12:37:00-07	2026-08-10 14:08:00-07	Delayed
+778	1778	2026-08-11	10	58	16	11	2026-08-11 10:26:00-07	2026-08-11 12:15:00-07	2026-08-11 13:01:00-07	2026-08-11 14:45:00-07	Delayed
+779	1779	2026-08-12	11	59	23	19	2026-08-12 10:43:00-07	2026-08-12 12:45:00-07	2026-08-12 13:25:00-07	2026-08-12 15:22:00-07	Delayed
+780	1780	2026-08-13	12	60	30	27	2026-08-13 11:00:00-07	2026-08-13 13:15:00-07	2026-08-13 13:49:00-07	2026-08-13 15:59:00-07	Delayed
+781	1781	2026-08-14	1	61	7	5	2026-08-14 11:17:00-07	2026-08-14 13:45:00-07	2026-08-14 14:13:00-07	2026-08-14 16:36:00-07	Delayed
+782	1782	2026-08-15	2	62	14	13	2026-08-15 11:34:00-07	2026-08-15 14:15:00-07	2026-08-15 11:46:00-07	2026-08-15 14:22:00-07	Delayed
+783	1783	2026-08-16	3	63	21	22	2026-08-16 11:51:00-07	2026-08-16 14:45:00-07	2026-08-16 12:10:00-07	2026-08-16 14:59:00-07	Delayed
+784	1784	2026-08-17	4	64	28	30	2026-08-17 12:08:00-07	2026-08-17 15:15:00-07	2026-08-17 12:34:00-07	2026-08-17 15:36:00-07	Delayed
+785	1785	2026-08-18	5	65	5	8	2026-08-18 12:25:00-07	2026-08-18 15:45:00-07	2026-08-18 12:58:00-07	2026-08-18 16:13:00-07	Delayed
+786	1786	2026-08-19	6	66	12	16	2026-08-19 12:42:00-07	2026-08-19 16:15:00-07	2026-08-19 13:22:00-07	2026-08-19 16:50:00-07	Delayed
+787	1787	2026-08-20	7	67	19	24	2026-08-20 12:59:00-07	2026-08-20 16:45:00-07	2026-08-20 13:46:00-07	2026-08-20 17:27:00-07	Delayed
+788	1788	2026-08-21	8	68	26	2	2026-08-21 13:16:00-07	2026-08-21 17:15:00-07	2026-08-21 14:10:00-07	2026-08-21 18:04:00-07	Delayed
+789	1789	2026-08-22	9	69	3	10	2026-08-22 13:33:00-07	2026-08-22 17:45:00-07	2026-08-22 14:34:00-07	2026-08-22 18:41:00-07	Delayed
+790	1790	2026-08-23	10	70	10	18	2026-08-23 13:50:00-07	2026-08-23 18:15:00-07	2026-08-23 14:58:00-07	2026-08-23 19:18:00-07	Delayed
+791	1791	2026-08-24	11	71	17	26	2026-08-24 14:07:00-07	2026-08-24 18:45:00-07	2026-08-24 15:22:00-07	2026-08-24 19:55:00-07	Delayed
+792	1792	2026-08-25	12	72	24	4	2026-08-25 14:24:00-07	2026-08-25 19:15:00-07	2026-08-25 15:46:00-07	2026-08-25 20:32:00-07	Delayed
+793	1793	2026-08-26	1	73	1	12	2026-08-26 14:41:00-07	2026-08-26 19:45:00-07	2026-08-26 16:10:00-07	2026-08-26 21:09:00-07	Delayed
+794	1794	2026-08-27	2	74	8	20	2026-08-27 14:58:00-07	2026-08-27 16:15:00-07	2026-08-27 16:34:00-07	2026-08-27 17:46:00-07	Delayed
+795	1795	2026-08-28	3	75	15	28	2026-08-28 15:15:00-07	2026-08-28 16:45:00-07	2026-08-28 16:58:00-07	2026-08-28 18:23:00-07	Delayed
+796	1796	2026-08-29	4	76	22	6	2026-08-29 15:32:00-07	2026-08-29 17:15:00-07	2026-08-29 17:22:00-07	2026-08-29 19:00:00-07	Delayed
+797	1797	2026-08-30	5	77	29	14	2026-08-30 15:49:00-07	2026-08-30 17:45:00-07	2026-08-30 17:46:00-07	2026-08-30 19:37:00-07	Delayed
+798	1798	2026-08-31	6	78	6	22	2026-08-31 16:06:00-07	2026-08-31 18:15:00-07	2026-08-31 18:10:00-07	2026-08-31 20:14:00-07	Delayed
+799	1799	2026-09-01	7	79	13	30	2026-09-01 16:23:00-07	2026-09-01 18:45:00-07	2026-09-01 18:34:00-07	2026-09-01 20:51:00-07	Delayed
+800	1800	2026-09-02	8	80	20	8	2026-09-02 16:40:00-07	2026-09-02 19:15:00-07	\N	\N	Cancelled
+801	1801	2026-09-03	9	81	27	16	2026-09-03 16:57:00-07	2026-09-03 19:45:00-07	2026-09-03 19:22:00-07	2026-09-03 22:05:00-07	Delayed
+802	1802	2026-09-04	10	82	4	24	2026-09-04 17:14:00-07	2026-09-04 20:15:00-07	2026-09-04 19:46:00-07	2026-09-04 22:42:00-07	Delayed
+803	1803	2026-09-05	11	83	11	2	2026-09-05 17:31:00-07	2026-09-05 20:45:00-07	2026-09-05 20:10:00-07	2026-09-05 23:19:00-07	Delayed
+804	1804	2026-09-06	12	84	18	10	2026-09-06 17:48:00-07	2026-09-06 21:15:00-07	2026-09-06 20:34:00-07	2026-09-06 23:56:00-07	Delayed
+805	1805	2026-09-07	1	85	25	18	2026-09-07 18:05:00-07	2026-09-07 21:45:00-07	2026-09-07 20:58:00-07	2026-09-08 00:33:00-07	Delayed
+806	1806	2026-09-08	2	86	2	26	2026-09-08 18:22:00-07	2026-09-08 22:15:00-07	2026-09-08 21:22:00-07	2026-09-09 01:10:00-07	Delayed
+807	1807	2026-09-09	3	87	9	4	2026-09-09 18:39:00-07	2026-09-09 22:45:00-07	2026-09-09 18:55:00-07	2026-09-09 22:56:00-07	Delayed
+808	1808	2026-09-10	4	88	16	12	2026-09-10 18:56:00-07	2026-09-10 23:15:00-07	2026-09-10 19:19:00-07	2026-09-10 23:33:00-07	Delayed
+809	1809	2026-09-11	5	89	23	20	2026-09-11 19:13:00-07	2026-09-11 23:45:00-07	2026-09-11 19:43:00-07	2026-09-12 00:10:00-07	Delayed
+810	1810	2026-09-12	6	90	30	28	2026-09-12 19:30:00-07	2026-09-13 00:15:00-07	2026-09-12 20:07:00-07	2026-09-13 00:47:00-07	Delayed
+811	1811	2026-09-13	7	91	7	6	2026-09-13 19:47:00-07	2026-09-14 00:45:00-07	2026-09-13 20:31:00-07	2026-09-14 01:24:00-07	Delayed
+812	1812	2026-09-14	8	92	14	15	2026-09-14 20:04:00-07	2026-09-15 01:15:00-07	2026-09-14 20:55:00-07	2026-09-15 02:01:00-07	Delayed
+813	1813	2026-09-15	9	93	21	23	2026-09-15 20:21:00-07	2026-09-15 21:45:00-07	2026-09-15 21:19:00-07	2026-09-15 22:38:00-07	Delayed
+814	1814	2026-09-16	10	94	28	1	2026-09-16 20:38:00-07	2026-09-16 22:15:00-07	2026-09-16 21:43:00-07	2026-09-16 23:15:00-07	Delayed
+815	1815	2026-09-17	11	95	5	9	2026-09-17 20:55:00-07	2026-09-17 22:45:00-07	2026-09-17 22:07:00-07	2026-09-17 23:52:00-07	Delayed
+816	1816	2026-09-18	12	96	12	17	2026-09-18 21:12:00-07	2026-09-18 23:15:00-07	2026-09-18 22:31:00-07	2026-09-19 00:29:00-07	Delayed
+817	1817	2026-09-19	1	97	19	25	2026-09-19 21:29:00-07	2026-09-19 23:45:00-07	2026-09-19 22:55:00-07	2026-09-20 01:06:00-07	Delayed
+818	1818	2026-09-20	2	98	26	3	2026-09-20 21:46:00-07	2026-09-21 00:15:00-07	2026-09-20 23:19:00-07	2026-09-21 01:43:00-07	Delayed
+819	1819	2026-09-21	3	99	3	11	2026-09-21 22:03:00-07	2026-09-22 00:45:00-07	2026-09-21 23:43:00-07	2026-09-22 02:20:00-07	Delayed
+820	1820	2026-09-22	4	100	10	19	2026-09-22 22:20:00-07	2026-09-23 01:15:00-07	2026-09-23 00:07:00-07	2026-09-23 02:57:00-07	Delayed
+821	1821	2026-09-23	5	101	17	27	2026-09-23 22:37:00-07	2026-09-24 01:45:00-07	2026-09-24 00:31:00-07	2026-09-24 03:34:00-07	Delayed
+822	1822	2026-09-24	6	102	24	5	2026-09-24 22:54:00-07	2026-09-25 02:15:00-07	2026-09-25 00:55:00-07	2026-09-25 04:11:00-07	Delayed
+823	1823	2026-09-25	7	103	1	13	2026-09-25 23:11:00-07	2026-09-26 02:45:00-07	2026-09-26 01:19:00-07	2026-09-26 04:48:00-07	Delayed
+824	1824	2026-09-26	8	104	8	21	2026-09-26 23:28:00-07	2026-09-27 03:15:00-07	2026-09-27 01:43:00-07	2026-09-27 05:25:00-07	Delayed
+825	1825	2026-09-27	9	105	15	29	2026-09-27 23:45:00-07	2026-09-28 03:45:00-07	\N	\N	Cancelled
+826	1826	2026-09-28	10	106	22	7	2026-09-28 06:02:00-07	2026-09-28 10:15:00-07	2026-09-28 08:31:00-07	2026-09-28 12:39:00-07	Delayed
+827	1827	2026-09-29	11	107	29	15	2026-09-29 06:19:00-07	2026-09-29 10:45:00-07	2026-09-29 08:55:00-07	2026-09-29 13:16:00-07	Delayed
+828	1828	2026-09-30	12	108	6	23	2026-09-30 06:36:00-07	2026-09-30 11:15:00-07	2026-09-30 09:19:00-07	2026-09-30 13:53:00-07	Delayed
+829	1829	2026-07-01	1	109	13	1	2026-07-01 06:53:00-07	2026-07-01 11:45:00-07	2026-07-01 09:43:00-07	2026-07-01 14:30:00-07	Delayed
+830	1830	2026-07-02	2	110	20	9	2026-07-02 07:10:00-07	2026-07-02 12:15:00-07	2026-07-02 10:07:00-07	2026-07-02 15:07:00-07	Delayed
+831	1831	2026-07-03	3	111	27	17	2026-07-03 07:27:00-07	2026-07-03 08:45:00-07	2026-07-03 07:40:00-07	2026-07-03 08:53:00-07	Delayed
+832	1832	2026-07-04	4	112	4	25	2026-07-04 07:44:00-07	2026-07-04 09:15:00-07	2026-07-04 08:04:00-07	2026-07-04 09:30:00-07	Delayed
+833	1833	2026-07-05	5	113	11	3	2026-07-05 08:01:00-07	2026-07-05 09:45:00-07	2026-07-05 08:28:00-07	2026-07-05 10:07:00-07	Delayed
+834	1834	2026-07-06	6	114	18	11	2026-07-06 08:18:00-07	2026-07-06 10:15:00-07	2026-07-06 08:52:00-07	2026-07-06 10:44:00-07	Delayed
+835	1835	2026-07-07	7	115	25	19	2026-07-07 08:35:00-07	2026-07-07 10:45:00-07	2026-07-07 09:16:00-07	2026-07-07 11:21:00-07	Delayed
+836	1836	2026-07-08	8	116	2	27	2026-07-08 08:52:00-07	2026-07-08 11:15:00-07	2026-07-08 09:40:00-07	2026-07-08 11:58:00-07	Delayed
+837	1837	2026-07-09	9	117	9	5	2026-07-09 09:09:00-07	2026-07-09 11:45:00-07	2026-07-09 10:04:00-07	2026-07-09 12:35:00-07	Delayed
+838	1838	2026-07-10	10	118	16	13	2026-07-10 09:26:00-07	2026-07-10 12:15:00-07	2026-07-10 10:28:00-07	2026-07-10 13:12:00-07	Delayed
+839	1839	2026-07-11	11	119	23	21	2026-07-11 09:43:00-07	2026-07-11 12:45:00-07	2026-07-11 10:52:00-07	2026-07-11 13:49:00-07	Delayed
+840	1840	2026-07-12	12	120	30	29	2026-07-12 10:00:00-07	2026-07-12 13:15:00-07	2026-07-12 11:16:00-07	2026-07-12 14:26:00-07	Delayed
+841	1841	2026-07-13	1	121	7	8	2026-07-13 10:17:00-07	2026-07-13 13:45:00-07	2026-07-13 11:40:00-07	2026-07-13 15:03:00-07	Delayed
+842	1842	2026-07-14	2	122	14	16	2026-07-14 10:34:00-07	2026-07-14 14:15:00-07	2026-07-14 12:04:00-07	2026-07-14 15:40:00-07	Delayed
+843	1843	2026-07-15	3	123	21	24	2026-07-15 10:51:00-07	2026-07-15 14:45:00-07	2026-07-15 12:28:00-07	2026-07-15 16:17:00-07	Delayed
+844	1844	2026-07-16	4	124	28	2	2026-07-16 11:08:00-07	2026-07-16 15:15:00-07	2026-07-16 12:52:00-07	2026-07-16 16:54:00-07	Delayed
+845	1845	2026-07-17	5	125	5	10	2026-07-17 11:25:00-07	2026-07-17 15:45:00-07	2026-07-17 13:16:00-07	2026-07-17 17:31:00-07	Delayed
+846	1846	2026-07-18	6	126	12	18	2026-07-18 11:42:00-07	2026-07-18 16:15:00-07	2026-07-18 13:40:00-07	2026-07-18 18:08:00-07	Delayed
+847	1847	2026-07-19	7	127	19	26	2026-07-19 11:59:00-07	2026-07-19 16:45:00-07	2026-07-19 14:04:00-07	2026-07-19 18:45:00-07	Delayed
+848	1848	2026-07-20	8	128	26	4	2026-07-20 12:16:00-07	2026-07-20 17:15:00-07	2026-07-20 14:28:00-07	2026-07-20 19:22:00-07	Delayed
+849	1849	2026-07-21	9	129	3	12	2026-07-21 12:33:00-07	2026-07-21 17:45:00-07	2026-07-21 14:52:00-07	2026-07-21 19:59:00-07	Delayed
+850	1850	2026-07-22	10	130	10	20	2026-07-22 12:50:00-07	2026-07-22 14:15:00-07	\N	\N	Cancelled
+851	1851	2026-07-23	11	131	17	28	2026-07-23 13:07:00-07	2026-07-23 14:45:00-07	2026-07-23 15:40:00-07	2026-07-23 17:13:00-07	Delayed
+852	1852	2026-07-24	12	132	24	6	2026-07-24 13:24:00-07	2026-07-24 15:15:00-07	2026-07-24 16:04:00-07	2026-07-24 17:50:00-07	Delayed
+853	1853	2026-07-25	1	133	1	14	2026-07-25 13:41:00-07	2026-07-25 15:45:00-07	2026-07-25 16:28:00-07	2026-07-25 18:27:00-07	Delayed
+854	1854	2026-07-26	2	134	8	22	2026-07-26 13:58:00-07	2026-07-26 16:15:00-07	2026-07-26 16:52:00-07	2026-07-26 19:04:00-07	Delayed
+855	1855	2026-07-27	3	135	15	30	2026-07-27 14:15:00-07	2026-07-27 16:45:00-07	2026-07-27 14:25:00-07	2026-07-27 16:50:00-07	Delayed
+856	1856	2026-07-28	4	136	22	8	2026-07-28 14:32:00-07	2026-07-28 17:15:00-07	2026-07-28 14:49:00-07	2026-07-28 17:27:00-07	Delayed
+857	1857	2026-07-29	5	137	29	16	2026-07-29 14:49:00-07	2026-07-29 17:45:00-07	2026-07-29 15:13:00-07	2026-07-29 18:04:00-07	Delayed
+858	1858	2026-07-30	6	138	6	24	2026-07-30 15:06:00-07	2026-07-30 18:15:00-07	2026-07-30 15:37:00-07	2026-07-30 18:41:00-07	Delayed
+859	1859	2026-07-31	7	139	13	2	2026-07-31 15:23:00-07	2026-07-31 18:45:00-07	2026-07-31 16:01:00-07	2026-07-31 19:18:00-07	Delayed
+860	1860	2026-08-01	8	140	20	10	2026-08-01 15:40:00-07	2026-08-01 19:15:00-07	2026-08-01 16:25:00-07	2026-08-01 19:55:00-07	Delayed
+861	1861	2026-08-02	9	141	27	18	2026-08-02 15:57:00-07	2026-08-02 19:45:00-07	2026-08-02 16:49:00-07	2026-08-02 20:32:00-07	Delayed
+862	1862	2026-08-03	10	142	4	26	2026-08-03 16:14:00-07	2026-08-03 20:15:00-07	2026-08-03 17:13:00-07	2026-08-03 21:09:00-07	Delayed
+863	1863	2026-08-04	11	143	11	4	2026-08-04 16:31:00-07	2026-08-04 20:45:00-07	2026-08-04 17:37:00-07	2026-08-04 21:46:00-07	Delayed
+864	1864	2026-08-05	12	144	18	12	2026-08-05 16:48:00-07	2026-08-05 21:15:00-07	2026-08-05 18:01:00-07	2026-08-05 22:23:00-07	Delayed
+865	1865	2026-08-06	1	145	25	20	2026-08-06 17:05:00-07	2026-08-06 21:45:00-07	2026-08-06 18:25:00-07	2026-08-06 23:00:00-07	Delayed
+866	1866	2026-08-07	2	146	2	28	2026-08-07 17:22:00-07	2026-08-07 22:15:00-07	2026-08-07 18:49:00-07	2026-08-07 23:37:00-07	Delayed
+867	1867	2026-08-08	3	147	9	6	2026-08-08 17:39:00-07	2026-08-08 22:45:00-07	2026-08-08 19:13:00-07	2026-08-09 00:14:00-07	Delayed
+868	1868	2026-08-09	4	148	16	14	2026-08-09 17:56:00-07	2026-08-09 19:15:00-07	2026-08-09 19:37:00-07	2026-08-09 20:51:00-07	Delayed
+869	1869	2026-08-10	5	149	23	22	2026-08-10 18:13:00-07	2026-08-10 19:45:00-07	2026-08-10 20:01:00-07	2026-08-10 21:28:00-07	Delayed
+870	1870	2026-08-11	6	150	30	1	2026-08-11 18:30:00-07	2026-08-11 20:15:00-07	2026-08-11 20:25:00-07	2026-08-11 22:05:00-07	Delayed
+871	1871	2026-08-12	7	151	7	9	2026-08-12 18:47:00-07	2026-08-12 20:45:00-07	2026-08-12 20:49:00-07	2026-08-12 22:42:00-07	Delayed
+872	1872	2026-08-13	8	152	14	17	2026-08-13 19:04:00-07	2026-08-13 21:15:00-07	2026-08-13 21:13:00-07	2026-08-13 23:19:00-07	Delayed
+873	1873	2026-08-14	9	153	21	25	2026-08-14 19:21:00-07	2026-08-14 21:45:00-07	2026-08-14 21:37:00-07	2026-08-14 23:56:00-07	Delayed
+874	1874	2026-08-15	10	154	28	3	2026-08-15 19:38:00-07	2026-08-15 22:15:00-07	2026-08-15 22:01:00-07	2026-08-16 00:33:00-07	Delayed
+875	1875	2026-08-16	11	155	5	11	2026-08-16 19:55:00-07	2026-08-16 22:45:00-07	\N	\N	Cancelled
+876	1876	2026-08-17	12	156	12	19	2026-08-17 20:12:00-07	2026-08-17 23:15:00-07	2026-08-17 22:49:00-07	2026-08-18 01:47:00-07	Delayed
+877	1877	2026-08-18	1	157	19	27	2026-08-18 20:29:00-07	2026-08-18 23:45:00-07	2026-08-18 23:13:00-07	2026-08-19 02:24:00-07	Delayed
+878	1878	2026-08-19	2	158	26	5	2026-08-19 20:46:00-07	2026-08-20 00:15:00-07	2026-08-19 23:37:00-07	2026-08-20 03:01:00-07	Delayed
+879	1879	2026-08-20	3	159	3	13	2026-08-20 21:03:00-07	2026-08-21 00:45:00-07	2026-08-21 00:01:00-07	2026-08-21 03:38:00-07	Delayed
+880	1880	2026-08-21	4	160	10	21	2026-08-21 21:20:00-07	2026-08-22 01:15:00-07	2026-08-21 21:34:00-07	2026-08-22 01:24:00-07	Delayed
+881	1881	2026-08-22	5	161	17	29	2026-08-22 21:37:00-07	2026-08-23 01:45:00-07	2026-08-22 21:58:00-07	2026-08-23 02:01:00-07	Delayed
+882	1882	2026-08-23	6	162	24	7	2026-08-23 21:54:00-07	2026-08-24 02:15:00-07	2026-08-23 22:22:00-07	2026-08-24 02:38:00-07	Delayed
+883	1883	2026-08-24	7	163	1	15	2026-08-24 22:11:00-07	2026-08-25 02:45:00-07	2026-08-24 22:46:00-07	2026-08-25 03:15:00-07	Delayed
+884	1884	2026-08-25	8	164	8	23	2026-08-25 22:28:00-07	2026-08-26 03:15:00-07	2026-08-25 23:10:00-07	2026-08-26 03:52:00-07	Delayed
+885	1885	2026-08-26	9	165	15	1	2026-08-26 22:45:00-07	2026-08-27 03:45:00-07	2026-08-26 23:34:00-07	2026-08-27 04:29:00-07	Delayed
+886	1886	2026-08-27	10	166	22	9	2026-08-27 23:02:00-07	2026-08-28 04:15:00-07	2026-08-27 23:58:00-07	2026-08-28 05:06:00-07	Delayed
+887	1887	2026-08-28	11	167	29	17	2026-08-28 23:19:00-07	2026-08-29 00:45:00-07	2026-08-29 00:22:00-07	2026-08-29 01:43:00-07	Delayed
+888	1888	2026-08-29	12	168	6	25	2026-08-29 23:36:00-07	2026-08-30 01:15:00-07	2026-08-30 00:46:00-07	2026-08-30 02:20:00-07	Delayed
+889	1889	2026-08-30	1	169	13	3	2026-08-30 23:53:00-07	2026-08-31 01:45:00-07	2026-08-31 01:10:00-07	2026-08-31 02:57:00-07	Delayed
+890	1890	2026-08-31	2	170	20	11	2026-08-31 06:10:00-07	2026-08-31 08:15:00-07	2026-08-31 07:34:00-07	2026-08-31 09:34:00-07	Delayed
+891	1891	2026-09-01	3	171	27	19	2026-09-01 06:27:00-07	2026-09-01 08:45:00-07	2026-09-01 07:58:00-07	2026-09-01 10:11:00-07	Delayed
+892	1892	2026-09-02	4	172	4	27	2026-09-02 06:44:00-07	2026-09-02 09:15:00-07	2026-09-02 08:22:00-07	2026-09-02 10:48:00-07	Delayed
+893	1893	2026-09-03	5	173	11	5	2026-09-03 07:01:00-07	2026-09-03 09:45:00-07	2026-09-03 08:46:00-07	2026-09-03 11:25:00-07	Delayed
+894	1894	2026-09-04	6	174	18	13	2026-09-04 07:18:00-07	2026-09-04 10:15:00-07	2026-09-04 09:10:00-07	2026-09-04 12:02:00-07	Delayed
+895	1895	2026-09-05	7	175	25	21	2026-09-05 07:35:00-07	2026-09-05 10:45:00-07	2026-09-05 09:34:00-07	2026-09-05 12:39:00-07	Delayed
+896	1896	2026-09-06	8	176	2	29	2026-09-06 07:52:00-07	2026-09-06 11:15:00-07	2026-09-06 09:58:00-07	2026-09-06 13:16:00-07	Delayed
+897	1897	2026-09-07	9	177	9	7	2026-09-07 08:09:00-07	2026-09-07 11:45:00-07	2026-09-07 10:22:00-07	2026-09-07 13:53:00-07	Delayed
+898	1898	2026-09-08	10	178	16	15	2026-09-08 08:26:00-07	2026-09-08 12:15:00-07	2026-09-08 10:46:00-07	2026-09-08 14:30:00-07	Delayed
+899	1899	2026-09-09	11	179	23	24	2026-09-09 08:43:00-07	2026-09-09 12:45:00-07	2026-09-09 11:10:00-07	2026-09-09 15:07:00-07	Delayed
+900	1900	2026-09-10	12	180	30	2	2026-09-10 09:00:00-07	2026-09-10 13:15:00-07	\N	\N	Cancelled
+901	1901	2026-09-11	1	181	7	10	2026-09-11 09:17:00-07	2026-09-11 13:45:00-07	2026-09-11 11:58:00-07	2026-09-11 16:21:00-07	Delayed
+902	1902	2026-09-12	2	182	14	18	2026-09-12 09:34:00-07	2026-09-12 14:15:00-07	2026-09-12 12:22:00-07	2026-09-12 16:58:00-07	Delayed
+903	1903	2026-09-13	3	183	21	26	2026-09-13 09:51:00-07	2026-09-13 14:45:00-07	2026-09-13 12:46:00-07	2026-09-13 17:35:00-07	Delayed
+904	1904	2026-09-14	4	184	28	4	2026-09-14 10:08:00-07	2026-09-14 15:15:00-07	2026-09-14 10:19:00-07	2026-09-14 15:21:00-07	Delayed
+905	1905	2026-09-15	5	185	5	12	2026-09-15 10:25:00-07	2026-09-15 11:45:00-07	2026-09-15 10:43:00-07	2026-09-15 11:58:00-07	Delayed
+906	1906	2026-09-16	6	186	12	20	2026-09-16 10:42:00-07	2026-09-16 12:15:00-07	2026-09-16 11:07:00-07	2026-09-16 12:35:00-07	Delayed
+907	1907	2026-09-17	7	187	19	28	2026-09-17 10:59:00-07	2026-09-17 12:45:00-07	2026-09-17 11:31:00-07	2026-09-17 13:12:00-07	Delayed
+908	1908	2026-09-18	8	188	26	6	2026-09-18 11:16:00-07	2026-09-18 13:15:00-07	2026-09-18 11:55:00-07	2026-09-18 13:49:00-07	Delayed
+909	1909	2026-09-19	9	189	3	14	2026-09-19 11:33:00-07	2026-09-19 13:45:00-07	2026-09-19 12:19:00-07	2026-09-19 14:26:00-07	Delayed
+910	1910	2026-09-20	10	190	10	22	2026-09-20 11:50:00-07	2026-09-20 14:15:00-07	2026-09-20 12:43:00-07	2026-09-20 15:03:00-07	Delayed
+911	1911	2026-09-21	11	191	17	30	2026-09-21 12:07:00-07	2026-09-21 14:45:00-07	2026-09-21 13:07:00-07	2026-09-21 15:40:00-07	Delayed
+912	1912	2026-09-22	12	192	24	8	2026-09-22 12:24:00-07	2026-09-22 15:15:00-07	2026-09-22 13:31:00-07	2026-09-22 16:17:00-07	Delayed
+913	1913	2026-09-23	1	193	1	16	2026-09-23 12:41:00-07	2026-09-23 15:45:00-07	2026-09-23 13:55:00-07	2026-09-23 16:54:00-07	Delayed
+914	1914	2026-09-24	2	194	8	24	2026-09-24 12:58:00-07	2026-09-24 16:15:00-07	2026-09-24 14:19:00-07	2026-09-24 17:31:00-07	Delayed
+915	1915	2026-09-25	3	195	15	2	2026-09-25 13:15:00-07	2026-09-25 16:45:00-07	2026-09-25 14:43:00-07	2026-09-25 18:08:00-07	Delayed
+916	1916	2026-09-26	4	196	22	10	2026-09-26 13:32:00-07	2026-09-26 17:15:00-07	2026-09-26 15:07:00-07	2026-09-26 18:45:00-07	Delayed
+917	1917	2026-09-27	5	197	29	18	2026-09-27 13:49:00-07	2026-09-27 17:45:00-07	2026-09-27 15:31:00-07	2026-09-27 19:22:00-07	Delayed
+918	1918	2026-09-28	6	198	6	26	2026-09-28 14:06:00-07	2026-09-28 18:15:00-07	2026-09-28 15:55:00-07	2026-09-28 19:59:00-07	Delayed
+919	1919	2026-09-29	7	199	13	4	2026-09-29 14:23:00-07	2026-09-29 18:45:00-07	2026-09-29 16:19:00-07	2026-09-29 20:36:00-07	Delayed
+920	1920	2026-09-30	8	200	20	12	2026-09-30 14:40:00-07	2026-09-30 19:15:00-07	2026-09-30 16:43:00-07	2026-09-30 21:13:00-07	Delayed
+921	1921	2026-07-01	9	201	27	20	2026-07-01 14:57:00-07	2026-07-01 19:45:00-07	2026-07-01 17:07:00-07	2026-07-01 21:50:00-07	Delayed
+922	1922	2026-07-02	10	202	4	28	2026-07-02 15:14:00-07	2026-07-02 20:15:00-07	2026-07-02 17:31:00-07	2026-07-02 22:27:00-07	Delayed
+923	1923	2026-07-03	11	203	11	6	2026-07-03 15:31:00-07	2026-07-03 20:45:00-07	2026-07-03 17:55:00-07	2026-07-03 23:04:00-07	Delayed
+924	1924	2026-07-04	12	204	18	14	2026-07-04 15:48:00-07	2026-07-04 17:15:00-07	2026-07-04 18:19:00-07	2026-07-04 19:41:00-07	Delayed
+925	1925	2026-07-05	1	205	25	22	2026-07-05 16:05:00-07	2026-07-05 17:45:00-07	\N	\N	Cancelled
+926	1926	2026-07-06	2	206	2	30	2026-07-06 16:22:00-07	2026-07-06 18:15:00-07	2026-07-06 19:07:00-07	2026-07-06 20:55:00-07	Delayed
+927	1927	2026-07-07	3	207	9	8	2026-07-07 16:39:00-07	2026-07-07 18:45:00-07	2026-07-07 19:31:00-07	2026-07-07 21:32:00-07	Delayed
+928	1928	2026-07-08	4	208	16	17	2026-07-08 16:56:00-07	2026-07-08 19:15:00-07	2026-07-08 19:55:00-07	2026-07-08 22:09:00-07	Delayed
+929	1929	2026-07-09	5	209	23	25	2026-07-09 17:13:00-07	2026-07-09 19:45:00-07	2026-07-09 17:28:00-07	2026-07-09 19:55:00-07	Delayed
+930	1930	2026-07-10	6	210	30	3	2026-07-10 17:30:00-07	2026-07-10 20:15:00-07	2026-07-10 17:52:00-07	2026-07-10 20:32:00-07	Delayed
+931	1931	2026-07-11	7	211	7	11	2026-07-11 17:47:00-07	2026-07-11 20:45:00-07	2026-07-11 18:16:00-07	2026-07-11 21:09:00-07	Delayed
+932	1932	2026-07-12	8	212	14	19	2026-07-12 18:04:00-07	2026-07-12 21:15:00-07	2026-07-12 18:40:00-07	2026-07-12 21:46:00-07	Delayed
+933	1933	2026-07-13	9	213	21	27	2026-07-13 18:21:00-07	2026-07-13 21:45:00-07	2026-07-13 19:04:00-07	2026-07-13 22:23:00-07	Delayed
+934	1934	2026-07-14	10	214	28	5	2026-07-14 18:38:00-07	2026-07-14 22:15:00-07	2026-07-14 19:28:00-07	2026-07-14 23:00:00-07	Delayed
+935	1935	2026-07-15	11	215	5	13	2026-07-15 18:55:00-07	2026-07-15 22:45:00-07	2026-07-15 19:52:00-07	2026-07-15 23:37:00-07	Delayed
+936	1936	2026-07-16	12	216	12	21	2026-07-16 19:12:00-07	2026-07-16 23:15:00-07	2026-07-16 20:16:00-07	2026-07-17 00:14:00-07	Delayed
+937	1937	2026-07-17	1	217	19	29	2026-07-17 19:29:00-07	2026-07-17 23:45:00-07	2026-07-17 20:40:00-07	2026-07-18 00:51:00-07	Delayed
+938	1938	2026-07-18	2	218	26	7	2026-07-18 19:46:00-07	2026-07-19 00:15:00-07	2026-07-18 21:04:00-07	2026-07-19 01:28:00-07	Delayed
+939	1939	2026-07-19	3	219	3	15	2026-07-19 20:03:00-07	2026-07-20 00:45:00-07	2026-07-19 21:28:00-07	2026-07-20 02:05:00-07	Delayed
+940	1940	2026-07-20	4	220	10	23	2026-07-20 20:20:00-07	2026-07-21 01:15:00-07	2026-07-20 21:52:00-07	2026-07-21 02:42:00-07	Delayed
+941	1941	2026-07-21	5	221	17	1	2026-07-21 20:37:00-07	2026-07-22 01:45:00-07	2026-07-21 22:16:00-07	2026-07-22 03:19:00-07	Delayed
+942	1942	2026-07-22	6	222	24	9	2026-07-22 20:54:00-07	2026-07-22 22:15:00-07	2026-07-22 22:40:00-07	2026-07-22 23:56:00-07	Delayed
+943	1943	2026-07-23	7	223	1	17	2026-07-23 21:11:00-07	2026-07-23 22:45:00-07	2026-07-23 23:04:00-07	2026-07-24 00:33:00-07	Delayed
+944	1944	2026-07-24	8	224	8	25	2026-07-24 21:28:00-07	2026-07-24 23:15:00-07	2026-07-24 23:28:00-07	2026-07-25 01:10:00-07	Delayed
+945	1945	2026-07-25	9	225	15	3	2026-07-25 21:45:00-07	2026-07-25 23:45:00-07	2026-07-25 23:52:00-07	2026-07-26 01:47:00-07	Delayed
+946	1946	2026-07-26	10	226	22	11	2026-07-26 22:02:00-07	2026-07-27 00:15:00-07	2026-07-27 00:16:00-07	2026-07-27 02:24:00-07	Delayed
+947	1947	2026-07-27	11	227	29	19	2026-07-27 22:19:00-07	2026-07-28 00:45:00-07	2026-07-28 00:40:00-07	2026-07-28 03:01:00-07	Delayed
+948	1948	2026-07-28	12	228	6	27	2026-07-28 22:36:00-07	2026-07-29 01:15:00-07	2026-07-29 01:04:00-07	2026-07-29 03:38:00-07	Delayed
+949	1949	2026-07-29	1	229	13	5	2026-07-29 22:53:00-07	2026-07-30 01:45:00-07	2026-07-30 01:28:00-07	2026-07-30 04:15:00-07	Delayed
+950	1950	2026-07-30	2	230	20	13	2026-07-30 23:10:00-07	2026-07-31 02:15:00-07	\N	\N	Cancelled
+951	1951	2026-07-31	3	231	27	21	2026-07-31 23:27:00-07	2026-08-01 02:45:00-07	2026-08-01 02:16:00-07	2026-08-01 05:29:00-07	Delayed
+952	1952	2026-08-01	4	232	4	29	2026-08-01 23:44:00-07	2026-08-02 03:15:00-07	2026-08-02 02:40:00-07	2026-08-02 06:06:00-07	Delayed
+953	1953	2026-08-02	5	233	11	7	2026-08-02 06:01:00-07	2026-08-02 09:45:00-07	2026-08-02 06:13:00-07	2026-08-02 09:52:00-07	Delayed
+954	1954	2026-08-03	6	234	18	15	2026-08-03 06:18:00-07	2026-08-03 10:15:00-07	2026-08-03 06:37:00-07	2026-08-03 10:29:00-07	Delayed
+955	1955	2026-08-04	7	235	25	23	2026-08-04 06:35:00-07	2026-08-04 10:45:00-07	2026-08-04 07:01:00-07	2026-08-04 11:06:00-07	Delayed
+956	1956	2026-08-05	8	236	2	1	2026-08-05 06:52:00-07	2026-08-05 11:15:00-07	2026-08-05 07:25:00-07	2026-08-05 11:43:00-07	Delayed
+957	1957	2026-08-06	9	237	9	10	2026-08-06 07:09:00-07	2026-08-06 11:45:00-07	2026-08-06 07:49:00-07	2026-08-06 12:20:00-07	Delayed
+958	1958	2026-08-07	10	238	16	18	2026-08-07 07:26:00-07	2026-08-07 12:15:00-07	2026-08-07 08:13:00-07	2026-08-07 12:57:00-07	Delayed
+959	1959	2026-08-08	11	239	23	26	2026-08-08 07:43:00-07	2026-08-08 12:45:00-07	2026-08-08 08:37:00-07	2026-08-08 13:34:00-07	Delayed
+960	1960	2026-08-09	12	240	30	4	2026-08-09 08:00:00-07	2026-08-09 09:15:00-07	2026-08-09 09:01:00-07	2026-08-09 10:11:00-07	Delayed
+961	1961	2026-08-10	1	1	7	12	2026-08-10 08:17:00-07	2026-08-10 09:45:00-07	2026-08-10 09:25:00-07	2026-08-10 10:48:00-07	Delayed
+962	1962	2026-08-11	2	2	14	20	2026-08-11 08:34:00-07	2026-08-11 10:15:00-07	2026-08-11 09:49:00-07	2026-08-11 11:25:00-07	Delayed
+963	1963	2026-08-12	3	3	21	28	2026-08-12 08:51:00-07	2026-08-12 10:45:00-07	2026-08-12 10:13:00-07	2026-08-12 12:02:00-07	Delayed
+964	1964	2026-08-13	4	4	28	6	2026-08-13 09:08:00-07	2026-08-13 11:15:00-07	2026-08-13 10:37:00-07	2026-08-13 12:39:00-07	Delayed
+965	1965	2026-08-14	5	5	5	14	2026-08-14 09:25:00-07	2026-08-14 11:45:00-07	2026-08-14 11:01:00-07	2026-08-14 13:16:00-07	Delayed
+966	1966	2026-08-15	6	6	12	22	2026-08-15 09:42:00-07	2026-08-15 12:15:00-07	2026-08-15 11:25:00-07	2026-08-15 13:53:00-07	Delayed
+967	1967	2026-08-16	7	7	19	30	2026-08-16 09:59:00-07	2026-08-16 12:45:00-07	2026-08-16 11:49:00-07	2026-08-16 14:30:00-07	Delayed
+968	1968	2026-08-17	8	8	26	8	2026-08-17 10:16:00-07	2026-08-17 13:15:00-07	2026-08-17 12:13:00-07	2026-08-17 15:07:00-07	Delayed
+969	1969	2026-08-18	9	9	3	16	2026-08-18 10:33:00-07	2026-08-18 13:45:00-07	2026-08-18 12:37:00-07	2026-08-18 15:44:00-07	Delayed
+970	1970	2026-08-19	10	10	10	24	2026-08-19 10:50:00-07	2026-08-19 14:15:00-07	2026-08-19 13:01:00-07	2026-08-19 16:21:00-07	Delayed
+971	1971	2026-08-20	11	11	17	2	2026-08-20 11:07:00-07	2026-08-20 14:45:00-07	2026-08-20 13:25:00-07	2026-08-20 16:58:00-07	Delayed
+972	1972	2026-08-21	12	12	24	10	2026-08-21 11:24:00-07	2026-08-21 15:15:00-07	2026-08-21 13:49:00-07	2026-08-21 17:35:00-07	Delayed
+973	1973	2026-08-22	1	13	1	18	2026-08-22 11:41:00-07	2026-08-22 15:45:00-07	2026-08-22 14:13:00-07	2026-08-22 18:12:00-07	Delayed
+974	1974	2026-08-23	2	14	8	26	2026-08-23 11:58:00-07	2026-08-23 16:15:00-07	2026-08-23 14:37:00-07	2026-08-23 18:49:00-07	Delayed
+975	1975	2026-08-24	3	15	15	4	2026-08-24 12:15:00-07	2026-08-24 16:45:00-07	\N	\N	Cancelled
+976	1976	2026-08-25	4	16	22	12	2026-08-25 12:32:00-07	2026-08-25 17:15:00-07	2026-08-25 15:25:00-07	2026-08-25 20:03:00-07	Delayed
+977	1977	2026-08-26	5	17	29	20	2026-08-26 12:49:00-07	2026-08-26 17:45:00-07	2026-08-26 15:49:00-07	2026-08-26 20:40:00-07	Delayed
+978	1978	2026-08-27	6	18	6	28	2026-08-27 13:06:00-07	2026-08-27 18:15:00-07	2026-08-27 13:22:00-07	2026-08-27 18:26:00-07	Delayed
+979	1979	2026-08-28	7	19	13	6	2026-08-28 13:23:00-07	2026-08-28 14:45:00-07	2026-08-28 13:46:00-07	2026-08-28 15:03:00-07	Delayed
+980	1980	2026-08-29	8	20	20	14	2026-08-29 13:40:00-07	2026-08-29 15:15:00-07	2026-08-29 14:10:00-07	2026-08-29 15:40:00-07	Delayed
+981	1981	2026-08-30	9	21	27	22	2026-08-30 13:57:00-07	2026-08-30 15:45:00-07	2026-08-30 14:34:00-07	2026-08-30 16:17:00-07	Delayed
+982	1982	2026-08-31	10	22	4	30	2026-08-31 14:14:00-07	2026-08-31 16:15:00-07	2026-08-31 14:58:00-07	2026-08-31 16:54:00-07	Delayed
+983	1983	2026-09-01	11	23	11	8	2026-09-01 14:31:00-07	2026-09-01 16:45:00-07	2026-09-01 15:22:00-07	2026-09-01 17:31:00-07	Delayed
+984	1984	2026-09-02	12	24	18	16	2026-09-02 14:48:00-07	2026-09-02 17:15:00-07	2026-09-02 15:46:00-07	2026-09-02 18:08:00-07	Delayed
+985	1985	2026-09-03	1	25	25	24	2026-09-03 15:05:00-07	2026-09-03 17:45:00-07	2026-09-03 16:10:00-07	2026-09-03 18:45:00-07	Delayed
+986	1986	2026-09-04	2	26	2	3	2026-09-04 15:22:00-07	2026-09-04 18:15:00-07	2026-09-04 16:34:00-07	2026-09-04 19:22:00-07	Delayed
+987	1987	2026-09-05	3	27	9	11	2026-09-05 15:39:00-07	2026-09-05 18:45:00-07	2026-09-05 16:58:00-07	2026-09-05 19:59:00-07	Delayed
+988	1988	2026-09-06	4	28	16	19	2026-09-06 15:56:00-07	2026-09-06 19:15:00-07	2026-09-06 17:22:00-07	2026-09-06 20:36:00-07	Delayed
+989	1989	2026-09-07	5	29	23	27	2026-09-07 16:13:00-07	2026-09-07 19:45:00-07	2026-09-07 17:46:00-07	2026-09-07 21:13:00-07	Delayed
+990	1990	2026-09-08	6	30	30	5	2026-09-08 16:30:00-07	2026-09-08 20:15:00-07	2026-09-08 18:10:00-07	2026-09-08 21:50:00-07	Delayed
+991	1991	2026-09-09	7	31	7	13	2026-09-09 16:47:00-07	2026-09-09 20:45:00-07	2026-09-09 18:34:00-07	2026-09-09 22:27:00-07	Delayed
+992	1992	2026-09-10	8	32	14	21	2026-09-10 17:04:00-07	2026-09-10 21:15:00-07	2026-09-10 18:58:00-07	2026-09-10 23:04:00-07	Delayed
+993	1993	2026-09-11	9	33	21	29	2026-09-11 17:21:00-07	2026-09-11 21:45:00-07	2026-09-11 19:22:00-07	2026-09-11 23:41:00-07	Delayed
+994	1994	2026-09-12	10	34	28	7	2026-09-12 17:38:00-07	2026-09-12 22:15:00-07	2026-09-12 19:46:00-07	2026-09-13 00:18:00-07	Delayed
+995	1995	2026-09-13	11	35	5	15	2026-09-13 17:55:00-07	2026-09-13 22:45:00-07	2026-09-13 20:10:00-07	2026-09-14 00:55:00-07	Delayed
+996	1996	2026-09-14	12	36	12	23	2026-09-14 18:12:00-07	2026-09-14 23:15:00-07	2026-09-14 20:34:00-07	2026-09-15 01:32:00-07	Delayed
+997	1997	2026-09-15	1	37	19	1	2026-09-15 18:29:00-07	2026-09-15 19:45:00-07	2026-09-15 20:58:00-07	2026-09-15 22:09:00-07	Delayed
+998	1998	2026-09-16	2	38	26	9	2026-09-16 18:46:00-07	2026-09-16 20:15:00-07	2026-09-16 21:22:00-07	2026-09-16 22:46:00-07	Delayed
+999	1999	2026-09-17	3	39	3	17	2026-09-17 19:03:00-07	2026-09-17 20:45:00-07	2026-09-17 21:46:00-07	2026-09-17 23:23:00-07	Delayed
+1000	2000	2026-09-18	4	40	10	25	2026-09-18 19:20:00-07	2026-09-18 21:15:00-07	\N	\N	Cancelled
+1001	2001	2026-09-19	5	41	17	3	2026-09-19 19:37:00-07	2026-09-19 21:45:00-07	2026-09-19 22:34:00-07	2026-09-20 00:37:00-07	Delayed
+1002	2002	2026-09-20	6	42	24	11	2026-09-20 19:54:00-07	2026-09-20 22:15:00-07	2026-09-20 20:07:00-07	2026-09-20 22:23:00-07	Delayed
+1003	2003	2026-09-21	7	43	1	19	2026-09-21 20:11:00-07	2026-09-21 22:45:00-07	2026-09-21 20:31:00-07	2026-09-21 23:00:00-07	Delayed
+1004	2004	2026-09-22	8	44	8	27	2026-09-22 20:28:00-07	2026-09-22 23:15:00-07	2026-09-22 20:55:00-07	2026-09-22 23:37:00-07	Delayed
+1005	2005	2026-09-23	9	45	15	5	2026-09-23 20:45:00-07	2026-09-23 23:45:00-07	2026-09-23 21:19:00-07	2026-09-24 00:14:00-07	Delayed
+1006	2006	2026-09-24	10	46	22	13	2026-09-24 21:02:00-07	2026-09-25 00:15:00-07	2026-09-24 21:43:00-07	2026-09-25 00:51:00-07	Delayed
+1007	2007	2026-09-25	11	47	29	21	2026-09-25 21:19:00-07	2026-09-26 00:45:00-07	2026-09-25 22:07:00-07	2026-09-26 01:28:00-07	Delayed
+1008	2008	2026-09-26	12	48	6	29	2026-09-26 21:36:00-07	2026-09-27 01:15:00-07	2026-09-26 22:31:00-07	2026-09-27 02:05:00-07	Delayed
+1009	2009	2026-09-27	1	49	13	7	2026-09-27 21:53:00-07	2026-09-28 01:45:00-07	2026-09-27 22:55:00-07	2026-09-28 02:42:00-07	Delayed
+1010	2010	2026-09-28	2	50	20	15	2026-09-28 22:10:00-07	2026-09-29 02:15:00-07	2026-09-28 23:19:00-07	2026-09-29 03:19:00-07	Delayed
+1011	2011	2026-09-29	3	51	27	23	2026-09-29 22:27:00-07	2026-09-30 02:45:00-07	2026-09-29 23:43:00-07	2026-09-30 03:56:00-07	Delayed
+1012	2012	2026-09-30	4	52	4	1	2026-09-30 22:44:00-07	2026-10-01 03:15:00-07	2026-10-01 00:07:00-07	2026-10-01 04:33:00-07	Delayed
+1013	2013	2026-07-01	5	53	11	9	2026-07-01 23:01:00-07	2026-07-02 03:45:00-07	2026-07-02 00:31:00-07	2026-07-02 05:10:00-07	Delayed
+1014	2014	2026-07-02	6	54	18	17	2026-07-02 23:18:00-07	2026-07-03 04:15:00-07	2026-07-03 00:55:00-07	2026-07-03 05:47:00-07	Delayed
+1015	2015	2026-07-03	7	55	25	26	2026-07-03 23:35:00-07	2026-07-04 04:45:00-07	2026-07-04 01:19:00-07	2026-07-04 06:24:00-07	Delayed
+1016	2016	2026-07-04	8	56	2	4	2026-07-04 23:52:00-07	2026-07-05 01:15:00-07	2026-07-05 01:43:00-07	2026-07-05 03:01:00-07	Delayed
+1017	2017	2026-07-05	9	57	9	12	2026-07-05 06:09:00-07	2026-07-05 07:45:00-07	2026-07-05 08:07:00-07	2026-07-05 09:38:00-07	Delayed
+1018	2018	2026-07-06	10	58	16	20	2026-07-06 06:26:00-07	2026-07-06 08:15:00-07	2026-07-06 08:31:00-07	2026-07-06 10:15:00-07	Delayed
+1019	2019	2026-07-07	11	59	23	28	2026-07-07 06:43:00-07	2026-07-07 08:45:00-07	2026-07-07 08:55:00-07	2026-07-07 10:52:00-07	Delayed
+1020	2020	2026-07-08	12	60	30	6	2026-07-08 07:00:00-07	2026-07-08 09:15:00-07	2026-07-08 09:19:00-07	2026-07-08 11:29:00-07	Delayed
+1021	2021	2026-07-09	1	61	7	14	2026-07-09 07:17:00-07	2026-07-09 09:45:00-07	2026-07-09 09:43:00-07	2026-07-09 12:06:00-07	Delayed
+1022	2022	2026-07-10	2	62	14	22	2026-07-10 07:34:00-07	2026-07-10 10:15:00-07	2026-07-10 10:07:00-07	2026-07-10 12:43:00-07	Delayed
+1023	2023	2026-07-11	3	63	21	30	2026-07-11 07:51:00-07	2026-07-11 10:45:00-07	2026-07-11 10:31:00-07	2026-07-11 13:20:00-07	Delayed
+1024	2024	2026-07-12	4	64	28	8	2026-07-12 08:08:00-07	2026-07-12 11:15:00-07	2026-07-12 10:55:00-07	2026-07-12 13:57:00-07	Delayed
+1025	2025	2026-07-13	5	65	5	16	2026-07-13 08:25:00-07	2026-07-13 11:45:00-07	\N	\N	Cancelled
+1026	2026	2026-07-14	6	66	12	24	2026-07-14 08:42:00-07	2026-07-14 12:15:00-07	2026-07-14 08:52:00-07	2026-07-14 12:20:00-07	Delayed
+1027	2027	2026-07-15	7	67	19	2	2026-07-15 08:59:00-07	2026-07-15 12:45:00-07	2026-07-15 09:16:00-07	2026-07-15 12:57:00-07	Delayed
+1028	2028	2026-07-16	8	68	26	10	2026-07-16 09:16:00-07	2026-07-16 13:15:00-07	2026-07-16 09:40:00-07	2026-07-16 13:34:00-07	Delayed
+1029	2029	2026-07-17	9	69	3	18	2026-07-17 09:33:00-07	2026-07-17 13:45:00-07	2026-07-17 10:04:00-07	2026-07-17 14:11:00-07	Delayed
+1030	2030	2026-07-18	10	70	10	26	2026-07-18 09:50:00-07	2026-07-18 14:15:00-07	2026-07-18 10:28:00-07	2026-07-18 14:48:00-07	Delayed
+1031	2031	2026-07-19	11	71	17	4	2026-07-19 10:07:00-07	2026-07-19 14:45:00-07	2026-07-19 10:52:00-07	2026-07-19 15:25:00-07	Delayed
+1032	2032	2026-07-20	12	72	24	12	2026-07-20 10:24:00-07	2026-07-20 15:15:00-07	2026-07-20 11:16:00-07	2026-07-20 16:02:00-07	Delayed
+1033	2033	2026-07-21	1	73	1	20	2026-07-21 10:41:00-07	2026-07-21 15:45:00-07	2026-07-21 11:40:00-07	2026-07-21 16:39:00-07	Delayed
+1034	2034	2026-07-22	2	74	8	28	2026-07-22 10:58:00-07	2026-07-22 12:15:00-07	2026-07-22 12:04:00-07	2026-07-22 13:16:00-07	Delayed
+1035	2035	2026-07-23	3	75	15	6	2026-07-23 11:15:00-07	2026-07-23 12:45:00-07	2026-07-23 12:28:00-07	2026-07-23 13:53:00-07	Delayed
+1036	2036	2026-07-24	4	76	22	14	2026-07-24 11:32:00-07	2026-07-24 13:15:00-07	2026-07-24 12:52:00-07	2026-07-24 14:30:00-07	Delayed
+1037	2037	2026-07-25	5	77	29	22	2026-07-25 11:49:00-07	2026-07-25 13:45:00-07	2026-07-25 13:16:00-07	2026-07-25 15:07:00-07	Delayed
+1038	2038	2026-07-26	6	78	6	30	2026-07-26 12:06:00-07	2026-07-26 14:15:00-07	2026-07-26 13:40:00-07	2026-07-26 15:44:00-07	Delayed
+1039	2039	2026-07-27	7	79	13	8	2026-07-27 12:23:00-07	2026-07-27 14:45:00-07	2026-07-27 14:04:00-07	2026-07-27 16:21:00-07	Delayed
+1040	2040	2026-07-28	8	80	20	16	2026-07-28 12:40:00-07	2026-07-28 15:15:00-07	2026-07-28 14:28:00-07	2026-07-28 16:58:00-07	Delayed
+1041	2041	2026-07-29	9	81	27	24	2026-07-29 12:57:00-07	2026-07-29 15:45:00-07	2026-07-29 14:52:00-07	2026-07-29 17:35:00-07	Delayed
+1042	2042	2026-07-30	10	82	4	2	2026-07-30 13:14:00-07	2026-07-30 16:15:00-07	2026-07-30 15:16:00-07	2026-07-30 18:12:00-07	Delayed
+1043	2043	2026-07-31	11	83	11	10	2026-07-31 13:31:00-07	2026-07-31 16:45:00-07	2026-07-31 15:40:00-07	2026-07-31 18:49:00-07	Delayed
+1044	2044	2026-08-01	12	84	18	19	2026-08-01 13:48:00-07	2026-08-01 17:15:00-07	2026-08-01 16:04:00-07	2026-08-01 19:26:00-07	Delayed
+1045	2045	2026-08-02	1	85	25	27	2026-08-02 14:05:00-07	2026-08-02 17:45:00-07	2026-08-02 16:28:00-07	2026-08-02 20:03:00-07	Delayed
+1046	2046	2026-08-03	2	86	2	5	2026-08-03 14:22:00-07	2026-08-03 18:15:00-07	2026-08-03 16:52:00-07	2026-08-03 20:40:00-07	Delayed
+1047	2047	2026-08-04	3	87	9	13	2026-08-04 14:39:00-07	2026-08-04 18:45:00-07	2026-08-04 17:16:00-07	2026-08-04 21:17:00-07	Delayed
+1048	2048	2026-08-05	4	88	16	21	2026-08-05 14:56:00-07	2026-08-05 19:15:00-07	2026-08-05 17:40:00-07	2026-08-05 21:54:00-07	Delayed
+1049	2049	2026-08-06	5	89	23	29	2026-08-06 15:13:00-07	2026-08-06 19:45:00-07	2026-08-06 18:04:00-07	2026-08-06 22:31:00-07	Delayed
+1050	2050	2026-08-07	6	90	30	7	2026-08-07 15:30:00-07	2026-08-07 20:15:00-07	\N	\N	Cancelled
+1051	2051	2026-08-08	7	91	7	15	2026-08-08 15:47:00-07	2026-08-08 20:45:00-07	2026-08-08 16:01:00-07	2026-08-08 20:54:00-07	Delayed
+1052	2052	2026-08-09	8	92	14	23	2026-08-09 16:04:00-07	2026-08-09 21:15:00-07	2026-08-09 16:25:00-07	2026-08-09 21:31:00-07	Delayed
+1053	2053	2026-08-10	9	93	21	1	2026-08-10 16:21:00-07	2026-08-10 17:45:00-07	2026-08-10 16:49:00-07	2026-08-10 18:08:00-07	Delayed
+1054	2054	2026-08-11	10	94	28	9	2026-08-11 16:38:00-07	2026-08-11 18:15:00-07	2026-08-11 17:13:00-07	2026-08-11 18:45:00-07	Delayed
+1055	2055	2026-08-12	11	95	5	17	2026-08-12 16:55:00-07	2026-08-12 18:45:00-07	2026-08-12 17:37:00-07	2026-08-12 19:22:00-07	Delayed
+1056	2056	2026-08-13	12	96	12	25	2026-08-13 17:12:00-07	2026-08-13 19:15:00-07	2026-08-13 18:01:00-07	2026-08-13 19:59:00-07	Delayed
+1057	2057	2026-08-14	1	97	19	3	2026-08-14 17:29:00-07	2026-08-14 19:45:00-07	2026-08-14 18:25:00-07	2026-08-14 20:36:00-07	Delayed
+1058	2058	2026-08-15	2	98	26	11	2026-08-15 17:46:00-07	2026-08-15 20:15:00-07	2026-08-15 18:49:00-07	2026-08-15 21:13:00-07	Delayed
+1059	2059	2026-08-16	3	99	3	19	2026-08-16 18:03:00-07	2026-08-16 20:45:00-07	2026-08-16 19:13:00-07	2026-08-16 21:50:00-07	Delayed
+1060	2060	2026-08-17	4	100	10	27	2026-08-17 18:20:00-07	2026-08-17 21:15:00-07	2026-08-17 19:37:00-07	2026-08-17 22:27:00-07	Delayed
+1061	2061	2026-08-18	5	101	17	5	2026-08-18 18:37:00-07	2026-08-18 21:45:00-07	2026-08-18 20:01:00-07	2026-08-18 23:04:00-07	Delayed
+1062	2062	2026-08-19	6	102	24	13	2026-08-19 18:54:00-07	2026-08-19 22:15:00-07	2026-08-19 20:25:00-07	2026-08-19 23:41:00-07	Delayed
+1063	2063	2026-08-20	7	103	1	21	2026-08-20 19:11:00-07	2026-08-20 22:45:00-07	2026-08-20 20:49:00-07	2026-08-21 00:18:00-07	Delayed
+1064	2064	2026-08-21	8	104	8	29	2026-08-21 19:28:00-07	2026-08-21 23:15:00-07	2026-08-21 21:13:00-07	2026-08-22 00:55:00-07	Delayed
+1065	2065	2026-08-22	9	105	15	7	2026-08-22 19:45:00-07	2026-08-22 23:45:00-07	2026-08-22 21:37:00-07	2026-08-23 01:32:00-07	Delayed
+1066	2066	2026-08-23	10	106	22	15	2026-08-23 20:02:00-07	2026-08-24 00:15:00-07	2026-08-23 22:01:00-07	2026-08-24 02:09:00-07	Delayed
+1067	2067	2026-08-24	11	107	29	23	2026-08-24 20:19:00-07	2026-08-25 00:45:00-07	2026-08-24 22:25:00-07	2026-08-25 02:46:00-07	Delayed
+1068	2068	2026-08-25	12	108	6	1	2026-08-25 20:36:00-07	2026-08-26 01:15:00-07	2026-08-25 22:49:00-07	2026-08-26 03:23:00-07	Delayed
+1069	2069	2026-08-26	1	109	13	9	2026-08-26 20:53:00-07	2026-08-27 01:45:00-07	2026-08-26 23:13:00-07	2026-08-27 04:00:00-07	Delayed
+1070	2070	2026-08-27	2	110	20	17	2026-08-27 21:10:00-07	2026-08-28 02:15:00-07	2026-08-27 23:37:00-07	2026-08-28 04:37:00-07	Delayed
+1071	2071	2026-08-28	3	111	27	25	2026-08-28 21:27:00-07	2026-08-28 22:45:00-07	2026-08-29 00:01:00-07	2026-08-29 01:14:00-07	Delayed
+1072	2072	2026-08-29	4	112	4	3	2026-08-29 21:44:00-07	2026-08-29 23:15:00-07	2026-08-30 00:25:00-07	2026-08-30 01:51:00-07	Delayed
+1073	2073	2026-08-30	5	113	11	12	2026-08-30 22:01:00-07	2026-08-30 23:45:00-07	2026-08-31 00:49:00-07	2026-08-31 02:28:00-07	Delayed
+1074	2074	2026-08-31	6	114	18	20	2026-08-31 22:18:00-07	2026-09-01 00:15:00-07	2026-09-01 01:13:00-07	2026-09-01 03:05:00-07	Delayed
+1075	2075	2026-09-01	7	115	25	28	2026-09-01 22:35:00-07	2026-09-02 00:45:00-07	\N	\N	Cancelled
+1076	2076	2026-09-02	8	116	2	6	2026-09-02 22:52:00-07	2026-09-03 01:15:00-07	2026-09-02 23:10:00-07	2026-09-03 01:28:00-07	Delayed
+1077	2077	2026-09-03	9	117	9	14	2026-09-03 23:09:00-07	2026-09-04 01:45:00-07	2026-09-03 23:34:00-07	2026-09-04 02:05:00-07	Delayed
+1078	2078	2026-09-04	10	118	16	22	2026-09-04 23:26:00-07	2026-09-05 02:15:00-07	2026-09-04 23:58:00-07	2026-09-05 02:42:00-07	Delayed
+1079	2079	2026-09-05	11	119	23	30	2026-09-05 23:43:00-07	2026-09-06 02:45:00-07	2026-09-06 00:22:00-07	2026-09-06 03:19:00-07	Delayed
+1080	2080	2026-09-06	12	120	30	8	2026-09-06 06:00:00-07	2026-09-06 09:15:00-07	2026-09-06 06:46:00-07	2026-09-06 09:56:00-07	Delayed
+1081	2081	2026-09-07	1	121	7	16	2026-09-07 06:17:00-07	2026-09-07 09:45:00-07	2026-09-07 07:10:00-07	2026-09-07 10:33:00-07	Delayed
+1082	2082	2026-09-08	2	122	14	24	2026-09-08 06:34:00-07	2026-09-08 10:15:00-07	2026-09-08 07:34:00-07	2026-09-08 11:10:00-07	Delayed
+1083	2083	2026-09-09	3	123	21	2	2026-09-09 06:51:00-07	2026-09-09 10:45:00-07	2026-09-09 07:58:00-07	2026-09-09 11:47:00-07	Delayed
+1084	2084	2026-09-10	4	124	28	10	2026-09-10 07:08:00-07	2026-09-10 11:15:00-07	2026-09-10 08:22:00-07	2026-09-10 12:24:00-07	Delayed
+1085	2085	2026-09-11	5	125	5	18	2026-09-11 07:25:00-07	2026-09-11 11:45:00-07	2026-09-11 08:46:00-07	2026-09-11 13:01:00-07	Delayed
+1086	2086	2026-09-12	6	126	12	26	2026-09-12 07:42:00-07	2026-09-12 12:15:00-07	2026-09-12 09:10:00-07	2026-09-12 13:38:00-07	Delayed
+1087	2087	2026-09-13	7	127	19	4	2026-09-13 07:59:00-07	2026-09-13 12:45:00-07	2026-09-13 09:34:00-07	2026-09-13 14:15:00-07	Delayed
+1088	2088	2026-09-14	8	128	26	12	2026-09-14 08:16:00-07	2026-09-14 13:15:00-07	2026-09-14 09:58:00-07	2026-09-14 14:52:00-07	Delayed
+1089	2089	2026-09-15	9	129	3	20	2026-09-15 08:33:00-07	2026-09-15 13:45:00-07	2026-09-15 10:22:00-07	2026-09-15 15:29:00-07	Delayed
+1090	2090	2026-09-16	10	130	10	28	2026-09-16 08:50:00-07	2026-09-16 10:15:00-07	2026-09-16 10:46:00-07	2026-09-16 12:06:00-07	Delayed
+1091	2091	2026-09-17	11	131	17	6	2026-09-17 09:07:00-07	2026-09-17 10:45:00-07	2026-09-17 11:10:00-07	2026-09-17 12:43:00-07	Delayed
+1092	2092	2026-09-18	12	132	24	14	2026-09-18 09:24:00-07	2026-09-18 11:15:00-07	2026-09-18 11:34:00-07	2026-09-18 13:20:00-07	Delayed
+1093	2093	2026-09-19	1	133	1	22	2026-09-19 09:41:00-07	2026-09-19 11:45:00-07	2026-09-19 11:58:00-07	2026-09-19 13:57:00-07	Delayed
+1094	2094	2026-09-20	2	134	8	30	2026-09-20 09:58:00-07	2026-09-20 12:15:00-07	2026-09-20 12:22:00-07	2026-09-20 14:34:00-07	Delayed
+1095	2095	2026-09-21	3	135	15	8	2026-09-21 10:15:00-07	2026-09-21 12:45:00-07	2026-09-21 12:46:00-07	2026-09-21 15:11:00-07	Delayed
+1096	2096	2026-09-22	4	136	22	16	2026-09-22 10:32:00-07	2026-09-22 13:15:00-07	2026-09-22 13:10:00-07	2026-09-22 15:48:00-07	Delayed
+1097	2097	2026-09-23	5	137	29	24	2026-09-23 10:49:00-07	2026-09-23 13:45:00-07	2026-09-23 13:34:00-07	2026-09-23 16:25:00-07	Delayed
+1098	2098	2026-09-24	6	138	6	2	2026-09-24 11:06:00-07	2026-09-24 14:15:00-07	2026-09-24 13:58:00-07	2026-09-24 17:02:00-07	Delayed
+1099	2099	2026-09-25	7	139	13	10	2026-09-25 11:23:00-07	2026-09-25 14:45:00-07	2026-09-25 14:22:00-07	2026-09-25 17:39:00-07	Delayed
+1100	2100	2026-09-26	8	140	20	18	2026-09-26 11:40:00-07	2026-09-26 15:15:00-07	\N	\N	Cancelled
+1101	2101	2026-09-27	9	141	27	26	2026-09-27 11:57:00-07	2026-09-27 15:45:00-07	2026-09-27 12:19:00-07	2026-09-27 16:02:00-07	Delayed
+1102	2102	2026-09-28	10	142	4	5	2026-09-28 12:14:00-07	2026-09-28 16:15:00-07	2026-09-28 12:43:00-07	2026-09-28 16:39:00-07	Delayed
+1103	2103	2026-09-29	11	143	11	13	2026-09-29 12:31:00-07	2026-09-29 16:45:00-07	2026-09-29 13:07:00-07	2026-09-29 17:16:00-07	Delayed
+1104	2104	2026-09-30	12	144	18	21	2026-09-30 12:48:00-07	2026-09-30 17:15:00-07	2026-09-30 13:31:00-07	2026-09-30 17:53:00-07	Delayed
+1105	2105	2026-07-01	1	145	25	29	2026-07-01 13:05:00-07	2026-07-01 17:45:00-07	2026-07-01 13:55:00-07	2026-07-01 18:30:00-07	Delayed
+1106	2106	2026-07-02	2	146	2	7	2026-07-02 13:22:00-07	2026-07-02 18:15:00-07	2026-07-02 14:19:00-07	2026-07-02 19:07:00-07	Delayed
+1107	2107	2026-07-03	3	147	9	15	2026-07-03 13:39:00-07	2026-07-03 18:45:00-07	2026-07-03 14:43:00-07	2026-07-03 19:44:00-07	Delayed
+1108	2108	2026-07-04	4	148	16	23	2026-07-04 13:56:00-07	2026-07-04 15:15:00-07	2026-07-04 15:07:00-07	2026-07-04 16:21:00-07	Delayed
+1109	2109	2026-07-05	5	149	23	1	2026-07-05 14:13:00-07	2026-07-05 15:45:00-07	2026-07-05 15:31:00-07	2026-07-05 16:58:00-07	Delayed
+1110	2110	2026-07-06	6	150	30	9	2026-07-06 14:30:00-07	2026-07-06 16:15:00-07	2026-07-06 15:55:00-07	2026-07-06 17:35:00-07	Delayed
+1111	2111	2026-07-07	7	151	7	17	2026-07-07 14:47:00-07	2026-07-07 16:45:00-07	2026-07-07 16:19:00-07	2026-07-07 18:12:00-07	Delayed
+1112	2112	2026-07-08	8	152	14	25	2026-07-08 15:04:00-07	2026-07-08 17:15:00-07	2026-07-08 16:43:00-07	2026-07-08 18:49:00-07	Delayed
+1113	2113	2026-07-09	9	153	21	3	2026-07-09 15:21:00-07	2026-07-09 17:45:00-07	2026-07-09 17:07:00-07	2026-07-09 19:26:00-07	Delayed
+1114	2114	2026-07-10	10	154	28	11	2026-07-10 15:38:00-07	2026-07-10 18:15:00-07	2026-07-10 17:31:00-07	2026-07-10 20:03:00-07	Delayed
+1115	2115	2026-07-11	11	155	5	19	2026-07-11 15:55:00-07	2026-07-11 18:45:00-07	2026-07-11 17:55:00-07	2026-07-11 20:40:00-07	Delayed
+1116	2116	2026-07-12	12	156	12	27	2026-07-12 16:12:00-07	2026-07-12 19:15:00-07	2026-07-12 18:19:00-07	2026-07-12 21:17:00-07	Delayed
+1117	2117	2026-07-13	1	157	19	5	2026-07-13 16:29:00-07	2026-07-13 19:45:00-07	2026-07-13 18:43:00-07	2026-07-13 21:54:00-07	Delayed
+1118	2118	2026-07-14	2	158	26	13	2026-07-14 16:46:00-07	2026-07-14 20:15:00-07	2026-07-14 19:07:00-07	2026-07-14 22:31:00-07	Delayed
+1119	2119	2026-07-15	3	159	3	21	2026-07-15 17:03:00-07	2026-07-15 20:45:00-07	2026-07-15 19:31:00-07	2026-07-15 23:08:00-07	Delayed
+1120	2120	2026-07-16	4	160	10	29	2026-07-16 17:20:00-07	2026-07-16 21:15:00-07	2026-07-16 19:55:00-07	2026-07-16 23:45:00-07	Delayed
+1121	2121	2026-07-17	5	161	17	7	2026-07-17 17:37:00-07	2026-07-17 21:45:00-07	2026-07-17 20:19:00-07	2026-07-18 00:22:00-07	Delayed
+1122	2122	2026-07-18	6	162	24	15	2026-07-18 17:54:00-07	2026-07-18 22:15:00-07	2026-07-18 20:43:00-07	2026-07-19 00:59:00-07	Delayed
+1123	2123	2026-07-19	7	163	1	23	2026-07-19 18:11:00-07	2026-07-19 22:45:00-07	2026-07-19 21:07:00-07	2026-07-20 01:36:00-07	Delayed
+1124	2124	2026-07-20	8	164	8	1	2026-07-20 18:28:00-07	2026-07-20 23:15:00-07	2026-07-20 18:40:00-07	2026-07-20 23:22:00-07	Delayed
+1125	2125	2026-07-21	9	165	15	9	2026-07-21 18:45:00-07	2026-07-21 23:45:00-07	\N	\N	Cancelled
+1126	2126	2026-07-22	10	166	22	17	2026-07-22 19:02:00-07	2026-07-23 00:15:00-07	2026-07-22 19:28:00-07	2026-07-23 00:36:00-07	Delayed
+1127	2127	2026-07-23	11	167	29	25	2026-07-23 19:19:00-07	2026-07-23 20:45:00-07	2026-07-23 19:52:00-07	2026-07-23 21:13:00-07	Delayed
+1128	2128	2026-07-24	12	168	6	3	2026-07-24 19:36:00-07	2026-07-24 21:15:00-07	2026-07-24 20:16:00-07	2026-07-24 21:50:00-07	Delayed
+1129	2129	2026-07-25	1	169	13	11	2026-07-25 19:53:00-07	2026-07-25 21:45:00-07	2026-07-25 20:40:00-07	2026-07-25 22:27:00-07	Delayed
+1130	2130	2026-07-26	2	170	20	19	2026-07-26 20:10:00-07	2026-07-26 22:15:00-07	2026-07-26 21:04:00-07	2026-07-26 23:04:00-07	Delayed
+1131	2131	2026-07-27	3	171	27	28	2026-07-27 20:27:00-07	2026-07-27 22:45:00-07	2026-07-27 21:28:00-07	2026-07-27 23:41:00-07	Delayed
+1132	2132	2026-07-28	4	172	4	6	2026-07-28 20:44:00-07	2026-07-28 23:15:00-07	2026-07-28 21:52:00-07	2026-07-29 00:18:00-07	Delayed
+1133	2133	2026-07-29	5	173	11	14	2026-07-29 21:01:00-07	2026-07-29 23:45:00-07	2026-07-29 22:16:00-07	2026-07-30 00:55:00-07	Delayed
+1134	2134	2026-07-30	6	174	18	22	2026-07-30 21:18:00-07	2026-07-31 00:15:00-07	2026-07-30 22:40:00-07	2026-07-31 01:32:00-07	Delayed
+1135	2135	2026-07-31	7	175	25	30	2026-07-31 21:35:00-07	2026-08-01 00:45:00-07	2026-07-31 23:04:00-07	2026-08-01 02:09:00-07	Delayed
+1136	2136	2026-08-01	8	176	2	8	2026-08-01 21:52:00-07	2026-08-02 01:15:00-07	2026-08-01 23:28:00-07	2026-08-02 02:46:00-07	Delayed
+1137	2137	2026-08-02	9	177	9	16	2026-08-02 22:09:00-07	2026-08-03 01:45:00-07	2026-08-02 23:52:00-07	2026-08-03 03:23:00-07	Delayed
+1138	2138	2026-08-03	10	178	16	24	2026-08-03 22:26:00-07	2026-08-04 02:15:00-07	2026-08-04 00:16:00-07	2026-08-04 04:00:00-07	Delayed
+1139	2139	2026-08-04	11	179	23	2	2026-08-04 22:43:00-07	2026-08-05 02:45:00-07	2026-08-05 00:40:00-07	2026-08-05 04:37:00-07	Delayed
+1140	2140	2026-08-05	12	180	30	10	2026-08-05 23:00:00-07	2026-08-06 03:15:00-07	2026-08-06 01:04:00-07	2026-08-06 05:14:00-07	Delayed
+1141	2141	2026-08-06	1	181	7	18	2026-08-06 23:17:00-07	2026-08-07 03:45:00-07	2026-08-07 01:28:00-07	2026-08-07 05:51:00-07	Delayed
+1142	2142	2026-08-07	2	182	14	26	2026-08-07 23:34:00-07	2026-08-08 04:15:00-07	2026-08-08 01:52:00-07	2026-08-08 06:28:00-07	Delayed
+1143	2143	2026-08-08	3	183	21	4	2026-08-08 23:51:00-07	2026-08-09 04:45:00-07	2026-08-09 02:16:00-07	2026-08-09 07:05:00-07	Delayed
+1144	2144	2026-08-09	4	184	28	12	2026-08-09 06:08:00-07	2026-08-09 11:15:00-07	2026-08-09 08:40:00-07	2026-08-09 13:42:00-07	Delayed
+1145	2145	2026-08-10	5	185	5	20	2026-08-10 06:25:00-07	2026-08-10 07:45:00-07	2026-08-10 09:04:00-07	2026-08-10 10:19:00-07	Delayed
+1146	2146	2026-08-11	6	186	12	28	2026-08-11 06:42:00-07	2026-08-11 08:15:00-07	2026-08-11 09:28:00-07	2026-08-11 10:56:00-07	Delayed
+1147	2147	2026-08-12	7	187	19	6	2026-08-12 06:59:00-07	2026-08-12 08:45:00-07	2026-08-12 09:52:00-07	2026-08-12 11:33:00-07	Delayed
+1148	2148	2026-08-13	8	188	26	14	2026-08-13 07:16:00-07	2026-08-13 09:15:00-07	2026-08-13 10:16:00-07	2026-08-13 12:10:00-07	Delayed
+1149	2149	2026-08-14	9	189	3	22	2026-08-14 07:33:00-07	2026-08-14 09:45:00-07	2026-08-14 07:49:00-07	2026-08-14 09:56:00-07	Delayed
+1150	2150	2026-08-15	10	190	10	30	2026-08-15 07:50:00-07	2026-08-15 10:15:00-07	\N	\N	Cancelled
+1151	2151	2026-08-16	11	191	17	8	2026-08-16 08:07:00-07	2026-08-16 10:45:00-07	2026-08-16 08:37:00-07	2026-08-16 11:10:00-07	Delayed
+1152	2152	2026-08-17	12	192	24	16	2026-08-17 08:24:00-07	2026-08-17 11:15:00-07	2026-08-17 09:01:00-07	2026-08-17 11:47:00-07	Delayed
+1153	2153	2026-08-18	1	193	1	24	2026-08-18 08:41:00-07	2026-08-18 11:45:00-07	2026-08-18 09:25:00-07	2026-08-18 12:24:00-07	Delayed
+1154	2154	2026-08-19	2	194	8	2	2026-08-19 08:58:00-07	2026-08-19 12:15:00-07	2026-08-19 09:49:00-07	2026-08-19 13:01:00-07	Delayed
+1155	2155	2026-08-20	3	195	15	10	2026-08-20 09:15:00-07	2026-08-20 12:45:00-07	2026-08-20 10:13:00-07	2026-08-20 13:38:00-07	Delayed
+1156	2156	2026-08-21	4	196	22	18	2026-08-21 09:32:00-07	2026-08-21 13:15:00-07	2026-08-21 10:37:00-07	2026-08-21 14:15:00-07	Delayed
+1157	2157	2026-08-22	5	197	29	26	2026-08-22 09:49:00-07	2026-08-22 13:45:00-07	2026-08-22 11:01:00-07	2026-08-22 14:52:00-07	Delayed
+1158	2158	2026-08-23	6	198	6	4	2026-08-23 10:06:00-07	2026-08-23 14:15:00-07	2026-08-23 11:25:00-07	2026-08-23 15:29:00-07	Delayed
+1159	2159	2026-08-24	7	199	13	12	2026-08-24 10:23:00-07	2026-08-24 14:45:00-07	2026-08-24 11:49:00-07	2026-08-24 16:06:00-07	Delayed
+1160	2160	2026-08-25	8	200	20	21	2026-08-25 10:40:00-07	2026-08-25 15:15:00-07	2026-08-25 12:13:00-07	2026-08-25 16:43:00-07	Delayed
+1161	2161	2026-08-26	9	201	27	29	2026-08-26 10:57:00-07	2026-08-26 15:45:00-07	2026-08-26 12:37:00-07	2026-08-26 17:20:00-07	Delayed
+1162	2162	2026-08-27	10	202	4	7	2026-08-27 11:14:00-07	2026-08-27 16:15:00-07	2026-08-27 13:01:00-07	2026-08-27 17:57:00-07	Delayed
+1163	2163	2026-08-28	11	203	11	15	2026-08-28 11:31:00-07	2026-08-28 16:45:00-07	2026-08-28 13:25:00-07	2026-08-28 18:34:00-07	Delayed
+1164	2164	2026-08-29	12	204	18	23	2026-08-29 11:48:00-07	2026-08-29 13:15:00-07	2026-08-29 13:49:00-07	2026-08-29 15:11:00-07	Delayed
+1165	2165	2026-08-30	1	205	25	1	2026-08-30 12:05:00-07	2026-08-30 13:45:00-07	2026-08-30 14:13:00-07	2026-08-30 15:48:00-07	Delayed
+1166	2166	2026-08-31	2	206	2	9	2026-08-31 12:22:00-07	2026-08-31 14:15:00-07	2026-08-31 14:37:00-07	2026-08-31 16:25:00-07	Delayed
+1167	2167	2026-09-01	3	207	9	17	2026-09-01 12:39:00-07	2026-09-01 14:45:00-07	2026-09-01 15:01:00-07	2026-09-01 17:02:00-07	Delayed
+1168	2168	2026-09-02	4	208	16	25	2026-09-02 12:56:00-07	2026-09-02 15:15:00-07	2026-09-02 15:25:00-07	2026-09-02 17:39:00-07	Delayed
+1169	2169	2026-09-03	5	209	23	3	2026-09-03 13:13:00-07	2026-09-03 15:45:00-07	2026-09-03 15:49:00-07	2026-09-03 18:16:00-07	Delayed
+1170	2170	2026-09-04	6	210	30	11	2026-09-04 13:30:00-07	2026-09-04 16:15:00-07	2026-09-04 16:13:00-07	2026-09-04 18:53:00-07	Delayed
+1171	2171	2026-09-05	7	211	7	19	2026-09-05 13:47:00-07	2026-09-05 16:45:00-07	2026-09-05 16:37:00-07	2026-09-05 19:30:00-07	Delayed
+1172	2172	2026-09-06	8	212	14	27	2026-09-06 14:04:00-07	2026-09-06 17:15:00-07	2026-09-06 17:01:00-07	2026-09-06 20:07:00-07	Delayed
+1173	2173	2026-09-07	9	213	21	5	2026-09-07 14:21:00-07	2026-09-07 17:45:00-07	2026-09-07 14:34:00-07	2026-09-07 17:53:00-07	Delayed
+1174	2174	2026-09-08	10	214	28	13	2026-09-08 14:38:00-07	2026-09-08 18:15:00-07	2026-09-08 14:58:00-07	2026-09-08 18:30:00-07	Delayed
+1175	2175	2026-09-09	11	215	5	21	2026-09-09 14:55:00-07	2026-09-09 18:45:00-07	\N	\N	Cancelled
+1176	2176	2026-09-10	12	216	12	29	2026-09-10 15:12:00-07	2026-09-10 19:15:00-07	2026-09-10 15:46:00-07	2026-09-10 19:44:00-07	Delayed
+1177	2177	2026-09-11	1	217	19	7	2026-09-11 15:29:00-07	2026-09-11 19:45:00-07	2026-09-11 16:10:00-07	2026-09-11 20:21:00-07	Delayed
+1178	2178	2026-09-12	2	218	26	15	2026-09-12 15:46:00-07	2026-09-12 20:15:00-07	2026-09-12 16:34:00-07	2026-09-12 20:58:00-07	Delayed
+1179	2179	2026-09-13	3	219	3	23	2026-09-13 16:03:00-07	2026-09-13 20:45:00-07	2026-09-13 16:58:00-07	2026-09-13 21:35:00-07	Delayed
+1180	2180	2026-09-14	4	220	10	1	2026-09-14 16:20:00-07	2026-09-14 21:15:00-07	2026-09-14 17:22:00-07	2026-09-14 22:12:00-07	Delayed
+1181	2181	2026-09-15	5	221	17	9	2026-09-15 16:37:00-07	2026-09-15 21:45:00-07	2026-09-15 17:46:00-07	2026-09-15 22:49:00-07	Delayed
+1182	2182	2026-09-16	6	222	24	17	2026-09-16 16:54:00-07	2026-09-16 18:15:00-07	2026-09-16 18:10:00-07	2026-09-16 19:26:00-07	Delayed
+1183	2183	2026-09-17	7	223	1	25	2026-09-17 17:11:00-07	2026-09-17 18:45:00-07	2026-09-17 18:34:00-07	2026-09-17 20:03:00-07	Delayed
+1184	2184	2026-09-18	8	224	8	3	2026-09-18 17:28:00-07	2026-09-18 19:15:00-07	2026-09-18 18:58:00-07	2026-09-18 20:40:00-07	Delayed
+1185	2185	2026-09-19	9	225	15	11	2026-09-19 17:45:00-07	2026-09-19 19:45:00-07	2026-09-19 19:22:00-07	2026-09-19 21:17:00-07	Delayed
+1186	2186	2026-09-20	10	226	22	19	2026-09-20 18:02:00-07	2026-09-20 20:15:00-07	2026-09-20 19:46:00-07	2026-09-20 21:54:00-07	Delayed
+1187	2187	2026-09-21	11	227	29	27	2026-09-21 18:19:00-07	2026-09-21 20:45:00-07	2026-09-21 20:10:00-07	2026-09-21 22:31:00-07	Delayed
+1188	2188	2026-09-22	12	228	6	5	2026-09-22 18:36:00-07	2026-09-22 21:15:00-07	2026-09-22 20:34:00-07	2026-09-22 23:08:00-07	Delayed
+1189	2189	2026-09-23	1	229	13	14	2026-09-23 18:53:00-07	2026-09-23 21:45:00-07	2026-09-23 20:58:00-07	2026-09-23 23:45:00-07	Delayed
+1190	2190	2026-09-24	2	230	20	22	2026-09-24 19:10:00-07	2026-09-24 22:15:00-07	2026-09-24 21:22:00-07	2026-09-25 00:22:00-07	Delayed
+1191	2191	2026-09-25	3	231	27	30	2026-09-25 19:27:00-07	2026-09-25 22:45:00-07	2026-09-25 21:46:00-07	2026-09-26 00:59:00-07	Delayed
+1192	2192	2026-09-26	4	232	4	8	2026-09-26 19:44:00-07	2026-09-26 23:15:00-07	2026-09-26 22:10:00-07	2026-09-27 01:36:00-07	Delayed
+1193	2193	2026-09-27	5	233	11	16	2026-09-27 20:01:00-07	2026-09-27 23:45:00-07	2026-09-27 22:34:00-07	2026-09-28 02:13:00-07	Delayed
+1194	2194	2026-09-28	6	234	18	24	2026-09-28 20:18:00-07	2026-09-29 00:15:00-07	2026-09-28 22:58:00-07	2026-09-29 02:50:00-07	Delayed
+1195	2195	2026-09-29	7	235	25	2	2026-09-29 20:35:00-07	2026-09-30 00:45:00-07	2026-09-29 23:22:00-07	2026-09-30 03:27:00-07	Delayed
+1196	2196	2026-09-30	8	236	2	10	2026-09-30 20:52:00-07	2026-10-01 01:15:00-07	2026-09-30 23:46:00-07	2026-10-01 04:04:00-07	Delayed
+1197	2197	2026-07-01	9	237	9	18	2026-07-01 21:09:00-07	2026-07-02 01:45:00-07	2026-07-01 21:19:00-07	2026-07-02 01:50:00-07	Delayed
+1198	2198	2026-07-02	10	238	16	26	2026-07-02 21:26:00-07	2026-07-03 02:15:00-07	2026-07-02 21:43:00-07	2026-07-03 02:27:00-07	Delayed
+1199	2199	2026-07-03	11	239	23	4	2026-07-03 21:43:00-07	2026-07-04 02:45:00-07	2026-07-03 22:07:00-07	2026-07-04 03:04:00-07	Delayed
+1200	2200	2026-07-04	12	240	30	12	2026-07-04 22:00:00-07	2026-07-04 23:15:00-07	\N	\N	Cancelled
+1201	2201	2026-07-05	1	1	7	20	2026-07-05 22:17:00-07	2026-07-05 23:45:00-07	2026-07-05 22:55:00-07	2026-07-06 00:18:00-07	Delayed
+1202	2202	2026-07-06	2	2	14	28	2026-07-06 22:34:00-07	2026-07-07 00:15:00-07	2026-07-06 23:19:00-07	2026-07-07 00:55:00-07	Delayed
+1203	2203	2026-07-07	3	3	21	6	2026-07-07 22:51:00-07	2026-07-08 00:45:00-07	2026-07-07 23:43:00-07	2026-07-08 01:32:00-07	Delayed
+1204	2204	2026-07-08	4	4	28	14	2026-07-08 23:08:00-07	2026-07-09 01:15:00-07	2026-07-09 00:07:00-07	2026-07-09 02:09:00-07	Delayed
+1205	2205	2026-07-09	5	5	5	22	2026-07-09 23:25:00-07	2026-07-10 01:45:00-07	2026-07-10 00:31:00-07	2026-07-10 02:46:00-07	Delayed
+1206	2206	2026-07-10	6	6	12	30	2026-07-10 23:42:00-07	2026-07-11 02:15:00-07	2026-07-11 00:55:00-07	2026-07-11 03:23:00-07	Delayed
+1207	2207	2026-07-11	7	7	19	8	2026-07-11 23:59:00-07	2026-07-12 02:45:00-07	2026-07-12 01:19:00-07	2026-07-12 04:00:00-07	Delayed
+1208	2208	2026-07-12	8	8	26	16	2026-07-12 06:16:00-07	2026-07-12 09:15:00-07	2026-07-12 07:43:00-07	2026-07-12 10:37:00-07	Delayed
+1209	2209	2026-07-13	9	9	3	24	2026-07-13 06:33:00-07	2026-07-13 09:45:00-07	2026-07-13 08:07:00-07	2026-07-13 11:14:00-07	Delayed
+1210	2210	2026-07-14	10	10	10	2	2026-07-14 06:50:00-07	2026-07-14 10:15:00-07	2026-07-14 08:31:00-07	2026-07-14 11:51:00-07	Delayed
+1211	2211	2026-07-15	11	11	17	10	2026-07-15 07:07:00-07	2026-07-15 10:45:00-07	2026-07-15 08:55:00-07	2026-07-15 12:28:00-07	Delayed
+1212	2212	2026-07-16	12	12	24	18	2026-07-16 07:24:00-07	2026-07-16 11:15:00-07	2026-07-16 09:19:00-07	2026-07-16 13:05:00-07	Delayed
+1213	2213	2026-07-17	1	13	1	26	2026-07-17 07:41:00-07	2026-07-17 11:45:00-07	2026-07-17 09:43:00-07	2026-07-17 13:42:00-07	Delayed
+1214	2214	2026-07-18	2	14	8	4	2026-07-18 07:58:00-07	2026-07-18 12:15:00-07	2026-07-18 10:07:00-07	2026-07-18 14:19:00-07	Delayed
+1215	2215	2026-07-19	3	15	15	12	2026-07-19 08:15:00-07	2026-07-19 12:45:00-07	2026-07-19 10:31:00-07	2026-07-19 14:56:00-07	Delayed
+1216	2216	2026-07-20	4	16	22	20	2026-07-20 08:32:00-07	2026-07-20 13:15:00-07	2026-07-20 10:55:00-07	2026-07-20 15:33:00-07	Delayed
+1217	2217	2026-07-21	5	17	29	28	2026-07-21 08:49:00-07	2026-07-21 13:45:00-07	2026-07-21 11:19:00-07	2026-07-21 16:10:00-07	Delayed
+1218	2218	2026-07-22	6	18	6	7	2026-07-22 09:06:00-07	2026-07-22 14:15:00-07	2026-07-22 11:43:00-07	2026-07-22 16:47:00-07	Delayed
+1219	2219	2026-07-23	7	19	13	15	2026-07-23 09:23:00-07	2026-07-23 10:45:00-07	2026-07-23 12:07:00-07	2026-07-23 13:24:00-07	Delayed
+1220	2220	2026-07-24	8	20	20	23	2026-07-24 09:40:00-07	2026-07-24 11:15:00-07	2026-07-24 12:31:00-07	2026-07-24 14:01:00-07	Delayed
+1221	2221	2026-07-25	9	21	27	1	2026-07-25 09:57:00-07	2026-07-25 11:45:00-07	2026-07-25 12:55:00-07	2026-07-25 14:38:00-07	Delayed
+1222	2222	2026-07-26	10	22	4	9	2026-07-26 10:14:00-07	2026-07-26 12:15:00-07	2026-07-26 10:28:00-07	2026-07-26 12:24:00-07	Delayed
+1223	2223	2026-07-27	11	23	11	17	2026-07-27 10:31:00-07	2026-07-27 12:45:00-07	2026-07-27 10:52:00-07	2026-07-27 13:01:00-07	Delayed
+1224	2224	2026-07-28	12	24	18	25	2026-07-28 10:48:00-07	2026-07-28 13:15:00-07	2026-07-28 11:16:00-07	2026-07-28 13:38:00-07	Delayed
+1225	2225	2026-07-29	1	25	25	3	2026-07-29 11:05:00-07	2026-07-29 13:45:00-07	\N	\N	Cancelled
+1226	2226	2026-07-30	2	26	2	11	2026-07-30 11:22:00-07	2026-07-30 14:15:00-07	2026-07-30 12:04:00-07	2026-07-30 14:52:00-07	Delayed
+1227	2227	2026-07-31	3	27	9	19	2026-07-31 11:39:00-07	2026-07-31 14:45:00-07	2026-07-31 12:28:00-07	2026-07-31 15:29:00-07	Delayed
+1228	2228	2026-08-01	4	28	16	27	2026-08-01 11:56:00-07	2026-08-01 15:15:00-07	2026-08-01 12:52:00-07	2026-08-01 16:06:00-07	Delayed
+1229	2229	2026-08-02	5	29	23	5	2026-08-02 12:13:00-07	2026-08-02 15:45:00-07	2026-08-02 13:16:00-07	2026-08-02 16:43:00-07	Delayed
+1230	2230	2026-08-03	6	30	30	13	2026-08-03 12:30:00-07	2026-08-03 16:15:00-07	2026-08-03 13:40:00-07	2026-08-03 17:20:00-07	Delayed
+1231	2231	2026-08-04	7	31	7	21	2026-08-04 12:47:00-07	2026-08-04 16:45:00-07	2026-08-04 14:04:00-07	2026-08-04 17:57:00-07	Delayed
+1232	2232	2026-08-05	8	32	14	29	2026-08-05 13:04:00-07	2026-08-05 17:15:00-07	2026-08-05 14:28:00-07	2026-08-05 18:34:00-07	Delayed
+1233	2233	2026-08-06	9	33	21	7	2026-08-06 13:21:00-07	2026-08-06 17:45:00-07	2026-08-06 14:52:00-07	2026-08-06 19:11:00-07	Delayed
+1234	2234	2026-08-07	10	34	28	15	2026-08-07 13:38:00-07	2026-08-07 18:15:00-07	2026-08-07 15:16:00-07	2026-08-07 19:48:00-07	Delayed
+1235	2235	2026-08-08	11	35	5	23	2026-08-08 13:55:00-07	2026-08-08 18:45:00-07	2026-08-08 15:40:00-07	2026-08-08 20:25:00-07	Delayed
+1236	2236	2026-08-09	12	36	12	1	2026-08-09 14:12:00-07	2026-08-09 19:15:00-07	2026-08-09 16:04:00-07	2026-08-09 21:02:00-07	Delayed
+1237	2237	2026-08-10	1	37	19	9	2026-08-10 14:29:00-07	2026-08-10 15:45:00-07	2026-08-10 16:28:00-07	2026-08-10 17:39:00-07	Delayed
+1238	2238	2026-08-11	2	38	26	17	2026-08-11 14:46:00-07	2026-08-11 16:15:00-07	2026-08-11 16:52:00-07	2026-08-11 18:16:00-07	Delayed
+1239	2239	2026-08-12	3	39	3	25	2026-08-12 15:03:00-07	2026-08-12 16:45:00-07	2026-08-12 17:16:00-07	2026-08-12 18:53:00-07	Delayed
+1240	2240	2026-08-13	4	40	10	3	2026-08-13 15:20:00-07	2026-08-13 17:15:00-07	2026-08-13 17:40:00-07	2026-08-13 19:30:00-07	Delayed
+1241	2241	2026-08-14	5	41	17	11	2026-08-14 15:37:00-07	2026-08-14 17:45:00-07	2026-08-14 18:04:00-07	2026-08-14 20:07:00-07	Delayed
+1242	2242	2026-08-15	6	42	24	19	2026-08-15 15:54:00-07	2026-08-15 18:15:00-07	2026-08-15 18:28:00-07	2026-08-15 20:44:00-07	Delayed
+1243	2243	2026-08-16	7	43	1	27	2026-08-16 16:11:00-07	2026-08-16 18:45:00-07	2026-08-16 18:52:00-07	2026-08-16 21:21:00-07	Delayed
+1244	2244	2026-08-17	8	44	8	5	2026-08-17 16:28:00-07	2026-08-17 19:15:00-07	2026-08-17 19:16:00-07	2026-08-17 21:58:00-07	Delayed
+1245	2245	2026-08-18	9	45	15	13	2026-08-18 16:45:00-07	2026-08-18 19:45:00-07	2026-08-18 19:40:00-07	2026-08-18 22:35:00-07	Delayed
+1246	2246	2026-08-19	10	46	22	21	2026-08-19 17:02:00-07	2026-08-19 20:15:00-07	2026-08-19 17:13:00-07	2026-08-19 20:21:00-07	Delayed
+1247	2247	2026-08-20	11	47	29	30	2026-08-20 17:19:00-07	2026-08-20 20:45:00-07	2026-08-20 17:37:00-07	2026-08-20 20:58:00-07	Delayed
+1248	2248	2026-08-21	12	48	6	8	2026-08-21 17:36:00-07	2026-08-21 21:15:00-07	2026-08-21 18:01:00-07	2026-08-21 21:35:00-07	Delayed
+1249	2249	2026-08-22	1	49	13	16	2026-08-22 17:53:00-07	2026-08-22 21:45:00-07	2026-08-22 18:25:00-07	2026-08-22 22:12:00-07	Delayed
+1250	2250	2026-08-23	2	50	20	24	2026-08-23 18:10:00-07	2026-08-23 22:15:00-07	\N	\N	Cancelled
+1251	2251	2026-08-24	3	51	27	2	2026-08-24 18:27:00-07	2026-08-24 22:45:00-07	2026-08-24 19:13:00-07	2026-08-24 23:26:00-07	Delayed
+1252	2252	2026-08-25	4	52	4	10	2026-08-25 18:44:00-07	2026-08-25 23:15:00-07	2026-08-25 19:37:00-07	2026-08-26 00:03:00-07	Delayed
+1253	2253	2026-08-26	5	53	11	18	2026-08-26 19:01:00-07	2026-08-26 23:45:00-07	2026-08-26 20:01:00-07	2026-08-27 00:40:00-07	Delayed
+1254	2254	2026-08-27	6	54	18	26	2026-08-27 19:18:00-07	2026-08-28 00:15:00-07	2026-08-27 20:25:00-07	2026-08-28 01:17:00-07	Delayed
+1255	2255	2026-08-28	7	55	25	4	2026-08-28 19:35:00-07	2026-08-29 00:45:00-07	2026-08-28 20:49:00-07	2026-08-29 01:54:00-07	Delayed
+1256	2256	2026-08-29	8	56	2	12	2026-08-29 19:52:00-07	2026-08-29 21:15:00-07	2026-08-29 21:13:00-07	2026-08-29 22:31:00-07	Delayed
+1257	2257	2026-08-30	9	57	9	20	2026-08-30 20:09:00-07	2026-08-30 21:45:00-07	2026-08-30 21:37:00-07	2026-08-30 23:08:00-07	Delayed
+1258	2258	2026-08-31	10	58	16	28	2026-08-31 20:26:00-07	2026-08-31 22:15:00-07	2026-08-31 22:01:00-07	2026-08-31 23:45:00-07	Delayed
+1259	2259	2026-09-01	11	59	23	6	2026-09-01 20:43:00-07	2026-09-01 22:45:00-07	2026-09-01 22:25:00-07	2026-09-02 00:22:00-07	Delayed
+1260	2260	2026-09-02	12	60	30	14	2026-09-02 21:00:00-07	2026-09-02 23:15:00-07	2026-09-02 22:49:00-07	2026-09-03 00:59:00-07	Delayed
+1261	2261	2026-09-03	1	61	7	22	2026-09-03 21:17:00-07	2026-09-03 23:45:00-07	2026-09-03 23:13:00-07	2026-09-04 01:36:00-07	Delayed
+1262	2262	2026-09-04	2	62	14	30	2026-09-04 21:34:00-07	2026-09-05 00:15:00-07	2026-09-04 23:37:00-07	2026-09-05 02:13:00-07	Delayed
+1263	2263	2026-09-05	3	63	21	8	2026-09-05 21:51:00-07	2026-09-06 00:45:00-07	2026-09-06 00:01:00-07	2026-09-06 02:50:00-07	Delayed
+1264	2264	2026-09-06	4	64	28	16	2026-09-06 22:08:00-07	2026-09-07 01:15:00-07	2026-09-07 00:25:00-07	2026-09-07 03:27:00-07	Delayed
+1265	2265	2026-09-07	5	65	5	24	2026-09-07 22:25:00-07	2026-09-08 01:45:00-07	2026-09-08 00:49:00-07	2026-09-08 04:04:00-07	Delayed
+1266	2266	2026-09-08	6	66	12	2	2026-09-08 22:42:00-07	2026-09-09 02:15:00-07	2026-09-09 01:13:00-07	2026-09-09 04:41:00-07	Delayed
+1267	2267	2026-09-09	7	67	19	10	2026-09-09 22:59:00-07	2026-09-10 02:45:00-07	2026-09-10 01:37:00-07	2026-09-10 05:18:00-07	Delayed
+1268	2268	2026-09-10	8	68	26	18	2026-09-10 23:16:00-07	2026-09-11 03:15:00-07	2026-09-11 02:01:00-07	2026-09-11 05:55:00-07	Delayed
+1269	2269	2026-09-11	9	69	3	26	2026-09-11 23:33:00-07	2026-09-12 03:45:00-07	2026-09-12 02:25:00-07	2026-09-12 06:32:00-07	Delayed
+1270	2270	2026-09-12	10	70	10	4	2026-09-12 23:50:00-07	2026-09-13 04:15:00-07	2026-09-13 02:49:00-07	2026-09-13 07:09:00-07	Delayed
+1271	2271	2026-09-13	11	71	17	12	2026-09-13 06:07:00-07	2026-09-13 10:45:00-07	2026-09-13 06:22:00-07	2026-09-13 10:55:00-07	Delayed
+1272	2272	2026-09-14	12	72	24	20	2026-09-14 06:24:00-07	2026-09-14 11:15:00-07	2026-09-14 06:46:00-07	2026-09-14 11:32:00-07	Delayed
+1273	2273	2026-09-15	1	73	1	28	2026-09-15 06:41:00-07	2026-09-15 11:45:00-07	2026-09-15 07:10:00-07	2026-09-15 12:09:00-07	Delayed
+1274	2274	2026-09-16	2	74	8	6	2026-09-16 06:58:00-07	2026-09-16 08:15:00-07	2026-09-16 07:34:00-07	2026-09-16 08:46:00-07	Delayed
+1275	2275	2026-09-17	3	75	15	14	2026-09-17 07:15:00-07	2026-09-17 08:45:00-07	\N	\N	Cancelled
+1276	2276	2026-09-18	4	76	22	23	2026-09-18 07:32:00-07	2026-09-18 09:15:00-07	2026-09-18 08:22:00-07	2026-09-18 10:00:00-07	Delayed
+1277	2277	2026-09-19	5	77	29	1	2026-09-19 07:49:00-07	2026-09-19 09:45:00-07	2026-09-19 08:46:00-07	2026-09-19 10:37:00-07	Delayed
+1278	2278	2026-09-20	6	78	6	9	2026-09-20 08:06:00-07	2026-09-20 10:15:00-07	2026-09-20 09:10:00-07	2026-09-20 11:14:00-07	Delayed
+1279	2279	2026-09-21	7	79	13	17	2026-09-21 08:23:00-07	2026-09-21 10:45:00-07	2026-09-21 09:34:00-07	2026-09-21 11:51:00-07	Delayed
+1280	2280	2026-09-22	8	80	20	25	2026-09-22 08:40:00-07	2026-09-22 11:15:00-07	2026-09-22 09:58:00-07	2026-09-22 12:28:00-07	Delayed
+1281	2281	2026-09-23	9	81	27	3	2026-09-23 08:57:00-07	2026-09-23 11:45:00-07	2026-09-23 10:22:00-07	2026-09-23 13:05:00-07	Delayed
+1282	2282	2026-09-24	10	82	4	11	2026-09-24 09:14:00-07	2026-09-24 12:15:00-07	2026-09-24 10:46:00-07	2026-09-24 13:42:00-07	Delayed
+1283	2283	2026-09-25	11	83	11	19	2026-09-25 09:31:00-07	2026-09-25 12:45:00-07	2026-09-25 11:10:00-07	2026-09-25 14:19:00-07	Delayed
+1284	2284	2026-09-26	12	84	18	27	2026-09-26 09:48:00-07	2026-09-26 13:15:00-07	2026-09-26 11:34:00-07	2026-09-26 14:56:00-07	Delayed
+1285	2285	2026-09-27	1	85	25	5	2026-09-27 10:05:00-07	2026-09-27 13:45:00-07	2026-09-27 11:58:00-07	2026-09-27 15:33:00-07	Delayed
+1286	2286	2026-09-28	2	86	2	13	2026-09-28 10:22:00-07	2026-09-28 14:15:00-07	2026-09-28 12:22:00-07	2026-09-28 16:10:00-07	Delayed
+1287	2287	2026-09-29	3	87	9	21	2026-09-29 10:39:00-07	2026-09-29 14:45:00-07	2026-09-29 12:46:00-07	2026-09-29 16:47:00-07	Delayed
+1288	2288	2026-09-30	4	88	16	29	2026-09-30 10:56:00-07	2026-09-30 15:15:00-07	2026-09-30 13:10:00-07	2026-09-30 17:24:00-07	Delayed
+1289	2289	2026-07-01	5	89	23	7	2026-07-01 11:13:00-07	2026-07-01 15:45:00-07	2026-07-01 13:34:00-07	2026-07-01 18:01:00-07	Delayed
+1290	2290	2026-07-02	6	90	30	15	2026-07-02 11:30:00-07	2026-07-02 16:15:00-07	2026-07-02 13:58:00-07	2026-07-02 18:38:00-07	Delayed
+1291	2291	2026-07-03	7	91	7	23	2026-07-03 11:47:00-07	2026-07-03 16:45:00-07	2026-07-03 14:22:00-07	2026-07-03 19:15:00-07	Delayed
+1292	2292	2026-07-04	8	92	14	1	2026-07-04 12:04:00-07	2026-07-04 17:15:00-07	2026-07-04 14:46:00-07	2026-07-04 19:52:00-07	Delayed
+1293	2293	2026-07-05	9	93	21	9	2026-07-05 12:21:00-07	2026-07-05 13:45:00-07	2026-07-05 15:10:00-07	2026-07-05 16:29:00-07	Delayed
+1294	2294	2026-07-06	10	94	28	17	2026-07-06 12:38:00-07	2026-07-06 14:15:00-07	2026-07-06 15:34:00-07	2026-07-06 17:06:00-07	Delayed
+1295	2295	2026-07-07	11	95	5	25	2026-07-07 12:55:00-07	2026-07-07 14:45:00-07	2026-07-07 13:07:00-07	2026-07-07 14:52:00-07	Delayed
+1296	2296	2026-07-08	12	96	12	3	2026-07-08 13:12:00-07	2026-07-08 15:15:00-07	2026-07-08 13:31:00-07	2026-07-08 15:29:00-07	Delayed
+1297	2297	2026-07-09	1	97	19	11	2026-07-09 13:29:00-07	2026-07-09 15:45:00-07	2026-07-09 13:55:00-07	2026-07-09 16:06:00-07	Delayed
+1298	2298	2026-07-10	2	98	26	19	2026-07-10 13:46:00-07	2026-07-10 16:15:00-07	2026-07-10 14:19:00-07	2026-07-10 16:43:00-07	Delayed
+1299	2299	2026-07-11	3	99	3	27	2026-07-11 14:03:00-07	2026-07-11 16:45:00-07	2026-07-11 14:43:00-07	2026-07-11 17:20:00-07	Delayed
+1300	2300	2026-07-12	4	100	10	5	2026-07-12 14:20:00-07	2026-07-12 17:15:00-07	\N	\N	Cancelled
+1301	2301	2026-07-13	5	101	17	13	2026-07-13 14:37:00-07	2026-07-13 17:45:00-07	2026-07-13 15:31:00-07	2026-07-13 18:34:00-07	Delayed
+1302	2302	2026-07-14	6	102	24	21	2026-07-14 14:54:00-07	2026-07-14 18:15:00-07	2026-07-14 15:55:00-07	2026-07-14 19:11:00-07	Delayed
+1303	2303	2026-07-15	7	103	1	29	2026-07-15 15:11:00-07	2026-07-15 18:45:00-07	2026-07-15 16:19:00-07	2026-07-15 19:48:00-07	Delayed
+1304	2304	2026-07-16	8	104	8	7	2026-07-16 15:28:00-07	2026-07-16 19:15:00-07	2026-07-16 16:43:00-07	2026-07-16 20:25:00-07	Delayed
+1305	2305	2026-07-17	9	105	15	16	2026-07-17 15:45:00-07	2026-07-17 19:45:00-07	2026-07-17 17:07:00-07	2026-07-17 21:02:00-07	Delayed
+1306	2306	2026-07-18	10	106	22	24	2026-07-18 16:02:00-07	2026-07-18 20:15:00-07	2026-07-18 17:31:00-07	2026-07-18 21:39:00-07	Delayed
+1307	2307	2026-07-19	11	107	29	2	2026-07-19 16:19:00-07	2026-07-19 20:45:00-07	2026-07-19 17:55:00-07	2026-07-19 22:16:00-07	Delayed
+1308	2308	2026-07-20	12	108	6	10	2026-07-20 16:36:00-07	2026-07-20 21:15:00-07	2026-07-20 18:19:00-07	2026-07-20 22:53:00-07	Delayed
+1309	2309	2026-07-21	1	109	13	18	2026-07-21 16:53:00-07	2026-07-21 21:45:00-07	2026-07-21 18:43:00-07	2026-07-21 23:30:00-07	Delayed
+1310	2310	2026-07-22	2	110	20	26	2026-07-22 17:10:00-07	2026-07-22 22:15:00-07	2026-07-22 19:07:00-07	2026-07-23 00:07:00-07	Delayed
+1311	2311	2026-07-23	3	111	27	4	2026-07-23 17:27:00-07	2026-07-23 18:45:00-07	2026-07-23 19:31:00-07	2026-07-23 20:44:00-07	Delayed
+1312	2312	2026-07-24	4	112	4	12	2026-07-24 17:44:00-07	2026-07-24 19:15:00-07	2026-07-24 19:55:00-07	2026-07-24 21:21:00-07	Delayed
+1313	2313	2026-07-25	5	113	11	20	2026-07-25 18:01:00-07	2026-07-25 19:45:00-07	2026-07-25 20:19:00-07	2026-07-25 21:58:00-07	Delayed
+1314	2314	2026-07-26	6	114	18	28	2026-07-26 18:18:00-07	2026-07-26 20:15:00-07	2026-07-26 20:43:00-07	2026-07-26 22:35:00-07	Delayed
+1315	2315	2026-07-27	7	115	25	6	2026-07-27 18:35:00-07	2026-07-27 20:45:00-07	2026-07-27 21:07:00-07	2026-07-27 23:12:00-07	Delayed
+1316	2316	2026-07-28	8	116	2	14	2026-07-28 18:52:00-07	2026-07-28 21:15:00-07	2026-07-28 21:31:00-07	2026-07-28 23:49:00-07	Delayed
+1317	2317	2026-07-29	9	117	9	22	2026-07-29 19:09:00-07	2026-07-29 21:45:00-07	2026-07-29 21:55:00-07	2026-07-30 00:26:00-07	Delayed
+1318	2318	2026-07-30	10	118	16	30	2026-07-30 19:26:00-07	2026-07-30 22:15:00-07	2026-07-30 22:19:00-07	2026-07-31 01:03:00-07	Delayed
+1319	2319	2026-07-31	11	119	23	8	2026-07-31 19:43:00-07	2026-07-31 22:45:00-07	2026-07-31 22:43:00-07	2026-08-01 01:40:00-07	Delayed
+1320	2320	2026-08-01	12	120	30	16	2026-08-01 20:00:00-07	2026-08-01 23:15:00-07	2026-08-01 20:16:00-07	2026-08-01 23:26:00-07	Delayed
+1321	2321	2026-08-02	1	121	7	24	2026-08-02 20:17:00-07	2026-08-02 23:45:00-07	2026-08-02 20:40:00-07	2026-08-03 00:03:00-07	Delayed
+1322	2322	2026-08-03	2	122	14	2	2026-08-03 20:34:00-07	2026-08-04 00:15:00-07	2026-08-03 21:04:00-07	2026-08-04 00:40:00-07	Delayed
+1323	2323	2026-08-04	3	123	21	10	2026-08-04 20:51:00-07	2026-08-05 00:45:00-07	2026-08-04 21:28:00-07	2026-08-05 01:17:00-07	Delayed
+1324	2324	2026-08-05	4	124	28	18	2026-08-05 21:08:00-07	2026-08-06 01:15:00-07	2026-08-05 21:52:00-07	2026-08-06 01:54:00-07	Delayed
+1325	2325	2026-08-06	5	125	5	26	2026-08-06 21:25:00-07	2026-08-07 01:45:00-07	\N	\N	Cancelled
+1326	2326	2026-08-07	6	126	12	4	2026-08-07 21:42:00-07	2026-08-08 02:15:00-07	2026-08-07 22:40:00-07	2026-08-08 03:08:00-07	Delayed
+1327	2327	2026-08-08	7	127	19	12	2026-08-08 21:59:00-07	2026-08-09 02:45:00-07	2026-08-08 23:04:00-07	2026-08-09 03:45:00-07	Delayed
+1328	2328	2026-08-09	8	128	26	20	2026-08-09 22:16:00-07	2026-08-10 03:15:00-07	2026-08-09 23:28:00-07	2026-08-10 04:22:00-07	Delayed
+1329	2329	2026-08-10	9	129	3	28	2026-08-10 22:33:00-07	2026-08-11 03:45:00-07	2026-08-10 23:52:00-07	2026-08-11 04:59:00-07	Delayed
+1330	2330	2026-08-11	10	130	10	6	2026-08-11 22:50:00-07	2026-08-12 00:15:00-07	2026-08-12 00:16:00-07	2026-08-12 01:36:00-07	Delayed
+1331	2331	2026-08-12	11	131	17	14	2026-08-12 23:07:00-07	2026-08-13 00:45:00-07	2026-08-13 00:40:00-07	2026-08-13 02:13:00-07	Delayed
+1332	2332	2026-08-13	12	132	24	22	2026-08-13 23:24:00-07	2026-08-14 01:15:00-07	2026-08-14 01:04:00-07	2026-08-14 02:50:00-07	Delayed
+1333	2333	2026-08-14	1	133	1	30	2026-08-14 23:41:00-07	2026-08-15 01:45:00-07	2026-08-15 01:28:00-07	2026-08-15 03:27:00-07	Delayed
+1334	2334	2026-08-15	2	134	8	9	2026-08-15 23:58:00-07	2026-08-16 02:15:00-07	2026-08-16 01:52:00-07	2026-08-16 04:04:00-07	Delayed
+1335	2335	2026-08-16	3	135	15	17	2026-08-16 06:15:00-07	2026-08-16 08:45:00-07	2026-08-16 08:16:00-07	2026-08-16 10:41:00-07	Delayed
+1336	2336	2026-08-17	4	136	22	25	2026-08-17 06:32:00-07	2026-08-17 09:15:00-07	2026-08-17 08:40:00-07	2026-08-17 11:18:00-07	Delayed
+1337	2337	2026-08-18	5	137	29	3	2026-08-18 06:49:00-07	2026-08-18 09:45:00-07	2026-08-18 09:04:00-07	2026-08-18 11:55:00-07	Delayed
+1338	2338	2026-08-19	6	138	6	11	2026-08-19 07:06:00-07	2026-08-19 10:15:00-07	2026-08-19 09:28:00-07	2026-08-19 12:32:00-07	Delayed
+1339	2339	2026-08-20	7	139	13	19	2026-08-20 07:23:00-07	2026-08-20 10:45:00-07	2026-08-20 09:52:00-07	2026-08-20 13:09:00-07	Delayed
+1340	2340	2026-08-21	8	140	20	27	2026-08-21 07:40:00-07	2026-08-21 11:15:00-07	2026-08-21 10:16:00-07	2026-08-21 13:46:00-07	Delayed
+1341	2341	2026-08-22	9	141	27	5	2026-08-22 07:57:00-07	2026-08-22 11:45:00-07	2026-08-22 10:40:00-07	2026-08-22 14:23:00-07	Delayed
+1342	2342	2026-08-23	10	142	4	13	2026-08-23 08:14:00-07	2026-08-23 12:15:00-07	2026-08-23 11:04:00-07	2026-08-23 15:00:00-07	Delayed
+1343	2343	2026-08-24	11	143	11	21	2026-08-24 08:31:00-07	2026-08-24 12:45:00-07	2026-08-24 11:28:00-07	2026-08-24 15:37:00-07	Delayed
+1344	2344	2026-08-25	12	144	18	29	2026-08-25 08:48:00-07	2026-08-25 13:15:00-07	2026-08-25 09:01:00-07	2026-08-25 13:23:00-07	Delayed
+1345	2345	2026-08-26	1	145	25	7	2026-08-26 09:05:00-07	2026-08-26 13:45:00-07	2026-08-26 09:25:00-07	2026-08-26 14:00:00-07	Delayed
+1346	2346	2026-08-27	2	146	2	15	2026-08-27 09:22:00-07	2026-08-27 14:15:00-07	2026-08-27 09:49:00-07	2026-08-27 14:37:00-07	Delayed
+1347	2347	2026-08-28	3	147	9	23	2026-08-28 09:39:00-07	2026-08-28 14:45:00-07	2026-08-28 10:13:00-07	2026-08-28 15:14:00-07	Delayed
+1348	2348	2026-08-29	4	148	16	1	2026-08-29 09:56:00-07	2026-08-29 11:15:00-07	2026-08-29 10:37:00-07	2026-08-29 11:51:00-07	Delayed
+1349	2349	2026-08-30	5	149	23	9	2026-08-30 10:13:00-07	2026-08-30 11:45:00-07	2026-08-30 11:01:00-07	2026-08-30 12:28:00-07	Delayed
+1350	2350	2026-08-31	6	150	30	17	2026-08-31 10:30:00-07	2026-08-31 12:15:00-07	\N	\N	Cancelled
+1351	2351	2026-09-01	7	151	7	25	2026-09-01 10:47:00-07	2026-09-01 12:45:00-07	2026-09-01 11:49:00-07	2026-09-01 13:42:00-07	Delayed
+1352	2352	2026-09-02	8	152	14	3	2026-09-02 11:04:00-07	2026-09-02 13:15:00-07	2026-09-02 12:13:00-07	2026-09-02 14:19:00-07	Delayed
+1353	2353	2026-09-03	9	153	21	11	2026-09-03 11:21:00-07	2026-09-03 13:45:00-07	2026-09-03 12:37:00-07	2026-09-03 14:56:00-07	Delayed
+1354	2354	2026-09-04	10	154	28	19	2026-09-04 11:38:00-07	2026-09-04 14:15:00-07	2026-09-04 13:01:00-07	2026-09-04 15:33:00-07	Delayed
+1355	2355	2026-09-05	11	155	5	27	2026-09-05 11:55:00-07	2026-09-05 14:45:00-07	2026-09-05 13:25:00-07	2026-09-05 16:10:00-07	Delayed
+1356	2356	2026-09-06	12	156	12	5	2026-09-06 12:12:00-07	2026-09-06 15:15:00-07	2026-09-06 13:49:00-07	2026-09-06 16:47:00-07	Delayed
+1357	2357	2026-09-07	1	157	19	13	2026-09-07 12:29:00-07	2026-09-07 15:45:00-07	2026-09-07 14:13:00-07	2026-09-07 17:24:00-07	Delayed
+1358	2358	2026-09-08	2	158	26	21	2026-09-08 12:46:00-07	2026-09-08 16:15:00-07	2026-09-08 14:37:00-07	2026-09-08 18:01:00-07	Delayed
+1359	2359	2026-09-09	3	159	3	29	2026-09-09 13:03:00-07	2026-09-09 16:45:00-07	2026-09-09 15:01:00-07	2026-09-09 18:38:00-07	Delayed
+1360	2360	2026-09-10	4	160	10	7	2026-09-10 13:20:00-07	2026-09-10 17:15:00-07	2026-09-10 15:25:00-07	2026-09-10 19:15:00-07	Delayed
+1361	2361	2026-09-11	5	161	17	15	2026-09-11 13:37:00-07	2026-09-11 17:45:00-07	2026-09-11 15:49:00-07	2026-09-11 19:52:00-07	Delayed
+1362	2362	2026-09-12	6	162	24	23	2026-09-12 13:54:00-07	2026-09-12 18:15:00-07	2026-09-12 16:13:00-07	2026-09-12 20:29:00-07	Delayed
+1363	2363	2026-09-13	7	163	1	2	2026-09-13 14:11:00-07	2026-09-13 18:45:00-07	2026-09-13 16:37:00-07	2026-09-13 21:06:00-07	Delayed
+1364	2364	2026-09-14	8	164	8	10	2026-09-14 14:28:00-07	2026-09-14 19:15:00-07	2026-09-14 17:01:00-07	2026-09-14 21:43:00-07	Delayed
+1365	2365	2026-09-15	9	165	15	18	2026-09-15 14:45:00-07	2026-09-15 19:45:00-07	2026-09-15 17:25:00-07	2026-09-15 22:20:00-07	Delayed
+1366	2366	2026-09-16	10	166	22	26	2026-09-16 15:02:00-07	2026-09-16 20:15:00-07	2026-09-16 17:49:00-07	2026-09-16 22:57:00-07	Delayed
+1367	2367	2026-09-17	11	167	29	4	2026-09-17 15:19:00-07	2026-09-17 16:45:00-07	2026-09-17 18:13:00-07	2026-09-17 19:34:00-07	Delayed
+1368	2368	2026-09-18	12	168	6	12	2026-09-18 15:36:00-07	2026-09-18 17:15:00-07	2026-09-18 15:46:00-07	2026-09-18 17:20:00-07	Delayed
+1369	2369	2026-09-19	1	169	13	20	2026-09-19 15:53:00-07	2026-09-19 17:45:00-07	2026-09-19 16:10:00-07	2026-09-19 17:57:00-07	Delayed
+1370	2370	2026-09-20	2	170	20	28	2026-09-20 16:10:00-07	2026-09-20 18:15:00-07	2026-09-20 16:34:00-07	2026-09-20 18:34:00-07	Delayed
+1371	2371	2026-09-21	3	171	27	6	2026-09-21 16:27:00-07	2026-09-21 18:45:00-07	2026-09-21 16:58:00-07	2026-09-21 19:11:00-07	Delayed
+1372	2372	2026-09-22	4	172	4	14	2026-09-22 16:44:00-07	2026-09-22 19:15:00-07	2026-09-22 17:22:00-07	2026-09-22 19:48:00-07	Delayed
+1373	2373	2026-09-23	5	173	11	22	2026-09-23 17:01:00-07	2026-09-23 19:45:00-07	2026-09-23 17:46:00-07	2026-09-23 20:25:00-07	Delayed
+1374	2374	2026-09-24	6	174	18	30	2026-09-24 17:18:00-07	2026-09-24 20:15:00-07	2026-09-24 18:10:00-07	2026-09-24 21:02:00-07	Delayed
+1375	2375	2026-09-25	7	175	25	8	2026-09-25 17:35:00-07	2026-09-25 20:45:00-07	\N	\N	Cancelled
+1376	2376	2026-09-26	8	176	2	16	2026-09-26 17:52:00-07	2026-09-26 21:15:00-07	2026-09-26 18:58:00-07	2026-09-26 22:16:00-07	Delayed
+1377	2377	2026-09-27	9	177	9	24	2026-09-27 18:09:00-07	2026-09-27 21:45:00-07	2026-09-27 19:22:00-07	2026-09-27 22:53:00-07	Delayed
+1378	2378	2026-09-28	10	178	16	2	2026-09-28 18:26:00-07	2026-09-28 22:15:00-07	2026-09-28 19:46:00-07	2026-09-28 23:30:00-07	Delayed
+1379	2379	2026-09-29	11	179	23	10	2026-09-29 18:43:00-07	2026-09-29 22:45:00-07	2026-09-29 20:10:00-07	2026-09-30 00:07:00-07	Delayed
+1380	2380	2026-09-30	12	180	30	18	2026-09-30 19:00:00-07	2026-09-30 23:15:00-07	2026-09-30 20:34:00-07	2026-10-01 00:44:00-07	Delayed
+1381	2381	2026-07-01	1	181	7	26	2026-07-01 19:17:00-07	2026-07-01 23:45:00-07	2026-07-01 20:58:00-07	2026-07-02 01:21:00-07	Delayed
+1382	2382	2026-07-02	2	182	14	4	2026-07-02 19:34:00-07	2026-07-03 00:15:00-07	2026-07-02 21:22:00-07	2026-07-03 01:58:00-07	Delayed
+1383	2383	2026-07-03	3	183	21	12	2026-07-03 19:51:00-07	2026-07-04 00:45:00-07	2026-07-03 21:46:00-07	2026-07-04 02:35:00-07	Delayed
+1384	2384	2026-07-04	4	184	28	20	2026-07-04 20:08:00-07	2026-07-05 01:15:00-07	2026-07-04 22:10:00-07	2026-07-05 03:12:00-07	Delayed
+1385	2385	2026-07-05	5	185	5	28	2026-07-05 20:25:00-07	2026-07-05 21:45:00-07	2026-07-05 22:34:00-07	2026-07-05 23:49:00-07	Delayed
+1386	2386	2026-07-06	6	186	12	6	2026-07-06 20:42:00-07	2026-07-06 22:15:00-07	2026-07-06 22:58:00-07	2026-07-07 00:26:00-07	Delayed
+1387	2387	2026-07-07	7	187	19	14	2026-07-07 20:59:00-07	2026-07-07 22:45:00-07	2026-07-07 23:22:00-07	2026-07-08 01:03:00-07	Delayed
+1388	2388	2026-07-08	8	188	26	22	2026-07-08 21:16:00-07	2026-07-08 23:15:00-07	2026-07-08 23:46:00-07	2026-07-09 01:40:00-07	Delayed
+1389	2389	2026-07-09	9	189	3	30	2026-07-09 21:33:00-07	2026-07-09 23:45:00-07	2026-07-10 00:10:00-07	2026-07-10 02:17:00-07	Delayed
+1390	2390	2026-07-10	10	190	10	8	2026-07-10 21:50:00-07	2026-07-11 00:15:00-07	2026-07-11 00:34:00-07	2026-07-11 02:54:00-07	Delayed
+1391	2391	2026-07-11	11	191	17	16	2026-07-11 22:07:00-07	2026-07-12 00:45:00-07	2026-07-12 00:58:00-07	2026-07-12 03:31:00-07	Delayed
+1392	2392	2026-07-12	12	192	24	25	2026-07-12 22:24:00-07	2026-07-13 01:15:00-07	2026-07-13 01:22:00-07	2026-07-13 04:08:00-07	Delayed
+1393	2393	2026-07-13	1	193	1	3	2026-07-13 22:41:00-07	2026-07-14 01:45:00-07	2026-07-13 22:55:00-07	2026-07-14 01:54:00-07	Delayed
+1394	2394	2026-07-14	2	194	8	11	2026-07-14 22:58:00-07	2026-07-15 02:15:00-07	2026-07-14 23:19:00-07	2026-07-15 02:31:00-07	Delayed
+1395	2395	2026-07-15	3	195	15	19	2026-07-15 23:15:00-07	2026-07-16 02:45:00-07	2026-07-15 23:43:00-07	2026-07-16 03:08:00-07	Delayed
+1396	2396	2026-07-16	4	196	22	27	2026-07-16 23:32:00-07	2026-07-17 03:15:00-07	2026-07-17 00:07:00-07	2026-07-17 03:45:00-07	Delayed
+1397	2397	2026-07-17	5	197	29	5	2026-07-17 23:49:00-07	2026-07-18 03:45:00-07	2026-07-18 00:31:00-07	2026-07-18 04:22:00-07	Delayed
+1398	2398	2026-07-18	6	198	6	13	2026-07-18 06:06:00-07	2026-07-18 10:15:00-07	2026-07-18 06:55:00-07	2026-07-18 10:59:00-07	Delayed
+1399	2399	2026-07-19	7	199	13	21	2026-07-19 06:23:00-07	2026-07-19 10:45:00-07	2026-07-19 07:19:00-07	2026-07-19 11:36:00-07	Delayed
+1400	2400	2026-07-20	8	200	20	29	2026-07-20 06:40:00-07	2026-07-20 11:15:00-07	\N	\N	Cancelled
+1401	2401	2026-07-21	9	201	27	7	2026-07-21 06:57:00-07	2026-07-21 11:45:00-07	2026-07-21 08:07:00-07	2026-07-21 12:50:00-07	Delayed
+1402	2402	2026-07-22	10	202	4	15	2026-07-22 07:14:00-07	2026-07-22 12:15:00-07	2026-07-22 08:31:00-07	2026-07-22 13:27:00-07	Delayed
+1403	2403	2026-07-23	11	203	11	23	2026-07-23 07:31:00-07	2026-07-23 12:45:00-07	2026-07-23 08:55:00-07	2026-07-23 14:04:00-07	Delayed
+1404	2404	2026-07-24	12	204	18	1	2026-07-24 07:48:00-07	2026-07-24 09:15:00-07	2026-07-24 09:19:00-07	2026-07-24 10:41:00-07	Delayed
+1405	2405	2026-07-25	1	205	25	9	2026-07-25 08:05:00-07	2026-07-25 09:45:00-07	2026-07-25 09:43:00-07	2026-07-25 11:18:00-07	Delayed
+1406	2406	2026-07-26	2	206	2	17	2026-07-26 08:22:00-07	2026-07-26 10:15:00-07	2026-07-26 10:07:00-07	2026-07-26 11:55:00-07	Delayed
+1407	2407	2026-07-27	3	207	9	25	2026-07-27 08:39:00-07	2026-07-27 10:45:00-07	2026-07-27 10:31:00-07	2026-07-27 12:32:00-07	Delayed
+1408	2408	2026-07-28	4	208	16	3	2026-07-28 08:56:00-07	2026-07-28 11:15:00-07	2026-07-28 10:55:00-07	2026-07-28 13:09:00-07	Delayed
+1409	2409	2026-07-29	5	209	23	11	2026-07-29 09:13:00-07	2026-07-29 11:45:00-07	2026-07-29 11:19:00-07	2026-07-29 13:46:00-07	Delayed
+1410	2410	2026-07-30	6	210	30	19	2026-07-30 09:30:00-07	2026-07-30 12:15:00-07	2026-07-30 11:43:00-07	2026-07-30 14:23:00-07	Delayed
+1411	2411	2026-07-31	7	211	7	27	2026-07-31 09:47:00-07	2026-07-31 12:45:00-07	2026-07-31 12:07:00-07	2026-07-31 15:00:00-07	Delayed
+1412	2412	2026-08-01	8	212	14	5	2026-08-01 10:04:00-07	2026-08-01 13:15:00-07	2026-08-01 12:31:00-07	2026-08-01 15:37:00-07	Delayed
+1413	2413	2026-08-02	9	213	21	13	2026-08-02 10:21:00-07	2026-08-02 13:45:00-07	2026-08-02 12:55:00-07	2026-08-02 16:14:00-07	Delayed
+1414	2414	2026-08-03	10	214	28	21	2026-08-03 10:38:00-07	2026-08-03 14:15:00-07	2026-08-03 13:19:00-07	2026-08-03 16:51:00-07	Delayed
+1415	2415	2026-08-04	11	215	5	29	2026-08-04 10:55:00-07	2026-08-04 14:45:00-07	2026-08-04 13:43:00-07	2026-08-04 17:28:00-07	Delayed
+1416	2416	2026-08-05	12	216	12	7	2026-08-05 11:12:00-07	2026-08-05 15:15:00-07	2026-08-05 14:07:00-07	2026-08-05 18:05:00-07	Delayed
+1417	2417	2026-08-06	1	217	19	15	2026-08-06 11:29:00-07	2026-08-06 15:45:00-07	2026-08-06 11:40:00-07	2026-08-06 15:51:00-07	Delayed
+1418	2418	2026-08-07	2	218	26	23	2026-08-07 11:46:00-07	2026-08-07 16:15:00-07	2026-08-07 12:04:00-07	2026-08-07 16:28:00-07	Delayed
+1419	2419	2026-08-08	3	219	3	1	2026-08-08 12:03:00-07	2026-08-08 16:45:00-07	2026-08-08 12:28:00-07	2026-08-08 17:05:00-07	Delayed
+1420	2420	2026-08-09	4	220	10	9	2026-08-09 12:20:00-07	2026-08-09 17:15:00-07	2026-08-09 12:52:00-07	2026-08-09 17:42:00-07	Delayed
+1421	2421	2026-08-10	5	221	17	18	2026-08-10 12:37:00-07	2026-08-10 17:45:00-07	2026-08-10 13:16:00-07	2026-08-10 18:19:00-07	Delayed
+1422	2422	2026-08-11	6	222	24	26	2026-08-11 12:54:00-07	2026-08-11 14:15:00-07	2026-08-11 13:40:00-07	2026-08-11 14:56:00-07	Delayed
+1423	2423	2026-08-12	7	223	1	4	2026-08-12 13:11:00-07	2026-08-12 14:45:00-07	2026-08-12 14:04:00-07	2026-08-12 15:33:00-07	Delayed
+1424	2424	2026-08-13	8	224	8	12	2026-08-13 13:28:00-07	2026-08-13 15:15:00-07	2026-08-13 14:28:00-07	2026-08-13 16:10:00-07	Delayed
+1425	2425	2026-08-14	9	225	15	20	2026-08-14 13:45:00-07	2026-08-14 15:45:00-07	\N	\N	Cancelled
+1426	2426	2026-08-15	10	226	22	28	2026-08-15 14:02:00-07	2026-08-15 16:15:00-07	2026-08-15 15:16:00-07	2026-08-15 17:24:00-07	Delayed
+1427	2427	2026-08-16	11	227	29	6	2026-08-16 14:19:00-07	2026-08-16 16:45:00-07	2026-08-16 15:40:00-07	2026-08-16 18:01:00-07	Delayed
+1428	2428	2026-08-17	12	228	6	14	2026-08-17 14:36:00-07	2026-08-17 17:15:00-07	2026-08-17 16:04:00-07	2026-08-17 18:38:00-07	Delayed
+1429	2429	2026-08-18	1	229	13	22	2026-08-18 14:53:00-07	2026-08-18 17:45:00-07	2026-08-18 16:28:00-07	2026-08-18 19:15:00-07	Delayed
+1430	2430	2026-08-19	2	230	20	30	2026-08-19 15:10:00-07	2026-08-19 18:15:00-07	2026-08-19 16:52:00-07	2026-08-19 19:52:00-07	Delayed
+1431	2431	2026-08-20	3	231	27	8	2026-08-20 15:27:00-07	2026-08-20 18:45:00-07	2026-08-20 17:16:00-07	2026-08-20 20:29:00-07	Delayed
+1432	2432	2026-08-21	4	232	4	16	2026-08-21 15:44:00-07	2026-08-21 19:15:00-07	2026-08-21 17:40:00-07	2026-08-21 21:06:00-07	Delayed
+1433	2433	2026-08-22	5	233	11	24	2026-08-22 16:01:00-07	2026-08-22 19:45:00-07	2026-08-22 18:04:00-07	2026-08-22 21:43:00-07	Delayed
+1434	2434	2026-08-23	6	234	18	2	2026-08-23 16:18:00-07	2026-08-23 20:15:00-07	2026-08-23 18:28:00-07	2026-08-23 22:20:00-07	Delayed
+1435	2435	2026-08-24	7	235	25	10	2026-08-24 16:35:00-07	2026-08-24 20:45:00-07	2026-08-24 18:52:00-07	2026-08-24 22:57:00-07	Delayed
+1436	2436	2026-08-25	8	236	2	18	2026-08-25 16:52:00-07	2026-08-25 21:15:00-07	2026-08-25 19:16:00-07	2026-08-25 23:34:00-07	Delayed
+1437	2437	2026-08-26	9	237	9	26	2026-08-26 17:09:00-07	2026-08-26 21:45:00-07	2026-08-26 19:40:00-07	2026-08-27 00:11:00-07	Delayed
+1438	2438	2026-08-27	10	238	16	4	2026-08-27 17:26:00-07	2026-08-27 22:15:00-07	2026-08-27 20:04:00-07	2026-08-28 00:48:00-07	Delayed
+1439	2439	2026-08-28	11	239	23	12	2026-08-28 17:43:00-07	2026-08-28 22:45:00-07	2026-08-28 20:28:00-07	2026-08-29 01:25:00-07	Delayed
+1440	2440	2026-08-29	12	240	30	20	2026-08-29 18:00:00-07	2026-08-29 19:15:00-07	2026-08-29 20:52:00-07	2026-08-29 22:02:00-07	Delayed
+1441	2441	2026-08-30	1	1	7	28	2026-08-30 18:17:00-07	2026-08-30 19:45:00-07	2026-08-30 21:16:00-07	2026-08-30 22:39:00-07	Delayed
+1442	2442	2026-08-31	2	2	14	6	2026-08-31 18:34:00-07	2026-08-31 20:15:00-07	2026-08-31 18:49:00-07	2026-08-31 20:25:00-07	Delayed
+1443	2443	2026-09-01	3	3	21	14	2026-09-01 18:51:00-07	2026-09-01 20:45:00-07	2026-09-01 19:13:00-07	2026-09-01 21:02:00-07	Delayed
+1444	2444	2026-09-02	4	4	28	22	2026-09-02 19:08:00-07	2026-09-02 21:15:00-07	2026-09-02 19:37:00-07	2026-09-02 21:39:00-07	Delayed
+1445	2445	2026-09-03	5	5	5	30	2026-09-03 19:25:00-07	2026-09-03 21:45:00-07	2026-09-03 20:01:00-07	2026-09-03 22:16:00-07	Delayed
+1446	2446	2026-09-04	6	6	12	8	2026-09-04 19:42:00-07	2026-09-04 22:15:00-07	2026-09-04 20:25:00-07	2026-09-04 22:53:00-07	Delayed
+1447	2447	2026-09-05	7	7	19	16	2026-09-05 19:59:00-07	2026-09-05 22:45:00-07	2026-09-05 20:49:00-07	2026-09-05 23:30:00-07	Delayed
+1448	2448	2026-09-06	8	8	26	24	2026-09-06 20:16:00-07	2026-09-06 23:15:00-07	2026-09-06 21:13:00-07	2026-09-07 00:07:00-07	Delayed
+1449	2449	2026-09-07	9	9	3	2	2026-09-07 20:33:00-07	2026-09-07 23:45:00-07	2026-09-07 21:37:00-07	2026-09-08 00:44:00-07	Delayed
+1450	2450	2026-09-08	10	10	10	11	2026-09-08 20:50:00-07	2026-09-09 00:15:00-07	\N	\N	Cancelled
+1451	2451	2026-09-09	11	11	17	19	2026-09-09 21:07:00-07	2026-09-10 00:45:00-07	2026-09-09 22:25:00-07	2026-09-10 01:58:00-07	Delayed
+1452	2452	2026-09-10	12	12	24	27	2026-09-10 21:24:00-07	2026-09-11 01:15:00-07	2026-09-10 22:49:00-07	2026-09-11 02:35:00-07	Delayed
+1453	2453	2026-09-11	1	13	1	5	2026-09-11 21:41:00-07	2026-09-12 01:45:00-07	2026-09-11 23:13:00-07	2026-09-12 03:12:00-07	Delayed
+1454	2454	2026-09-12	2	14	8	13	2026-09-12 21:58:00-07	2026-09-13 02:15:00-07	2026-09-12 23:37:00-07	2026-09-13 03:49:00-07	Delayed
+1455	2455	2026-09-13	3	15	15	21	2026-09-13 22:15:00-07	2026-09-14 02:45:00-07	2026-09-14 00:01:00-07	2026-09-14 04:26:00-07	Delayed
+1456	2456	2026-09-14	4	16	22	29	2026-09-14 22:32:00-07	2026-09-15 03:15:00-07	2026-09-15 00:25:00-07	2026-09-15 05:03:00-07	Delayed
+1457	2457	2026-09-15	5	17	29	7	2026-09-15 22:49:00-07	2026-09-16 03:45:00-07	2026-09-16 00:49:00-07	2026-09-16 05:40:00-07	Delayed
+1458	2458	2026-09-16	6	18	6	15	2026-09-16 23:06:00-07	2026-09-17 04:15:00-07	2026-09-17 01:13:00-07	2026-09-17 06:17:00-07	Delayed
+1459	2459	2026-09-17	7	19	13	23	2026-09-17 23:23:00-07	2026-09-18 00:45:00-07	2026-09-18 01:37:00-07	2026-09-18 02:54:00-07	Delayed
+1460	2460	2026-09-18	8	20	20	1	2026-09-18 23:40:00-07	2026-09-19 01:15:00-07	2026-09-19 02:01:00-07	2026-09-19 03:31:00-07	Delayed
+1461	2461	2026-09-19	9	21	27	9	2026-09-19 23:57:00-07	2026-09-20 01:45:00-07	2026-09-20 02:25:00-07	2026-09-20 04:08:00-07	Delayed
+1462	2462	2026-09-20	10	22	4	17	2026-09-20 06:14:00-07	2026-09-20 08:15:00-07	2026-09-20 08:49:00-07	2026-09-20 10:45:00-07	Delayed
+1463	2463	2026-09-21	11	23	11	25	2026-09-21 06:31:00-07	2026-09-21 08:45:00-07	2026-09-21 09:13:00-07	2026-09-21 11:22:00-07	Delayed
+1464	2464	2026-09-22	12	24	18	3	2026-09-22 06:48:00-07	2026-09-22 09:15:00-07	2026-09-22 09:37:00-07	2026-09-22 11:59:00-07	Delayed
+1465	2465	2026-09-23	1	25	25	11	2026-09-23 07:05:00-07	2026-09-23 09:45:00-07	2026-09-23 10:01:00-07	2026-09-23 12:36:00-07	Delayed
+1466	2466	2026-09-24	2	26	2	19	2026-09-24 07:22:00-07	2026-09-24 10:15:00-07	2026-09-24 07:34:00-07	2026-09-24 10:22:00-07	Delayed
+1467	2467	2026-09-25	3	27	9	27	2026-09-25 07:39:00-07	2026-09-25 10:45:00-07	2026-09-25 07:58:00-07	2026-09-25 10:59:00-07	Delayed
+1468	2468	2026-09-26	4	28	16	5	2026-09-26 07:56:00-07	2026-09-26 11:15:00-07	2026-09-26 08:22:00-07	2026-09-26 11:36:00-07	Delayed
+1469	2469	2026-09-27	5	29	23	13	2026-09-27 08:13:00-07	2026-09-27 11:45:00-07	2026-09-27 08:46:00-07	2026-09-27 12:13:00-07	Delayed
+1470	2470	2026-09-28	6	30	30	21	2026-09-28 08:30:00-07	2026-09-28 12:15:00-07	2026-09-28 09:10:00-07	2026-09-28 12:50:00-07	Delayed
+1471	2471	2026-09-29	7	31	7	29	2026-09-29 08:47:00-07	2026-09-29 12:45:00-07	2026-09-29 09:34:00-07	2026-09-29 13:27:00-07	Delayed
+1472	2472	2026-09-30	8	32	14	7	2026-09-30 09:04:00-07	2026-09-30 13:15:00-07	2026-09-30 09:58:00-07	2026-09-30 14:04:00-07	Delayed
+1473	2473	2026-07-01	9	33	21	15	2026-07-01 09:21:00-07	2026-07-01 13:45:00-07	2026-07-01 10:22:00-07	2026-07-01 14:41:00-07	Delayed
+1474	2474	2026-07-02	10	34	28	23	2026-07-02 09:38:00-07	2026-07-02 14:15:00-07	2026-07-02 10:46:00-07	2026-07-02 15:18:00-07	Delayed
+1475	2475	2026-07-03	11	35	5	1	2026-07-03 09:55:00-07	2026-07-03 14:45:00-07	\N	\N	Cancelled
+1476	2476	2026-07-04	12	36	12	9	2026-07-04 10:12:00-07	2026-07-04 15:15:00-07	2026-07-04 11:34:00-07	2026-07-04 16:32:00-07	Delayed
+1477	2477	2026-07-05	1	37	19	17	2026-07-05 10:29:00-07	2026-07-05 11:45:00-07	2026-07-05 11:58:00-07	2026-07-05 13:09:00-07	Delayed
+1478	2478	2026-07-06	2	38	26	25	2026-07-06 10:46:00-07	2026-07-06 12:15:00-07	2026-07-06 12:22:00-07	2026-07-06 13:46:00-07	Delayed
+1479	2479	2026-07-07	3	39	3	4	2026-07-07 11:03:00-07	2026-07-07 12:45:00-07	2026-07-07 12:46:00-07	2026-07-07 14:23:00-07	Delayed
+1480	2480	2026-07-08	4	40	10	12	2026-07-08 11:20:00-07	2026-07-08 13:15:00-07	2026-07-08 13:10:00-07	2026-07-08 15:00:00-07	Delayed
+1481	2481	2026-07-09	5	41	17	20	2026-07-09 11:37:00-07	2026-07-09 13:45:00-07	2026-07-09 13:34:00-07	2026-07-09 15:37:00-07	Delayed
+1482	2482	2026-07-10	6	42	24	28	2026-07-10 11:54:00-07	2026-07-10 14:15:00-07	2026-07-10 13:58:00-07	2026-07-10 16:14:00-07	Delayed
+1483	2483	2026-07-11	7	43	1	6	2026-07-11 12:11:00-07	2026-07-11 14:45:00-07	2026-07-11 14:22:00-07	2026-07-11 16:51:00-07	Delayed
+1484	2484	2026-07-12	8	44	8	14	2026-07-12 12:28:00-07	2026-07-12 15:15:00-07	2026-07-12 14:46:00-07	2026-07-12 17:28:00-07	Delayed
+1485	2485	2026-07-13	9	45	15	22	2026-07-13 12:45:00-07	2026-07-13 15:45:00-07	2026-07-13 15:10:00-07	2026-07-13 18:05:00-07	Delayed
+1486	2486	2026-07-14	10	46	22	30	2026-07-14 13:02:00-07	2026-07-14 16:15:00-07	2026-07-14 15:34:00-07	2026-07-14 18:42:00-07	Delayed
+1487	2487	2026-07-15	11	47	29	8	2026-07-15 13:19:00-07	2026-07-15 16:45:00-07	2026-07-15 15:58:00-07	2026-07-15 19:19:00-07	Delayed
+1488	2488	2026-07-16	12	48	6	16	2026-07-16 13:36:00-07	2026-07-16 17:15:00-07	2026-07-16 16:22:00-07	2026-07-16 19:56:00-07	Delayed
+1489	2489	2026-07-17	1	49	13	24	2026-07-17 13:53:00-07	2026-07-17 17:45:00-07	2026-07-17 16:46:00-07	2026-07-17 20:33:00-07	Delayed
+1490	2490	2026-07-18	2	50	20	2	2026-07-18 14:10:00-07	2026-07-18 18:15:00-07	2026-07-18 17:10:00-07	2026-07-18 21:10:00-07	Delayed
+1491	2491	2026-07-19	3	51	27	10	2026-07-19 14:27:00-07	2026-07-19 18:45:00-07	2026-07-19 14:43:00-07	2026-07-19 18:56:00-07	Delayed
+1492	2492	2026-07-20	4	52	4	18	2026-07-20 14:44:00-07	2026-07-20 19:15:00-07	2026-07-20 15:07:00-07	2026-07-20 19:33:00-07	Delayed
+1493	2493	2026-07-21	5	53	11	26	2026-07-21 15:01:00-07	2026-07-21 19:45:00-07	2026-07-21 15:31:00-07	2026-07-21 20:10:00-07	Delayed
+1494	2494	2026-07-22	6	54	18	4	2026-07-22 15:18:00-07	2026-07-22 20:15:00-07	2026-07-22 15:55:00-07	2026-07-22 20:47:00-07	Delayed
+1495	2495	2026-07-23	7	55	25	12	2026-07-23 15:35:00-07	2026-07-23 20:45:00-07	2026-07-23 16:19:00-07	2026-07-23 21:24:00-07	Delayed
+1496	2496	2026-07-24	8	56	2	20	2026-07-24 15:52:00-07	2026-07-24 17:15:00-07	2026-07-24 16:43:00-07	2026-07-24 18:01:00-07	Delayed
+1497	2497	2026-07-25	9	57	9	28	2026-07-25 16:09:00-07	2026-07-25 17:45:00-07	2026-07-25 17:07:00-07	2026-07-25 18:38:00-07	Delayed
+1498	2498	2026-07-26	10	58	16	6	2026-07-26 16:26:00-07	2026-07-26 18:15:00-07	2026-07-26 17:31:00-07	2026-07-26 19:15:00-07	Delayed
+1499	2499	2026-07-27	11	59	23	14	2026-07-27 16:43:00-07	2026-07-27 18:45:00-07	2026-07-27 17:55:00-07	2026-07-27 19:52:00-07	Delayed
+1500	2500	2026-07-28	12	60	30	22	2026-07-28 17:00:00-07	2026-07-28 19:15:00-07	\N	\N	Cancelled
+1501	2501	2026-07-29	1	61	7	30	2026-07-29 17:17:00-07	2026-07-29 19:45:00-07	2026-07-29 18:43:00-07	2026-07-29 21:06:00-07	Delayed
+1502	2502	2026-07-30	2	62	14	8	2026-07-30 17:34:00-07	2026-07-30 20:15:00-07	2026-07-30 19:07:00-07	2026-07-30 21:43:00-07	Delayed
+1503	2503	2026-07-31	3	63	21	16	2026-07-31 17:51:00-07	2026-07-31 20:45:00-07	2026-07-31 19:31:00-07	2026-07-31 22:20:00-07	Delayed
+1504	2504	2026-08-01	4	64	28	24	2026-08-01 18:08:00-07	2026-08-01 21:15:00-07	2026-08-01 19:55:00-07	2026-08-01 22:57:00-07	Delayed
+1505	2505	2026-08-02	5	65	5	2	2026-08-02 18:25:00-07	2026-08-02 21:45:00-07	2026-08-02 20:19:00-07	2026-08-02 23:34:00-07	Delayed
+1506	2506	2026-08-03	6	66	12	10	2026-08-03 18:42:00-07	2026-08-03 22:15:00-07	2026-08-03 20:43:00-07	2026-08-04 00:11:00-07	Delayed
+1507	2507	2026-08-04	7	67	19	18	2026-08-04 18:59:00-07	2026-08-04 22:45:00-07	2026-08-04 21:07:00-07	2026-08-05 00:48:00-07	Delayed
+1508	2508	2026-08-05	8	68	26	27	2026-08-05 19:16:00-07	2026-08-05 23:15:00-07	2026-08-05 21:31:00-07	2026-08-06 01:25:00-07	Delayed
+1509	2509	2026-08-06	9	69	3	5	2026-08-06 19:33:00-07	2026-08-06 23:45:00-07	2026-08-06 21:55:00-07	2026-08-07 02:02:00-07	Delayed
+1510	2510	2026-08-07	10	70	10	13	2026-08-07 19:50:00-07	2026-08-08 00:15:00-07	2026-08-07 22:19:00-07	2026-08-08 02:39:00-07	Delayed
+1511	2511	2026-08-08	11	71	17	21	2026-08-08 20:07:00-07	2026-08-09 00:45:00-07	2026-08-08 22:43:00-07	2026-08-09 03:16:00-07	Delayed
+1512	2512	2026-08-09	12	72	24	29	2026-08-09 20:24:00-07	2026-08-10 01:15:00-07	2026-08-09 23:07:00-07	2026-08-10 03:53:00-07	Delayed
+1513	2513	2026-08-10	1	73	1	7	2026-08-10 20:41:00-07	2026-08-11 01:45:00-07	2026-08-10 23:31:00-07	2026-08-11 04:30:00-07	Delayed
+1514	2514	2026-08-11	2	74	8	15	2026-08-11 20:58:00-07	2026-08-11 22:15:00-07	2026-08-11 23:55:00-07	2026-08-12 01:07:00-07	Delayed
+1515	2515	2026-08-12	3	75	15	23	2026-08-12 21:15:00-07	2026-08-12 22:45:00-07	2026-08-12 21:28:00-07	2026-08-12 22:53:00-07	Delayed
+1516	2516	2026-08-13	4	76	22	1	2026-08-13 21:32:00-07	2026-08-13 23:15:00-07	2026-08-13 21:52:00-07	2026-08-13 23:30:00-07	Delayed
+1517	2517	2026-08-14	5	77	29	9	2026-08-14 21:49:00-07	2026-08-14 23:45:00-07	2026-08-14 22:16:00-07	2026-08-15 00:07:00-07	Delayed
+1518	2518	2026-08-15	6	78	6	17	2026-08-15 22:06:00-07	2026-08-16 00:15:00-07	2026-08-15 22:40:00-07	2026-08-16 00:44:00-07	Delayed
+1519	2519	2026-08-16	7	79	13	25	2026-08-16 22:23:00-07	2026-08-17 00:45:00-07	2026-08-16 23:04:00-07	2026-08-17 01:21:00-07	Delayed
+1520	2520	2026-08-17	8	80	20	3	2026-08-17 22:40:00-07	2026-08-18 01:15:00-07	2026-08-17 23:28:00-07	2026-08-18 01:58:00-07	Delayed
+1521	2521	2026-08-18	9	81	27	11	2026-08-18 22:57:00-07	2026-08-19 01:45:00-07	2026-08-18 23:52:00-07	2026-08-19 02:35:00-07	Delayed
+1522	2522	2026-08-19	10	82	4	19	2026-08-19 23:14:00-07	2026-08-20 02:15:00-07	2026-08-20 00:16:00-07	2026-08-20 03:12:00-07	Delayed
+1523	2523	2026-08-20	11	83	11	27	2026-08-20 23:31:00-07	2026-08-21 02:45:00-07	2026-08-21 00:40:00-07	2026-08-21 03:49:00-07	Delayed
+1524	2524	2026-08-21	12	84	18	5	2026-08-21 23:48:00-07	2026-08-22 03:15:00-07	2026-08-22 01:04:00-07	2026-08-22 04:26:00-07	Delayed
+1525	2525	2026-08-22	1	85	25	13	2026-08-22 06:05:00-07	2026-08-22 09:45:00-07	\N	\N	Cancelled
+1526	2526	2026-08-23	2	86	2	21	2026-08-23 06:22:00-07	2026-08-23 10:15:00-07	2026-08-23 07:52:00-07	2026-08-23 11:40:00-07	Delayed
+1527	2527	2026-08-24	3	87	9	29	2026-08-24 06:39:00-07	2026-08-24 10:45:00-07	2026-08-24 08:16:00-07	2026-08-24 12:17:00-07	Delayed
+1528	2528	2026-08-25	4	88	16	7	2026-08-25 06:56:00-07	2026-08-25 11:15:00-07	2026-08-25 08:40:00-07	2026-08-25 12:54:00-07	Delayed
+1529	2529	2026-08-26	5	89	23	15	2026-08-26 07:13:00-07	2026-08-26 11:45:00-07	2026-08-26 09:04:00-07	2026-08-26 13:31:00-07	Delayed
+1530	2530	2026-08-27	6	90	30	23	2026-08-27 07:30:00-07	2026-08-27 12:15:00-07	2026-08-27 09:28:00-07	2026-08-27 14:08:00-07	Delayed
+1531	2531	2026-08-28	7	91	7	1	2026-08-28 07:47:00-07	2026-08-28 12:45:00-07	2026-08-28 09:52:00-07	2026-08-28 14:45:00-07	Delayed
+1532	2532	2026-08-29	8	92	14	9	2026-08-29 08:04:00-07	2026-08-29 13:15:00-07	2026-08-29 10:16:00-07	2026-08-29 15:22:00-07	Delayed
+1533	2533	2026-08-30	9	93	21	17	2026-08-30 08:21:00-07	2026-08-30 09:45:00-07	2026-08-30 10:40:00-07	2026-08-30 11:59:00-07	Delayed
+1534	2534	2026-08-31	10	94	28	25	2026-08-31 08:38:00-07	2026-08-31 10:15:00-07	2026-08-31 11:04:00-07	2026-08-31 12:36:00-07	Delayed
+1535	2535	2026-09-01	11	95	5	3	2026-09-01 08:55:00-07	2026-09-01 10:45:00-07	2026-09-01 11:28:00-07	2026-09-01 13:13:00-07	Delayed
+1536	2536	2026-09-02	12	96	12	11	2026-09-02 09:12:00-07	2026-09-02 11:15:00-07	2026-09-02 11:52:00-07	2026-09-02 13:50:00-07	Delayed
+1537	2537	2026-09-03	1	97	19	20	2026-09-03 09:29:00-07	2026-09-03 11:45:00-07	2026-09-03 12:16:00-07	2026-09-03 14:27:00-07	Delayed
+1538	2538	2026-09-04	2	98	26	28	2026-09-04 09:46:00-07	2026-09-04 12:15:00-07	2026-09-04 12:40:00-07	2026-09-04 15:04:00-07	Delayed
+1539	2539	2026-09-05	3	99	3	6	2026-09-05 10:03:00-07	2026-09-05 12:45:00-07	2026-09-05 10:13:00-07	2026-09-05 12:50:00-07	Delayed
+1540	2540	2026-09-06	4	100	10	14	2026-09-06 10:20:00-07	2026-09-06 13:15:00-07	2026-09-06 10:37:00-07	2026-09-06 13:27:00-07	Delayed
+1541	2541	2026-09-07	5	101	17	22	2026-09-07 10:37:00-07	2026-09-07 13:45:00-07	2026-09-07 11:01:00-07	2026-09-07 14:04:00-07	Delayed
+1542	2542	2026-09-08	6	102	24	30	2026-09-08 10:54:00-07	2026-09-08 14:15:00-07	2026-09-08 11:25:00-07	2026-09-08 14:41:00-07	Delayed
+1543	2543	2026-09-09	7	103	1	8	2026-09-09 11:11:00-07	2026-09-09 14:45:00-07	2026-09-09 11:49:00-07	2026-09-09 15:18:00-07	Delayed
+1544	2544	2026-09-10	8	104	8	16	2026-09-10 11:28:00-07	2026-09-10 15:15:00-07	2026-09-10 12:13:00-07	2026-09-10 15:55:00-07	Delayed
+1545	2545	2026-09-11	9	105	15	24	2026-09-11 11:45:00-07	2026-09-11 15:45:00-07	2026-09-11 12:37:00-07	2026-09-11 16:32:00-07	Delayed
+1546	2546	2026-09-12	10	106	22	2	2026-09-12 12:02:00-07	2026-09-12 16:15:00-07	2026-09-12 13:01:00-07	2026-09-12 17:09:00-07	Delayed
+1547	2547	2026-09-13	11	107	29	10	2026-09-13 12:19:00-07	2026-09-13 16:45:00-07	2026-09-13 13:25:00-07	2026-09-13 17:46:00-07	Delayed
+1548	2548	2026-09-14	12	108	6	18	2026-09-14 12:36:00-07	2026-09-14 17:15:00-07	2026-09-14 13:49:00-07	2026-09-14 18:23:00-07	Delayed
+1549	2549	2026-09-15	1	109	13	26	2026-09-15 12:53:00-07	2026-09-15 17:45:00-07	2026-09-15 14:13:00-07	2026-09-15 19:00:00-07	Delayed
+1550	2550	2026-09-16	2	110	20	4	2026-09-16 13:10:00-07	2026-09-16 18:15:00-07	\N	\N	Cancelled
+1551	2551	2026-09-17	3	111	27	12	2026-09-17 13:27:00-07	2026-09-17 14:45:00-07	2026-09-17 15:01:00-07	2026-09-17 16:14:00-07	Delayed
+1552	2552	2026-09-18	4	112	4	20	2026-09-18 13:44:00-07	2026-09-18 15:15:00-07	2026-09-18 15:25:00-07	2026-09-18 16:51:00-07	Delayed
+1553	2553	2026-09-19	5	113	11	28	2026-09-19 14:01:00-07	2026-09-19 15:45:00-07	2026-09-19 15:49:00-07	2026-09-19 17:28:00-07	Delayed
+1554	2554	2026-09-20	6	114	18	6	2026-09-20 14:18:00-07	2026-09-20 16:15:00-07	2026-09-20 16:13:00-07	2026-09-20 18:05:00-07	Delayed
+1555	2555	2026-09-21	7	115	25	14	2026-09-21 14:35:00-07	2026-09-21 16:45:00-07	2026-09-21 16:37:00-07	2026-09-21 18:42:00-07	Delayed
+1556	2556	2026-09-22	8	116	2	22	2026-09-22 14:52:00-07	2026-09-22 17:15:00-07	2026-09-22 17:01:00-07	2026-09-22 19:19:00-07	Delayed
+1557	2557	2026-09-23	9	117	9	30	2026-09-23 15:09:00-07	2026-09-23 17:45:00-07	2026-09-23 17:25:00-07	2026-09-23 19:56:00-07	Delayed
+1558	2558	2026-09-24	10	118	16	8	2026-09-24 15:26:00-07	2026-09-24 18:15:00-07	2026-09-24 17:49:00-07	2026-09-24 20:33:00-07	Delayed
+1559	2559	2026-09-25	11	119	23	16	2026-09-25 15:43:00-07	2026-09-25 18:45:00-07	2026-09-25 18:13:00-07	2026-09-25 21:10:00-07	Delayed
+1560	2560	2026-09-26	12	120	30	24	2026-09-26 16:00:00-07	2026-09-26 19:15:00-07	2026-09-26 18:37:00-07	2026-09-26 21:47:00-07	Delayed
+1561	2561	2026-09-27	1	121	7	2	2026-09-27 16:17:00-07	2026-09-27 19:45:00-07	2026-09-27 19:01:00-07	2026-09-27 22:24:00-07	Delayed
+1562	2562	2026-09-28	2	122	14	10	2026-09-28 16:34:00-07	2026-09-28 20:15:00-07	2026-09-28 19:25:00-07	2026-09-28 23:01:00-07	Delayed
+1563	2563	2026-09-29	3	123	21	18	2026-09-29 16:51:00-07	2026-09-29 20:45:00-07	2026-09-29 16:55:00-07	2026-09-29 20:43:00-07	On Time
+1564	2564	2026-09-30	4	124	28	26	2026-09-30 17:08:00-07	2026-09-30 21:15:00-07	2026-09-30 17:13:00-07	2026-09-30 21:14:00-07	On Time
+1565	2565	2026-07-01	5	125	5	4	2026-07-01 17:25:00-07	2026-07-01 21:45:00-07	2026-07-01 17:31:00-07	2026-07-01 21:45:00-07	On Time
+1566	2566	2026-07-02	6	126	12	13	2026-07-02 17:42:00-07	2026-07-02 22:15:00-07	2026-07-02 17:49:00-07	2026-07-02 22:16:00-07	On Time
+1567	2567	2026-07-03	7	127	19	21	2026-07-03 17:59:00-07	2026-07-03 22:45:00-07	2026-07-03 18:07:00-07	2026-07-03 22:47:00-07	On Time
+1568	2568	2026-07-04	8	128	26	29	2026-07-04 18:16:00-07	2026-07-04 23:15:00-07	2026-07-04 18:25:00-07	2026-07-04 23:18:00-07	On Time
+1569	2569	2026-07-05	9	129	3	7	2026-07-05 18:33:00-07	2026-07-05 23:45:00-07	2026-07-05 18:43:00-07	2026-07-05 23:49:00-07	On Time
+1570	2570	2026-07-06	10	130	10	15	2026-07-06 18:50:00-07	2026-07-06 20:15:00-07	2026-07-06 19:01:00-07	2026-07-06 20:20:00-07	On Time
+1571	2571	2026-07-07	11	131	17	23	2026-07-07 19:07:00-07	2026-07-07 20:45:00-07	2026-07-07 19:19:00-07	2026-07-07 20:51:00-07	On Time
+1572	2572	2026-07-08	12	132	24	1	2026-07-08 19:24:00-07	2026-07-08 21:15:00-07	2026-07-08 19:37:00-07	2026-07-08 21:22:00-07	On Time
+1573	2573	2026-07-09	1	133	1	9	2026-07-09 19:41:00-07	2026-07-09 21:45:00-07	2026-07-09 19:55:00-07	2026-07-09 21:53:00-07	On Time
+1574	2574	2026-07-10	2	134	8	17	2026-07-10 19:58:00-07	2026-07-10 22:15:00-07	2026-07-10 20:13:00-07	2026-07-10 22:24:00-07	On Time
+1575	2575	2026-07-11	3	135	15	25	2026-07-11 20:15:00-07	2026-07-11 22:45:00-07	\N	\N	Cancelled
+1576	2576	2026-07-12	4	136	22	3	2026-07-12 20:32:00-07	2026-07-12 23:15:00-07	2026-07-12 20:28:00-07	2026-07-12 23:26:00-07	On Time
+1577	2577	2026-07-13	5	137	29	11	2026-07-13 20:49:00-07	2026-07-13 23:45:00-07	2026-07-13 20:46:00-07	2026-07-13 23:57:00-07	On Time
+1578	2578	2026-07-14	6	138	6	19	2026-07-14 21:06:00-07	2026-07-15 00:15:00-07	2026-07-14 21:04:00-07	2026-07-15 00:28:00-07	On Time
+1579	2579	2026-07-15	7	139	13	27	2026-07-15 21:23:00-07	2026-07-16 00:45:00-07	2026-07-15 21:22:00-07	2026-07-16 00:59:00-07	On Time
+1580	2580	2026-07-16	8	140	20	5	2026-07-16 21:40:00-07	2026-07-17 01:15:00-07	2026-07-16 21:40:00-07	2026-07-17 01:30:00-07	On Time
+1581	2581	2026-07-17	9	141	27	13	2026-07-17 21:57:00-07	2026-07-18 01:45:00-07	2026-07-17 21:58:00-07	2026-07-18 01:30:00-07	On Time
+1582	2582	2026-07-18	10	142	4	21	2026-07-18 22:14:00-07	2026-07-19 02:15:00-07	2026-07-18 22:16:00-07	2026-07-19 02:01:00-07	On Time
+1583	2583	2026-07-19	11	143	11	29	2026-07-19 22:31:00-07	2026-07-20 02:45:00-07	2026-07-19 22:34:00-07	2026-07-20 02:32:00-07	On Time
+1584	2584	2026-07-20	12	144	18	7	2026-07-20 22:48:00-07	2026-07-21 03:15:00-07	2026-07-20 22:52:00-07	2026-07-21 03:03:00-07	On Time
+1585	2585	2026-07-21	1	145	25	15	2026-07-21 23:05:00-07	2026-07-22 03:45:00-07	2026-07-21 23:10:00-07	2026-07-22 03:34:00-07	On Time
+1586	2586	2026-07-22	2	146	2	23	2026-07-22 23:22:00-07	2026-07-23 04:15:00-07	2026-07-22 23:28:00-07	2026-07-23 04:05:00-07	On Time
+1587	2587	2026-07-23	3	147	9	1	2026-07-23 23:39:00-07	2026-07-24 04:45:00-07	2026-07-23 23:46:00-07	2026-07-24 04:36:00-07	On Time
+1588	2588	2026-07-24	4	148	16	9	2026-07-24 23:56:00-07	2026-07-25 01:15:00-07	2026-07-25 00:04:00-07	2026-07-25 01:07:00-07	On Time
+1589	2589	2026-07-25	5	149	23	17	2026-07-25 06:13:00-07	2026-07-25 07:45:00-07	2026-07-25 06:22:00-07	2026-07-25 07:38:00-07	On Time
+1590	2590	2026-07-26	6	150	30	25	2026-07-26 06:30:00-07	2026-07-26 08:15:00-07	2026-07-26 06:40:00-07	2026-07-26 08:09:00-07	On Time
+1591	2591	2026-07-27	7	151	7	3	2026-07-27 06:47:00-07	2026-07-27 08:45:00-07	2026-07-27 06:58:00-07	2026-07-27 08:40:00-07	On Time
+1592	2592	2026-07-28	8	152	14	11	2026-07-28 07:04:00-07	2026-07-28 09:15:00-07	2026-07-28 07:16:00-07	2026-07-28 09:11:00-07	On Time
+1593	2593	2026-07-29	9	153	21	19	2026-07-29 07:21:00-07	2026-07-29 09:45:00-07	2026-07-29 07:34:00-07	2026-07-29 09:42:00-07	On Time
+1594	2594	2026-07-30	10	154	28	27	2026-07-30 07:38:00-07	2026-07-30 10:15:00-07	2026-07-30 07:52:00-07	2026-07-30 10:13:00-07	On Time
+1595	2595	2026-07-31	11	155	5	6	2026-07-31 07:55:00-07	2026-07-31 10:45:00-07	2026-07-31 08:10:00-07	2026-07-31 10:44:00-07	On Time
+1596	2596	2026-08-01	12	156	12	14	2026-08-01 08:12:00-07	2026-08-01 11:15:00-07	2026-08-01 08:07:00-07	2026-08-01 11:15:00-07	On Time
+1597	2597	2026-08-02	1	157	19	22	2026-08-02 08:29:00-07	2026-08-02 11:45:00-07	2026-08-02 08:25:00-07	2026-08-02 11:46:00-07	On Time
+1598	2598	2026-08-03	2	158	26	30	2026-08-03 08:46:00-07	2026-08-03 12:15:00-07	2026-08-03 08:43:00-07	2026-08-03 12:17:00-07	On Time
+1599	2599	2026-08-04	3	159	3	8	2026-08-04 09:03:00-07	2026-08-04 12:45:00-07	2026-08-04 09:01:00-07	2026-08-04 12:48:00-07	On Time
+1600	2600	2026-08-05	4	160	10	16	2026-08-05 09:20:00-07	2026-08-05 13:15:00-07	\N	\N	Cancelled
+1601	2601	2026-08-06	5	161	17	24	2026-08-06 09:37:00-07	2026-08-06 13:45:00-07	2026-08-06 09:37:00-07	2026-08-06 13:50:00-07	On Time
+1602	2602	2026-08-07	6	162	24	2	2026-08-07 09:54:00-07	2026-08-07 14:15:00-07	2026-08-07 09:55:00-07	2026-08-07 14:21:00-07	On Time
+1603	2603	2026-08-08	7	163	1	10	2026-08-08 10:11:00-07	2026-08-08 14:45:00-07	2026-08-08 10:13:00-07	2026-08-08 14:52:00-07	On Time
+1604	2604	2026-08-09	8	164	8	18	2026-08-09 10:28:00-07	2026-08-09 15:15:00-07	2026-08-09 10:31:00-07	2026-08-09 15:23:00-07	On Time
+1605	2605	2026-08-10	9	165	15	26	2026-08-10 10:45:00-07	2026-08-10 15:45:00-07	2026-08-10 10:49:00-07	2026-08-10 15:54:00-07	On Time
+1606	2606	2026-08-11	10	166	22	4	2026-08-11 11:02:00-07	2026-08-11 16:15:00-07	2026-08-11 11:07:00-07	2026-08-11 16:25:00-07	On Time
+1607	2607	2026-08-12	11	167	29	12	2026-08-12 11:19:00-07	2026-08-12 12:45:00-07	2026-08-12 11:25:00-07	2026-08-12 12:56:00-07	On Time
+1608	2608	2026-08-13	12	168	6	20	2026-08-13 11:36:00-07	2026-08-13 13:15:00-07	2026-08-13 11:43:00-07	2026-08-13 13:27:00-07	On Time
+1609	2609	2026-08-14	1	169	13	28	2026-08-14 11:53:00-07	2026-08-14 13:45:00-07	2026-08-14 12:01:00-07	2026-08-14 13:58:00-07	On Time
+1610	2610	2026-08-15	2	170	20	6	2026-08-15 12:10:00-07	2026-08-15 14:15:00-07	2026-08-15 12:19:00-07	2026-08-15 14:29:00-07	On Time
+1611	2611	2026-08-16	3	171	27	14	2026-08-16 12:27:00-07	2026-08-16 14:45:00-07	2026-08-16 12:37:00-07	2026-08-16 15:00:00-07	On Time
+1612	2612	2026-08-17	4	172	4	22	2026-08-17 12:44:00-07	2026-08-17 15:15:00-07	2026-08-17 12:55:00-07	2026-08-17 15:00:00-07	On Time
+1613	2613	2026-08-18	5	173	11	30	2026-08-18 13:01:00-07	2026-08-18 15:45:00-07	2026-08-18 13:13:00-07	2026-08-18 15:31:00-07	On Time
+1614	2614	2026-08-19	6	174	18	8	2026-08-19 13:18:00-07	2026-08-19 16:15:00-07	2026-08-19 13:31:00-07	2026-08-19 16:02:00-07	On Time
+1615	2615	2026-08-20	7	175	25	16	2026-08-20 13:35:00-07	2026-08-20 16:45:00-07	2026-08-20 13:49:00-07	2026-08-20 16:33:00-07	On Time
+1616	2616	2026-08-21	8	176	2	24	2026-08-21 13:52:00-07	2026-08-21 17:15:00-07	2026-08-21 14:07:00-07	2026-08-21 17:04:00-07	On Time
+1617	2617	2026-08-22	9	177	9	2	2026-08-22 14:09:00-07	2026-08-22 17:45:00-07	2026-08-22 14:04:00-07	2026-08-22 17:35:00-07	On Time
+1618	2618	2026-08-23	10	178	16	10	2026-08-23 14:26:00-07	2026-08-23 18:15:00-07	2026-08-23 14:22:00-07	2026-08-23 18:06:00-07	On Time
+1619	2619	2026-08-24	11	179	23	18	2026-08-24 14:43:00-07	2026-08-24 18:45:00-07	2026-08-24 14:40:00-07	2026-08-24 18:37:00-07	On Time
+1620	2620	2026-08-25	12	180	30	26	2026-08-25 15:00:00-07	2026-08-25 19:15:00-07	2026-08-25 14:58:00-07	2026-08-25 19:08:00-07	On Time
+1621	2621	2026-08-26	1	181	7	4	2026-08-26 15:17:00-07	2026-08-26 19:45:00-07	2026-08-26 15:16:00-07	2026-08-26 19:39:00-07	On Time
+1622	2622	2026-08-27	2	182	14	12	2026-08-27 15:34:00-07	2026-08-27 20:15:00-07	2026-08-27 15:34:00-07	2026-08-27 20:10:00-07	On Time
+1623	2623	2026-08-28	3	183	21	20	2026-08-28 15:51:00-07	2026-08-28 20:45:00-07	2026-08-28 15:52:00-07	2026-08-28 20:41:00-07	On Time
+1624	2624	2026-08-29	4	184	28	29	2026-08-29 16:08:00-07	2026-08-29 21:15:00-07	2026-08-29 16:10:00-07	2026-08-29 21:12:00-07	On Time
+1625	2625	2026-08-30	5	185	5	7	2026-08-30 16:25:00-07	2026-08-30 17:45:00-07	\N	\N	Cancelled
+1626	2626	2026-08-31	6	186	12	15	2026-08-31 16:42:00-07	2026-08-31 18:15:00-07	2026-08-31 16:46:00-07	2026-08-31 18:14:00-07	On Time
+1627	2627	2026-09-01	7	187	19	23	2026-09-01 16:59:00-07	2026-09-01 18:45:00-07	2026-09-01 17:04:00-07	2026-09-01 18:45:00-07	On Time
+1628	2628	2026-09-02	8	188	26	1	2026-09-02 17:16:00-07	2026-09-02 19:15:00-07	2026-09-02 17:22:00-07	2026-09-02 19:16:00-07	On Time
+1629	2629	2026-09-03	9	189	3	9	2026-09-03 17:33:00-07	2026-09-03 19:45:00-07	2026-09-03 17:40:00-07	2026-09-03 19:47:00-07	On Time
+1630	2630	2026-09-04	10	190	10	17	2026-09-04 17:50:00-07	2026-09-04 20:15:00-07	2026-09-04 17:58:00-07	2026-09-04 20:18:00-07	On Time
+1631	2631	2026-09-05	11	191	17	25	2026-09-05 18:07:00-07	2026-09-05 20:45:00-07	2026-09-05 18:16:00-07	2026-09-05 20:49:00-07	On Time
+1632	2632	2026-09-06	12	192	24	3	2026-09-06 18:24:00-07	2026-09-06 21:15:00-07	2026-09-06 18:34:00-07	2026-09-06 21:20:00-07	On Time
+1633	2633	2026-09-07	1	193	1	11	2026-09-07 18:41:00-07	2026-09-07 21:45:00-07	2026-09-07 18:52:00-07	2026-09-07 21:51:00-07	On Time
+1634	2634	2026-09-08	2	194	8	19	2026-09-08 18:58:00-07	2026-09-08 22:15:00-07	2026-09-08 19:10:00-07	2026-09-08 22:22:00-07	On Time
+1635	2635	2026-09-09	3	195	15	27	2026-09-09 19:15:00-07	2026-09-09 22:45:00-07	2026-09-09 19:28:00-07	2026-09-09 22:53:00-07	On Time
+1636	2636	2026-09-10	4	196	22	5	2026-09-10 19:32:00-07	2026-09-10 23:15:00-07	2026-09-10 19:46:00-07	2026-09-10 23:24:00-07	On Time
+1637	2637	2026-09-11	5	197	29	13	2026-09-11 19:49:00-07	2026-09-11 23:45:00-07	2026-09-11 20:04:00-07	2026-09-11 23:55:00-07	On Time
+1638	2638	2026-09-12	6	198	6	21	2026-09-12 20:06:00-07	2026-09-13 00:15:00-07	2026-09-12 20:01:00-07	2026-09-13 00:26:00-07	On Time
+1639	2639	2026-09-13	7	199	13	29	2026-09-13 20:23:00-07	2026-09-14 00:45:00-07	2026-09-13 20:19:00-07	2026-09-14 00:57:00-07	On Time
+1640	2640	2026-09-14	8	200	20	7	2026-09-14 20:40:00-07	2026-09-15 01:15:00-07	2026-09-14 20:37:00-07	2026-09-15 01:28:00-07	On Time
+1641	2641	2026-09-15	9	201	27	15	2026-09-15 20:57:00-07	2026-09-16 01:45:00-07	2026-09-15 20:55:00-07	2026-09-16 01:59:00-07	On Time
+1642	2642	2026-09-16	10	202	4	23	2026-09-16 21:14:00-07	2026-09-17 02:15:00-07	2026-09-16 21:13:00-07	2026-09-17 02:30:00-07	On Time
+1643	2643	2026-09-17	11	203	11	1	2026-09-17 21:31:00-07	2026-09-18 02:45:00-07	2026-09-17 21:31:00-07	2026-09-18 02:30:00-07	On Time
+1644	2644	2026-09-18	12	204	18	9	2026-09-18 21:48:00-07	2026-09-18 23:15:00-07	2026-09-18 21:49:00-07	2026-09-18 23:01:00-07	On Time
+1645	2645	2026-09-19	1	205	25	17	2026-09-19 22:05:00-07	2026-09-19 23:45:00-07	2026-09-19 22:07:00-07	2026-09-19 23:32:00-07	On Time
+1646	2646	2026-09-20	2	206	2	25	2026-09-20 22:22:00-07	2026-09-21 00:15:00-07	2026-09-20 22:25:00-07	2026-09-21 00:03:00-07	On Time
+1647	2647	2026-09-21	3	207	9	3	2026-09-21 22:39:00-07	2026-09-22 00:45:00-07	2026-09-21 22:43:00-07	2026-09-22 00:34:00-07	On Time
+1648	2648	2026-09-22	4	208	16	11	2026-09-22 22:56:00-07	2026-09-23 01:15:00-07	2026-09-22 23:01:00-07	2026-09-23 01:05:00-07	On Time
+1649	2649	2026-09-23	5	209	23	19	2026-09-23 23:13:00-07	2026-09-24 01:45:00-07	2026-09-23 23:19:00-07	2026-09-24 01:36:00-07	On Time
+1650	2650	2026-09-24	6	210	30	27	2026-09-24 23:30:00-07	2026-09-25 02:15:00-07	\N	\N	Cancelled
+1651	2651	2026-09-25	7	211	7	5	2026-09-25 23:47:00-07	2026-09-26 02:45:00-07	2026-09-25 23:55:00-07	2026-09-26 02:38:00-07	On Time
+1652	2652	2026-09-26	8	212	14	13	2026-09-26 06:04:00-07	2026-09-26 09:15:00-07	2026-09-26 06:13:00-07	2026-09-26 09:09:00-07	On Time
+1653	2653	2026-09-27	9	213	21	22	2026-09-27 06:21:00-07	2026-09-27 09:45:00-07	2026-09-27 06:31:00-07	2026-09-27 09:40:00-07	On Time
+1654	2654	2026-09-28	10	214	28	30	2026-09-28 06:38:00-07	2026-09-28 10:15:00-07	2026-09-28 06:49:00-07	2026-09-28 10:11:00-07	On Time
+1655	2655	2026-09-29	11	215	5	8	2026-09-29 06:55:00-07	2026-09-29 10:45:00-07	2026-09-29 07:07:00-07	2026-09-29 10:42:00-07	On Time
+1656	2656	2026-09-30	12	216	12	16	2026-09-30 07:12:00-07	2026-09-30 11:15:00-07	2026-09-30 07:25:00-07	2026-09-30 11:13:00-07	On Time
+1657	2657	2026-07-01	1	217	19	24	2026-07-01 07:29:00-07	2026-07-01 11:45:00-07	2026-07-01 07:43:00-07	2026-07-01 11:44:00-07	On Time
+1658	2658	2026-07-02	2	218	26	2	2026-07-02 07:46:00-07	2026-07-02 12:15:00-07	2026-07-02 08:01:00-07	2026-07-02 12:15:00-07	On Time
+1659	2659	2026-07-03	3	219	3	10	2026-07-03 08:03:00-07	2026-07-03 12:45:00-07	2026-07-03 07:58:00-07	2026-07-03 12:46:00-07	On Time
+1660	2660	2026-07-04	4	220	10	18	2026-07-04 08:20:00-07	2026-07-04 13:15:00-07	2026-07-04 08:16:00-07	2026-07-04 13:17:00-07	On Time
+1661	2661	2026-07-05	5	221	17	26	2026-07-05 08:37:00-07	2026-07-05 13:45:00-07	2026-07-05 08:34:00-07	2026-07-05 13:48:00-07	On Time
+1662	2662	2026-07-06	6	222	24	4	2026-07-06 08:54:00-07	2026-07-06 10:15:00-07	2026-07-06 08:52:00-07	2026-07-06 10:19:00-07	On Time
+1663	2663	2026-07-07	7	223	1	12	2026-07-07 09:11:00-07	2026-07-07 10:45:00-07	2026-07-07 09:10:00-07	2026-07-07 10:50:00-07	On Time
+1664	2664	2026-07-08	8	224	8	20	2026-07-08 09:28:00-07	2026-07-08 11:15:00-07	2026-07-08 09:28:00-07	2026-07-08 11:21:00-07	On Time
+1665	2665	2026-07-09	9	225	15	28	2026-07-09 09:45:00-07	2026-07-09 11:45:00-07	2026-07-09 09:46:00-07	2026-07-09 11:52:00-07	On Time
+1666	2666	2026-07-10	10	226	22	6	2026-07-10 10:02:00-07	2026-07-10 12:15:00-07	2026-07-10 10:04:00-07	2026-07-10 12:23:00-07	On Time
+1667	2667	2026-07-11	11	227	29	14	2026-07-11 10:19:00-07	2026-07-11 12:45:00-07	2026-07-11 10:22:00-07	2026-07-11 12:54:00-07	On Time
+1668	2668	2026-07-12	12	228	6	22	2026-07-12 10:36:00-07	2026-07-12 13:15:00-07	2026-07-12 10:40:00-07	2026-07-12 13:25:00-07	On Time
+1669	2669	2026-07-13	1	229	13	30	2026-07-13 10:53:00-07	2026-07-13 13:45:00-07	2026-07-13 10:58:00-07	2026-07-13 13:56:00-07	On Time
+1670	2670	2026-07-14	2	230	20	8	2026-07-14 11:10:00-07	2026-07-14 14:15:00-07	2026-07-14 11:16:00-07	2026-07-14 14:27:00-07	On Time
+1671	2671	2026-07-15	3	231	27	16	2026-07-15 11:27:00-07	2026-07-15 14:45:00-07	2026-07-15 11:34:00-07	2026-07-15 14:58:00-07	On Time
+1672	2672	2026-07-16	4	232	4	24	2026-07-16 11:44:00-07	2026-07-16 15:15:00-07	2026-07-16 11:52:00-07	2026-07-16 15:29:00-07	On Time
+1673	2673	2026-07-17	5	233	11	2	2026-07-17 12:01:00-07	2026-07-17 15:45:00-07	2026-07-17 12:10:00-07	2026-07-17 16:00:00-07	On Time
+1674	2674	2026-07-18	6	234	18	10	2026-07-18 12:18:00-07	2026-07-18 16:15:00-07	2026-07-18 12:28:00-07	2026-07-18 16:00:00-07	On Time
+1675	2675	2026-07-19	7	235	25	18	2026-07-19 12:35:00-07	2026-07-19 16:45:00-07	\N	\N	Cancelled
+1676	2676	2026-07-20	8	236	2	26	2026-07-20 12:52:00-07	2026-07-20 17:15:00-07	2026-07-20 13:04:00-07	2026-07-20 17:02:00-07	On Time
+1677	2677	2026-07-21	9	237	9	4	2026-07-21 13:09:00-07	2026-07-21 17:45:00-07	2026-07-21 13:22:00-07	2026-07-21 17:33:00-07	On Time
+1678	2678	2026-07-22	10	238	16	12	2026-07-22 13:26:00-07	2026-07-22 18:15:00-07	2026-07-22 13:40:00-07	2026-07-22 18:04:00-07	On Time
+1679	2679	2026-07-23	11	239	23	20	2026-07-23 13:43:00-07	2026-07-23 18:45:00-07	2026-07-23 13:58:00-07	2026-07-23 18:35:00-07	On Time
+1680	2680	2026-07-24	12	240	30	28	2026-07-24 14:00:00-07	2026-07-24 15:15:00-07	2026-07-24 13:55:00-07	2026-07-24 15:06:00-07	On Time
+1681	2681	2026-07-25	1	1	7	6	2026-07-25 14:17:00-07	2026-07-25 15:45:00-07	2026-07-25 14:13:00-07	2026-07-25 15:37:00-07	On Time
+1682	2682	2026-07-26	2	2	14	15	2026-07-26 14:34:00-07	2026-07-26 16:15:00-07	2026-07-26 14:31:00-07	2026-07-26 16:08:00-07	On Time
+1683	2683	2026-07-27	3	3	21	23	2026-07-27 14:51:00-07	2026-07-27 16:45:00-07	2026-07-27 14:49:00-07	2026-07-27 16:39:00-07	On Time
+1684	2684	2026-07-28	4	4	28	1	2026-07-28 15:08:00-07	2026-07-28 17:15:00-07	2026-07-28 15:07:00-07	2026-07-28 17:10:00-07	On Time
+1685	2685	2026-07-29	5	5	5	9	2026-07-29 15:25:00-07	2026-07-29 17:45:00-07	2026-07-29 15:25:00-07	2026-07-29 17:41:00-07	On Time
+1686	2686	2026-07-30	6	6	12	17	2026-07-30 15:42:00-07	2026-07-30 18:15:00-07	2026-07-30 15:43:00-07	2026-07-30 18:12:00-07	On Time
+1687	2687	2026-07-31	7	7	19	25	2026-07-31 15:59:00-07	2026-07-31 18:45:00-07	2026-07-31 16:01:00-07	2026-07-31 18:43:00-07	On Time
+1688	2688	2026-08-01	8	8	26	3	2026-08-01 16:16:00-07	2026-08-01 19:15:00-07	2026-08-01 16:19:00-07	2026-08-01 19:14:00-07	On Time
+1689	2689	2026-08-02	9	9	3	11	2026-08-02 16:33:00-07	2026-08-02 19:45:00-07	2026-08-02 16:37:00-07	2026-08-02 19:45:00-07	On Time
+1690	2690	2026-08-03	10	10	10	19	2026-08-03 16:50:00-07	2026-08-03 20:15:00-07	2026-08-03 16:55:00-07	2026-08-03 20:16:00-07	On Time
+1691	2691	2026-08-04	11	11	17	27	2026-08-04 17:07:00-07	2026-08-04 20:45:00-07	2026-08-04 17:13:00-07	2026-08-04 20:47:00-07	On Time
+1692	2692	2026-08-05	12	12	24	5	2026-08-05 17:24:00-07	2026-08-05 21:15:00-07	2026-08-05 17:31:00-07	2026-08-05 21:18:00-07	On Time
+1693	2693	2026-08-06	1	13	1	13	2026-08-06 17:41:00-07	2026-08-06 21:45:00-07	2026-08-06 17:49:00-07	2026-08-06 21:49:00-07	On Time
+1694	2694	2026-08-07	2	14	8	21	2026-08-07 17:58:00-07	2026-08-07 22:15:00-07	2026-08-07 18:07:00-07	2026-08-07 22:20:00-07	On Time
+1695	2695	2026-08-08	3	15	15	29	2026-08-08 18:15:00-07	2026-08-08 22:45:00-07	2026-08-08 18:25:00-07	2026-08-08 22:51:00-07	On Time
+1696	2696	2026-08-09	4	16	22	7	2026-08-09 18:32:00-07	2026-08-09 23:15:00-07	2026-08-09 18:43:00-07	2026-08-09 23:22:00-07	On Time
+1697	2697	2026-08-10	5	17	29	15	2026-08-10 18:49:00-07	2026-08-10 23:45:00-07	2026-08-10 19:01:00-07	2026-08-10 23:53:00-07	On Time
+1698	2698	2026-08-11	6	18	6	23	2026-08-11 19:06:00-07	2026-08-12 00:15:00-07	2026-08-11 19:19:00-07	2026-08-12 00:24:00-07	On Time
+1699	2699	2026-08-12	7	19	13	1	2026-08-12 19:23:00-07	2026-08-12 20:45:00-07	2026-08-12 19:37:00-07	2026-08-12 20:55:00-07	On Time
+1700	2700	2026-08-13	8	20	20	9	2026-08-13 19:40:00-07	2026-08-13 21:15:00-07	\N	\N	Cancelled
+1701	2701	2026-08-14	9	21	27	17	2026-08-14 19:57:00-07	2026-08-14 21:45:00-07	2026-08-14 19:52:00-07	2026-08-14 21:57:00-07	On Time
+1702	2702	2026-08-15	10	22	4	25	2026-08-15 20:14:00-07	2026-08-15 22:15:00-07	2026-08-15 20:10:00-07	2026-08-15 22:28:00-07	On Time
+1703	2703	2026-08-16	11	23	11	3	2026-08-16 20:31:00-07	2026-08-16 22:45:00-07	2026-08-16 20:28:00-07	2026-08-16 22:59:00-07	On Time
+1704	2704	2026-08-17	12	24	18	11	2026-08-17 20:48:00-07	2026-08-17 23:15:00-07	2026-08-17 20:46:00-07	2026-08-17 23:30:00-07	On Time
+1705	2705	2026-08-18	1	25	25	19	2026-08-18 21:05:00-07	2026-08-18 23:45:00-07	2026-08-18 21:04:00-07	2026-08-18 23:30:00-07	On Time
+1706	2706	2026-08-19	2	26	2	27	2026-08-19 21:22:00-07	2026-08-20 00:15:00-07	2026-08-19 21:22:00-07	2026-08-20 00:01:00-07	On Time
+1707	2707	2026-08-20	3	27	9	5	2026-08-20 21:39:00-07	2026-08-21 00:45:00-07	2026-08-20 21:40:00-07	2026-08-21 00:32:00-07	On Time
+1708	2708	2026-08-21	4	28	16	13	2026-08-21 21:56:00-07	2026-08-22 01:15:00-07	2026-08-21 21:58:00-07	2026-08-22 01:03:00-07	On Time
+1709	2709	2026-08-22	5	29	23	21	2026-08-22 22:13:00-07	2026-08-23 01:45:00-07	2026-08-22 22:16:00-07	2026-08-23 01:34:00-07	On Time
+1710	2710	2026-08-23	6	30	30	29	2026-08-23 22:30:00-07	2026-08-24 02:15:00-07	2026-08-23 22:34:00-07	2026-08-24 02:05:00-07	On Time
+1711	2711	2026-08-24	7	31	7	8	2026-08-24 22:47:00-07	2026-08-25 02:45:00-07	2026-08-24 22:52:00-07	2026-08-25 02:36:00-07	On Time
+1712	2712	2026-08-25	8	32	14	16	2026-08-25 23:04:00-07	2026-08-26 03:15:00-07	2026-08-25 23:10:00-07	2026-08-26 03:07:00-07	On Time
+1713	2713	2026-08-26	9	33	21	24	2026-08-26 23:21:00-07	2026-08-27 03:45:00-07	2026-08-26 23:28:00-07	2026-08-27 03:38:00-07	On Time
+1714	2714	2026-08-27	10	34	28	2	2026-08-27 23:38:00-07	2026-08-28 04:15:00-07	2026-08-27 23:46:00-07	2026-08-28 04:09:00-07	On Time
+1715	2715	2026-08-28	11	35	5	10	2026-08-28 23:55:00-07	2026-08-29 04:45:00-07	2026-08-29 00:04:00-07	2026-08-29 04:40:00-07	On Time
+1716	2716	2026-08-29	12	36	12	18	2026-08-29 06:12:00-07	2026-08-29 11:15:00-07	2026-08-29 06:22:00-07	2026-08-29 11:11:00-07	On Time
+1717	2717	2026-08-30	1	37	19	26	2026-08-30 06:29:00-07	2026-08-30 07:45:00-07	2026-08-30 06:40:00-07	2026-08-30 07:42:00-07	On Time
+1718	2718	2026-08-31	2	38	26	4	2026-08-31 06:46:00-07	2026-08-31 08:15:00-07	2026-08-31 06:58:00-07	2026-08-31 08:13:00-07	On Time
+1719	2719	2026-09-01	3	39	3	12	2026-09-01 07:03:00-07	2026-09-01 08:45:00-07	2026-09-01 07:16:00-07	2026-09-01 08:44:00-07	On Time
+1720	2720	2026-09-02	4	40	10	20	2026-09-02 07:20:00-07	2026-09-02 09:15:00-07	2026-09-02 07:34:00-07	2026-09-02 09:15:00-07	On Time
+1721	2721	2026-09-03	5	41	17	28	2026-09-03 07:37:00-07	2026-09-03 09:45:00-07	2026-09-03 07:52:00-07	2026-09-03 09:46:00-07	On Time
+1722	2722	2026-09-04	6	42	24	6	2026-09-04 07:54:00-07	2026-09-04 10:15:00-07	2026-09-04 07:49:00-07	2026-09-04 10:17:00-07	On Time
+1723	2723	2026-09-05	7	43	1	14	2026-09-05 08:11:00-07	2026-09-05 10:45:00-07	2026-09-05 08:07:00-07	2026-09-05 10:48:00-07	On Time
+1724	2724	2026-09-06	8	44	8	22	2026-09-06 08:28:00-07	2026-09-06 11:15:00-07	2026-09-06 08:25:00-07	2026-09-06 11:19:00-07	On Time
+1725	2725	2026-09-07	9	45	15	30	2026-09-07 08:45:00-07	2026-09-07 11:45:00-07	\N	\N	Cancelled
+1726	2726	2026-09-08	10	46	22	8	2026-09-08 09:02:00-07	2026-09-08 12:15:00-07	2026-09-08 09:01:00-07	2026-09-08 12:21:00-07	On Time
+1727	2727	2026-09-09	11	47	29	16	2026-09-09 09:19:00-07	2026-09-09 12:45:00-07	2026-09-09 09:19:00-07	2026-09-09 12:52:00-07	On Time
+1728	2728	2026-09-10	12	48	6	24	2026-09-10 09:36:00-07	2026-09-10 13:15:00-07	2026-09-10 09:37:00-07	2026-09-10 13:23:00-07	On Time
+1729	2729	2026-09-11	1	49	13	2	2026-09-11 09:53:00-07	2026-09-11 13:45:00-07	2026-09-11 09:55:00-07	2026-09-11 13:54:00-07	On Time
+1730	2730	2026-09-12	2	50	20	10	2026-09-12 10:10:00-07	2026-09-12 14:15:00-07	2026-09-12 10:13:00-07	2026-09-12 14:25:00-07	On Time
+1731	2731	2026-09-13	3	51	27	18	2026-09-13 10:27:00-07	2026-09-13 14:45:00-07	2026-09-13 10:31:00-07	2026-09-13 14:56:00-07	On Time
+1732	2732	2026-09-14	4	52	4	26	2026-09-14 10:44:00-07	2026-09-14 15:15:00-07	2026-09-14 10:49:00-07	2026-09-14 15:27:00-07	On Time
+1733	2733	2026-09-15	5	53	11	4	2026-09-15 11:01:00-07	2026-09-15 15:45:00-07	2026-09-15 11:07:00-07	2026-09-15 15:58:00-07	On Time
+1734	2734	2026-09-16	6	54	18	12	2026-09-16 11:18:00-07	2026-09-16 16:15:00-07	2026-09-16 11:25:00-07	2026-09-16 16:29:00-07	On Time
+1735	2735	2026-09-17	7	55	25	20	2026-09-17 11:35:00-07	2026-09-17 16:45:00-07	2026-09-17 11:43:00-07	2026-09-17 17:00:00-07	On Time
+1736	2736	2026-09-18	8	56	2	28	2026-09-18 11:52:00-07	2026-09-18 13:15:00-07	2026-09-18 12:01:00-07	2026-09-18 13:00:00-07	On Time
+1737	2737	2026-09-19	9	57	9	6	2026-09-19 12:09:00-07	2026-09-19 13:45:00-07	2026-09-19 12:19:00-07	2026-09-19 13:31:00-07	On Time
+1738	2738	2026-09-20	10	58	16	14	2026-09-20 12:26:00-07	2026-09-20 14:15:00-07	2026-09-20 12:37:00-07	2026-09-20 14:02:00-07	On Time
+1739	2739	2026-09-21	11	59	23	22	2026-09-21 12:43:00-07	2026-09-21 14:45:00-07	2026-09-21 12:55:00-07	2026-09-21 14:33:00-07	On Time
+1740	2740	2026-09-22	12	60	30	1	2026-09-22 13:00:00-07	2026-09-22 15:15:00-07	2026-09-22 13:13:00-07	2026-09-22 15:04:00-07	On Time
+1741	2741	2026-09-23	1	61	7	9	2026-09-23 13:17:00-07	2026-09-23 15:45:00-07	2026-09-23 13:31:00-07	2026-09-23 15:35:00-07	On Time
+1742	2742	2026-09-24	2	62	14	17	2026-09-24 13:34:00-07	2026-09-24 16:15:00-07	2026-09-24 13:49:00-07	2026-09-24 16:06:00-07	On Time
+1743	2743	2026-09-25	3	63	21	25	2026-09-25 13:51:00-07	2026-09-25 16:45:00-07	2026-09-25 13:46:00-07	2026-09-25 16:37:00-07	On Time
+1744	2744	2026-09-26	4	64	28	3	2026-09-26 14:08:00-07	2026-09-26 17:15:00-07	2026-09-26 14:04:00-07	2026-09-26 17:08:00-07	On Time
+1745	2745	2026-09-27	5	65	5	11	2026-09-27 14:25:00-07	2026-09-27 17:45:00-07	2026-09-27 14:22:00-07	2026-09-27 17:39:00-07	On Time
+1746	2746	2026-09-28	6	66	12	19	2026-09-28 14:42:00-07	2026-09-28 18:15:00-07	2026-09-28 14:40:00-07	2026-09-28 18:10:00-07	On Time
+1747	2747	2026-09-29	7	67	19	27	2026-09-29 14:59:00-07	2026-09-29 18:45:00-07	2026-09-29 14:58:00-07	2026-09-29 18:41:00-07	On Time
+1748	2748	2026-09-30	8	68	26	5	2026-09-30 15:16:00-07	2026-09-30 19:15:00-07	2026-09-30 15:16:00-07	2026-09-30 19:12:00-07	On Time
+1749	2749	2026-07-01	9	69	3	13	2026-07-01 15:33:00-07	2026-07-01 19:45:00-07	2026-07-01 15:34:00-07	2026-07-01 19:43:00-07	On Time
+1750	2750	2026-07-02	10	70	10	21	2026-07-02 15:50:00-07	2026-07-02 20:15:00-07	\N	\N	Cancelled
+1751	2751	2026-07-03	11	71	17	29	2026-07-03 16:07:00-07	2026-07-03 20:45:00-07	2026-07-03 16:10:00-07	2026-07-03 20:45:00-07	On Time
+1752	2752	2026-07-04	12	72	24	7	2026-07-04 16:24:00-07	2026-07-04 21:15:00-07	2026-07-04 16:28:00-07	2026-07-04 21:16:00-07	On Time
+1753	2753	2026-07-05	1	73	1	15	2026-07-05 16:41:00-07	2026-07-05 21:45:00-07	2026-07-05 16:46:00-07	2026-07-05 21:47:00-07	On Time
+1754	2754	2026-07-06	2	74	8	23	2026-07-06 16:58:00-07	2026-07-06 18:15:00-07	2026-07-06 17:04:00-07	2026-07-06 18:18:00-07	On Time
+1755	2755	2026-07-07	3	75	15	1	2026-07-07 17:15:00-07	2026-07-07 18:45:00-07	2026-07-07 17:22:00-07	2026-07-07 18:49:00-07	On Time
+1756	2756	2026-07-08	4	76	22	9	2026-07-08 17:32:00-07	2026-07-08 19:15:00-07	2026-07-08 17:40:00-07	2026-07-08 19:20:00-07	On Time
+1757	2757	2026-07-09	5	77	29	17	2026-07-09 17:49:00-07	2026-07-09 19:45:00-07	2026-07-09 17:58:00-07	2026-07-09 19:51:00-07	On Time
+1758	2758	2026-07-10	6	78	6	25	2026-07-10 18:06:00-07	2026-07-10 20:15:00-07	2026-07-10 18:16:00-07	2026-07-10 20:22:00-07	On Time
+1759	2759	2026-07-11	7	79	13	3	2026-07-11 18:23:00-07	2026-07-11 20:45:00-07	2026-07-11 18:34:00-07	2026-07-11 20:53:00-07	On Time
+1760	2760	2026-07-12	8	80	20	11	2026-07-12 18:40:00-07	2026-07-12 21:15:00-07	2026-07-12 18:52:00-07	2026-07-12 21:24:00-07	On Time
+1761	2761	2026-07-13	9	81	27	19	2026-07-13 18:57:00-07	2026-07-13 21:45:00-07	2026-07-13 19:10:00-07	2026-07-13 21:55:00-07	On Time
+1762	2762	2026-07-14	10	82	4	27	2026-07-14 19:14:00-07	2026-07-14 22:15:00-07	2026-07-14 19:28:00-07	2026-07-14 22:26:00-07	On Time
+1763	2763	2026-07-15	11	83	11	5	2026-07-15 19:31:00-07	2026-07-15 22:45:00-07	2026-07-15 19:46:00-07	2026-07-15 22:57:00-07	On Time
+1764	2764	2026-07-16	12	84	18	13	2026-07-16 19:48:00-07	2026-07-16 23:15:00-07	2026-07-16 19:43:00-07	2026-07-16 23:28:00-07	On Time
+1765	2765	2026-07-17	1	85	25	21	2026-07-17 20:05:00-07	2026-07-17 23:45:00-07	2026-07-17 20:01:00-07	2026-07-17 23:59:00-07	On Time
+1766	2766	2026-07-18	2	86	2	29	2026-07-18 20:22:00-07	2026-07-19 00:15:00-07	2026-07-18 20:19:00-07	2026-07-19 00:30:00-07	On Time
+1767	2767	2026-07-19	3	87	9	7	2026-07-19 20:39:00-07	2026-07-20 00:45:00-07	2026-07-19 20:37:00-07	2026-07-20 00:30:00-07	On Time
+1768	2768	2026-07-20	4	88	16	15	2026-07-20 20:56:00-07	2026-07-21 01:15:00-07	2026-07-20 20:55:00-07	2026-07-21 01:01:00-07	On Time
+1769	2769	2026-07-21	5	89	23	24	2026-07-21 21:13:00-07	2026-07-22 01:45:00-07	2026-07-21 21:13:00-07	2026-07-22 01:32:00-07	On Time
+1770	2770	2026-07-22	6	90	30	2	2026-07-22 21:30:00-07	2026-07-23 02:15:00-07	2026-07-22 21:31:00-07	2026-07-23 02:03:00-07	On Time
+1771	2771	2026-07-23	7	91	7	10	2026-07-23 21:47:00-07	2026-07-24 02:45:00-07	2026-07-23 21:49:00-07	2026-07-24 02:34:00-07	On Time
+1772	2772	2026-07-24	8	92	14	18	2026-07-24 22:04:00-07	2026-07-25 03:15:00-07	2026-07-24 22:07:00-07	2026-07-25 03:05:00-07	On Time
+1773	2773	2026-07-25	9	93	21	26	2026-07-25 22:21:00-07	2026-07-25 23:45:00-07	2026-07-25 22:25:00-07	2026-07-25 23:36:00-07	On Time
+1774	2774	2026-07-26	10	94	28	4	2026-07-26 22:38:00-07	2026-07-27 00:15:00-07	2026-07-26 22:43:00-07	2026-07-27 00:07:00-07	On Time
+1775	2775	2026-07-27	11	95	5	12	2026-07-27 22:55:00-07	2026-07-28 00:45:00-07	\N	\N	Cancelled
+1776	2776	2026-07-28	12	96	12	20	2026-07-28 23:12:00-07	2026-07-29 01:15:00-07	2026-07-28 23:19:00-07	2026-07-29 01:09:00-07	On Time
+1777	2777	2026-07-29	1	97	19	28	2026-07-29 23:29:00-07	2026-07-30 01:45:00-07	2026-07-29 23:37:00-07	2026-07-30 01:40:00-07	On Time
+1778	2778	2026-07-30	2	98	26	6	2026-07-30 23:46:00-07	2026-07-31 02:15:00-07	2026-07-30 23:55:00-07	2026-07-31 02:11:00-07	On Time
+1779	2779	2026-07-31	3	99	3	14	2026-07-31 06:03:00-07	2026-07-31 08:45:00-07	2026-07-31 06:13:00-07	2026-07-31 08:42:00-07	On Time
+1780	2780	2026-08-01	4	100	10	22	2026-08-01 06:20:00-07	2026-08-01 09:15:00-07	2026-08-01 06:31:00-07	2026-08-01 09:13:00-07	On Time
+1781	2781	2026-08-02	5	101	17	30	2026-08-02 06:37:00-07	2026-08-02 09:45:00-07	2026-08-02 06:49:00-07	2026-08-02 09:44:00-07	On Time
+1782	2782	2026-08-03	6	102	24	8	2026-08-03 06:54:00-07	2026-08-03 10:15:00-07	2026-08-03 07:07:00-07	2026-08-03 10:15:00-07	On Time
+1783	2783	2026-08-04	7	103	1	16	2026-08-04 07:11:00-07	2026-08-04 10:45:00-07	2026-08-04 07:25:00-07	2026-08-04 10:46:00-07	On Time
+1784	2784	2026-08-05	8	104	8	24	2026-08-05 07:28:00-07	2026-08-05 11:15:00-07	2026-08-05 07:43:00-07	2026-08-05 11:17:00-07	On Time
+1785	2785	2026-08-06	9	105	15	2	2026-08-06 07:45:00-07	2026-08-06 11:45:00-07	2026-08-06 07:40:00-07	2026-08-06 11:48:00-07	On Time
+1786	2786	2026-08-07	10	106	22	10	2026-08-07 08:02:00-07	2026-08-07 12:15:00-07	2026-08-07 07:58:00-07	2026-08-07 12:19:00-07	On Time
+1787	2787	2026-08-08	11	107	29	18	2026-08-08 08:19:00-07	2026-08-08 12:45:00-07	2026-08-08 08:16:00-07	2026-08-08 12:50:00-07	On Time
+1788	2788	2026-08-09	12	108	6	26	2026-08-09 08:36:00-07	2026-08-09 13:15:00-07	2026-08-09 08:34:00-07	2026-08-09 13:21:00-07	On Time
+1789	2789	2026-08-10	1	109	13	4	2026-08-10 08:53:00-07	2026-08-10 13:45:00-07	2026-08-10 08:52:00-07	2026-08-10 13:52:00-07	On Time
+1790	2790	2026-08-11	2	110	20	12	2026-08-11 09:10:00-07	2026-08-11 14:15:00-07	2026-08-11 09:10:00-07	2026-08-11 14:23:00-07	On Time
+1791	2791	2026-08-12	3	111	27	20	2026-08-12 09:27:00-07	2026-08-12 10:45:00-07	2026-08-12 09:28:00-07	2026-08-12 10:54:00-07	On Time
+1792	2792	2026-08-13	4	112	4	28	2026-08-13 09:44:00-07	2026-08-13 11:15:00-07	2026-08-13 09:46:00-07	2026-08-13 11:25:00-07	On Time
+1793	2793	2026-08-14	5	113	11	6	2026-08-14 10:01:00-07	2026-08-14 11:45:00-07	2026-08-14 10:04:00-07	2026-08-14 11:56:00-07	On Time
+1794	2794	2026-08-15	6	114	18	14	2026-08-15 10:18:00-07	2026-08-15 12:15:00-07	2026-08-15 10:22:00-07	2026-08-15 12:27:00-07	On Time
+1795	2795	2026-08-16	7	115	25	22	2026-08-16 10:35:00-07	2026-08-16 12:45:00-07	2026-08-16 10:40:00-07	2026-08-16 12:58:00-07	On Time
+1796	2796	2026-08-17	8	116	2	30	2026-08-17 10:52:00-07	2026-08-17 13:15:00-07	2026-08-17 10:58:00-07	2026-08-17 13:29:00-07	On Time
+1797	2797	2026-08-18	9	117	9	8	2026-08-18 11:09:00-07	2026-08-18 13:45:00-07	2026-08-18 11:16:00-07	2026-08-18 14:00:00-07	On Time
+1798	2798	2026-08-19	10	118	16	17	2026-08-19 11:26:00-07	2026-08-19 14:15:00-07	2026-08-19 11:34:00-07	2026-08-19 14:00:00-07	On Time
+1799	2799	2026-08-20	11	119	23	25	2026-08-20 11:43:00-07	2026-08-20 14:45:00-07	2026-08-20 11:52:00-07	2026-08-20 14:31:00-07	On Time
+1800	2800	2026-08-21	12	120	30	3	2026-08-21 12:00:00-07	2026-08-21 15:15:00-07	\N	\N	Cancelled
+1801	2801	2026-08-22	1	121	7	11	2026-08-22 12:17:00-07	2026-08-22 15:45:00-07	2026-08-22 12:28:00-07	2026-08-22 15:33:00-07	On Time
+1802	2802	2026-08-23	2	122	14	19	2026-08-23 12:34:00-07	2026-08-23 16:15:00-07	2026-08-23 12:46:00-07	2026-08-23 16:04:00-07	On Time
+1803	2803	2026-08-24	3	123	21	27	2026-08-24 12:51:00-07	2026-08-24 16:45:00-07	2026-08-24 13:04:00-07	2026-08-24 16:35:00-07	On Time
+1804	2804	2026-08-25	4	124	28	5	2026-08-25 13:08:00-07	2026-08-25 17:15:00-07	2026-08-25 13:22:00-07	2026-08-25 17:06:00-07	On Time
+1805	2805	2026-08-26	5	125	5	13	2026-08-26 13:25:00-07	2026-08-26 17:45:00-07	2026-08-26 13:40:00-07	2026-08-26 17:37:00-07	On Time
+1806	2806	2026-08-27	6	126	12	21	2026-08-27 13:42:00-07	2026-08-27 18:15:00-07	2026-08-27 13:37:00-07	2026-08-27 18:08:00-07	On Time
+1807	2807	2026-08-28	7	127	19	29	2026-08-28 13:59:00-07	2026-08-28 18:45:00-07	2026-08-28 13:55:00-07	2026-08-28 18:39:00-07	On Time
+1808	2808	2026-08-29	8	128	26	7	2026-08-29 14:16:00-07	2026-08-29 19:15:00-07	2026-08-29 14:13:00-07	2026-08-29 19:10:00-07	On Time
+1809	2809	2026-08-30	9	129	3	15	2026-08-30 14:33:00-07	2026-08-30 19:45:00-07	2026-08-30 14:31:00-07	2026-08-30 19:41:00-07	On Time
+1810	2810	2026-08-31	10	130	10	23	2026-08-31 14:50:00-07	2026-08-31 16:15:00-07	2026-08-31 14:49:00-07	2026-08-31 16:12:00-07	On Time
+1811	2811	2026-09-01	11	131	17	1	2026-09-01 15:07:00-07	2026-09-01 16:45:00-07	2026-09-01 15:07:00-07	2026-09-01 16:43:00-07	On Time
+1812	2812	2026-09-02	12	132	24	9	2026-09-02 15:24:00-07	2026-09-02 17:15:00-07	2026-09-02 15:25:00-07	2026-09-02 17:14:00-07	On Time
+1813	2813	2026-09-03	1	133	1	17	2026-09-03 15:41:00-07	2026-09-03 17:45:00-07	2026-09-03 15:43:00-07	2026-09-03 17:45:00-07	On Time
+1814	2814	2026-09-04	2	134	8	25	2026-09-04 15:58:00-07	2026-09-04 18:15:00-07	2026-09-04 16:01:00-07	2026-09-04 18:16:00-07	On Time
+1815	2815	2026-09-05	3	135	15	3	2026-09-05 16:15:00-07	2026-09-05 18:45:00-07	2026-09-05 16:19:00-07	2026-09-05 18:47:00-07	On Time
+1816	2816	2026-09-06	4	136	22	11	2026-09-06 16:32:00-07	2026-09-06 19:15:00-07	2026-09-06 16:37:00-07	2026-09-06 19:18:00-07	On Time
+1817	2817	2026-09-07	5	137	29	19	2026-09-07 16:49:00-07	2026-09-07 19:45:00-07	2026-09-07 16:55:00-07	2026-09-07 19:49:00-07	On Time
+1818	2818	2026-09-08	6	138	6	27	2026-09-08 17:06:00-07	2026-09-08 20:15:00-07	2026-09-08 17:13:00-07	2026-09-08 20:20:00-07	On Time
+1819	2819	2026-09-09	7	139	13	5	2026-09-09 17:23:00-07	2026-09-09 20:45:00-07	2026-09-09 17:31:00-07	2026-09-09 20:51:00-07	On Time
+1820	2820	2026-09-10	8	140	20	13	2026-09-10 17:40:00-07	2026-09-10 21:15:00-07	2026-09-10 17:49:00-07	2026-09-10 21:22:00-07	On Time
+1821	2821	2026-09-11	9	141	27	21	2026-09-11 17:57:00-07	2026-09-11 21:45:00-07	2026-09-11 18:07:00-07	2026-09-11 21:53:00-07	On Time
+1822	2822	2026-09-12	10	142	4	29	2026-09-12 18:14:00-07	2026-09-12 22:15:00-07	2026-09-12 18:25:00-07	2026-09-12 22:24:00-07	On Time
+1823	2823	2026-09-13	11	143	11	7	2026-09-13 18:31:00-07	2026-09-13 22:45:00-07	2026-09-13 18:43:00-07	2026-09-13 22:55:00-07	On Time
+1824	2824	2026-09-14	12	144	18	15	2026-09-14 18:48:00-07	2026-09-14 23:15:00-07	2026-09-14 19:01:00-07	2026-09-14 23:26:00-07	On Time
+1825	2825	2026-09-15	1	145	25	23	2026-09-15 19:05:00-07	2026-09-15 23:45:00-07	\N	\N	Cancelled
+1826	2826	2026-09-16	2	146	2	1	2026-09-16 19:22:00-07	2026-09-17 00:15:00-07	2026-09-16 19:37:00-07	2026-09-17 00:28:00-07	On Time
+1827	2827	2026-09-17	3	147	9	10	2026-09-17 19:39:00-07	2026-09-18 00:45:00-07	2026-09-17 19:34:00-07	2026-09-18 00:59:00-07	On Time
+1828	2828	2026-09-18	4	148	16	18	2026-09-18 19:56:00-07	2026-09-18 21:15:00-07	2026-09-18 19:52:00-07	2026-09-18 21:30:00-07	On Time
+1829	2829	2026-09-19	5	149	23	26	2026-09-19 20:13:00-07	2026-09-19 21:45:00-07	2026-09-19 20:10:00-07	2026-09-19 21:30:00-07	On Time
+1830	2830	2026-09-20	6	150	30	4	2026-09-20 20:30:00-07	2026-09-20 22:15:00-07	2026-09-20 20:28:00-07	2026-09-20 22:01:00-07	On Time
+1831	2831	2026-09-21	7	151	7	12	2026-09-21 20:47:00-07	2026-09-21 22:45:00-07	2026-09-21 20:46:00-07	2026-09-21 22:32:00-07	On Time
+1832	2832	2026-09-22	8	152	14	20	2026-09-22 21:04:00-07	2026-09-22 23:15:00-07	2026-09-22 21:04:00-07	2026-09-22 23:03:00-07	On Time
+1833	2833	2026-09-23	9	153	21	28	2026-09-23 21:21:00-07	2026-09-23 23:45:00-07	2026-09-23 21:22:00-07	2026-09-23 23:34:00-07	On Time
+1834	2834	2026-09-24	10	154	28	6	2026-09-24 21:38:00-07	2026-09-25 00:15:00-07	2026-09-24 21:40:00-07	2026-09-25 00:05:00-07	On Time
+1835	2835	2026-09-25	11	155	5	14	2026-09-25 21:55:00-07	2026-09-26 00:45:00-07	2026-09-25 21:58:00-07	2026-09-26 00:36:00-07	On Time
+1836	2836	2026-09-26	12	156	12	22	2026-09-26 22:12:00-07	2026-09-27 01:15:00-07	2026-09-26 22:16:00-07	2026-09-27 01:07:00-07	On Time
+1837	2837	2026-09-27	1	157	19	30	2026-09-27 22:29:00-07	2026-09-28 01:45:00-07	2026-09-27 22:34:00-07	2026-09-28 01:38:00-07	On Time
+1838	2838	2026-09-28	2	158	26	8	2026-09-28 22:46:00-07	2026-09-29 02:15:00-07	2026-09-28 22:52:00-07	2026-09-29 02:09:00-07	On Time
+1839	2839	2026-09-29	3	159	3	16	2026-09-29 23:03:00-07	2026-09-30 02:45:00-07	2026-09-29 23:10:00-07	2026-09-30 02:40:00-07	On Time
+1840	2840	2026-09-30	4	160	10	24	2026-09-30 23:20:00-07	2026-10-01 03:15:00-07	2026-09-30 23:28:00-07	2026-10-01 03:11:00-07	On Time
+1841	2841	2026-07-01	5	161	17	2	2026-07-01 23:37:00-07	2026-07-02 03:45:00-07	2026-07-01 23:46:00-07	2026-07-02 03:42:00-07	On Time
+1842	2842	2026-07-02	6	162	24	10	2026-07-02 23:54:00-07	2026-07-03 04:15:00-07	2026-07-03 00:04:00-07	2026-07-03 04:13:00-07	On Time
+1843	2843	2026-07-03	7	163	1	18	2026-07-03 06:11:00-07	2026-07-03 10:45:00-07	2026-07-03 06:22:00-07	2026-07-03 10:44:00-07	On Time
+1844	2844	2026-07-04	8	164	8	26	2026-07-04 06:28:00-07	2026-07-04 11:15:00-07	2026-07-04 06:40:00-07	2026-07-04 11:15:00-07	On Time
+1845	2845	2026-07-05	9	165	15	4	2026-07-05 06:45:00-07	2026-07-05 11:45:00-07	2026-07-05 06:58:00-07	2026-07-05 11:46:00-07	On Time
+1846	2846	2026-07-06	10	166	22	12	2026-07-06 07:02:00-07	2026-07-06 12:15:00-07	2026-07-06 07:16:00-07	2026-07-06 12:17:00-07	On Time
+1847	2847	2026-07-07	11	167	29	20	2026-07-07 07:19:00-07	2026-07-07 08:45:00-07	2026-07-07 07:34:00-07	2026-07-07 08:48:00-07	On Time
+1848	2848	2026-07-08	12	168	6	28	2026-07-08 07:36:00-07	2026-07-08 09:15:00-07	2026-07-08 07:31:00-07	2026-07-08 09:19:00-07	On Time
+1849	2849	2026-07-09	1	169	13	6	2026-07-09 07:53:00-07	2026-07-09 09:45:00-07	2026-07-09 07:49:00-07	2026-07-09 09:50:00-07	On Time
+1850	2850	2026-07-10	2	170	20	14	2026-07-10 08:10:00-07	2026-07-10 10:15:00-07	\N	\N	Cancelled
+1851	2851	2026-07-11	3	171	27	22	2026-07-11 08:27:00-07	2026-07-11 10:45:00-07	2026-07-11 08:25:00-07	2026-07-11 10:52:00-07	On Time
+1852	2852	2026-07-12	4	172	4	30	2026-07-12 08:44:00-07	2026-07-12 11:15:00-07	2026-07-12 08:43:00-07	2026-07-12 11:23:00-07	On Time
+1853	2853	2026-07-13	5	173	11	8	2026-07-13 09:01:00-07	2026-07-13 11:45:00-07	2026-07-13 09:01:00-07	2026-07-13 11:54:00-07	On Time
+1854	2854	2026-07-14	6	174	18	16	2026-07-14 09:18:00-07	2026-07-14 12:15:00-07	2026-07-14 09:19:00-07	2026-07-14 12:25:00-07	On Time
+1855	2855	2026-07-15	7	175	25	24	2026-07-15 09:35:00-07	2026-07-15 12:45:00-07	2026-07-15 09:37:00-07	2026-07-15 12:56:00-07	On Time
+1856	2856	2026-07-16	8	176	2	3	2026-07-16 09:52:00-07	2026-07-16 13:15:00-07	2026-07-16 09:55:00-07	2026-07-16 13:27:00-07	On Time
+1857	2857	2026-07-17	9	177	9	11	2026-07-17 10:09:00-07	2026-07-17 13:45:00-07	2026-07-17 10:13:00-07	2026-07-17 13:58:00-07	On Time
+1858	2858	2026-07-18	10	178	16	19	2026-07-18 10:26:00-07	2026-07-18 14:15:00-07	2026-07-18 10:31:00-07	2026-07-18 14:29:00-07	On Time
+1859	2859	2026-07-19	11	179	23	27	2026-07-19 10:43:00-07	2026-07-19 14:45:00-07	2026-07-19 10:49:00-07	2026-07-19 15:00:00-07	On Time
+1860	2860	2026-07-20	12	180	30	5	2026-07-20 11:00:00-07	2026-07-20 15:15:00-07	2026-07-20 11:07:00-07	2026-07-20 15:00:00-07	On Time
+1861	2861	2026-07-21	1	181	7	13	2026-07-21 11:17:00-07	2026-07-21 15:45:00-07	2026-07-21 11:25:00-07	2026-07-21 15:31:00-07	On Time
+1862	2862	2026-07-22	2	182	14	21	2026-07-22 11:34:00-07	2026-07-22 16:15:00-07	2026-07-22 11:43:00-07	2026-07-22 16:02:00-07	On Time
+1863	2863	2026-07-23	3	183	21	29	2026-07-23 11:51:00-07	2026-07-23 16:45:00-07	2026-07-23 12:01:00-07	2026-07-23 16:33:00-07	On Time
+1864	2864	2026-07-24	4	184	28	7	2026-07-24 12:08:00-07	2026-07-24 17:15:00-07	2026-07-24 12:19:00-07	2026-07-24 17:04:00-07	On Time
+1865	2865	2026-07-25	5	185	5	15	2026-07-25 12:25:00-07	2026-07-25 13:45:00-07	2026-07-25 12:37:00-07	2026-07-25 13:35:00-07	On Time
+1866	2866	2026-07-26	6	186	12	23	2026-07-26 12:42:00-07	2026-07-26 14:15:00-07	2026-07-26 12:55:00-07	2026-07-26 14:06:00-07	On Time
+1867	2867	2026-07-27	7	187	19	1	2026-07-27 12:59:00-07	2026-07-27 14:45:00-07	2026-07-27 13:13:00-07	2026-07-27 14:37:00-07	On Time
+1868	2868	2026-07-28	8	188	26	9	2026-07-28 13:16:00-07	2026-07-28 15:15:00-07	2026-07-28 13:31:00-07	2026-07-28 15:08:00-07	On Time
+1869	2869	2026-07-29	9	189	3	17	2026-07-29 13:33:00-07	2026-07-29 15:45:00-07	2026-07-29 13:28:00-07	2026-07-29 15:39:00-07	On Time
+1870	2870	2026-07-30	10	190	10	25	2026-07-30 13:50:00-07	2026-07-30 16:15:00-07	2026-07-30 13:46:00-07	2026-07-30 16:10:00-07	On Time
+1871	2871	2026-07-31	11	191	17	3	2026-07-31 14:07:00-07	2026-07-31 16:45:00-07	2026-07-31 14:04:00-07	2026-07-31 16:41:00-07	On Time
+1872	2872	2026-08-01	12	192	24	11	2026-08-01 14:24:00-07	2026-08-01 17:15:00-07	2026-08-01 14:22:00-07	2026-08-01 17:12:00-07	On Time
+1873	2873	2026-08-02	1	193	1	19	2026-08-02 14:41:00-07	2026-08-02 17:45:00-07	2026-08-02 14:40:00-07	2026-08-02 17:43:00-07	On Time
+1874	2874	2026-08-03	2	194	8	27	2026-08-03 14:58:00-07	2026-08-03 18:15:00-07	2026-08-03 14:58:00-07	2026-08-03 18:14:00-07	On Time
+1875	2875	2026-08-04	3	195	15	5	2026-08-04 15:15:00-07	2026-08-04 18:45:00-07	\N	\N	Cancelled
+1876	2876	2026-08-05	4	196	22	13	2026-08-05 15:32:00-07	2026-08-05 19:15:00-07	2026-08-05 15:34:00-07	2026-08-05 19:16:00-07	On Time
+1877	2877	2026-08-06	5	197	29	21	2026-08-06 15:49:00-07	2026-08-06 19:45:00-07	2026-08-06 15:52:00-07	2026-08-06 19:47:00-07	On Time
+1878	2878	2026-08-07	6	198	6	29	2026-08-07 16:06:00-07	2026-08-07 20:15:00-07	2026-08-07 16:10:00-07	2026-08-07 20:18:00-07	On Time
+1879	2879	2026-08-08	7	199	13	7	2026-08-08 16:23:00-07	2026-08-08 20:45:00-07	2026-08-08 16:28:00-07	2026-08-08 20:49:00-07	On Time
+1880	2880	2026-08-09	8	200	20	15	2026-08-09 16:40:00-07	2026-08-09 21:15:00-07	2026-08-09 16:46:00-07	2026-08-09 21:20:00-07	On Time
+1881	2881	2026-08-10	9	201	27	23	2026-08-10 16:57:00-07	2026-08-10 21:45:00-07	2026-08-10 17:04:00-07	2026-08-10 21:51:00-07	On Time
+1882	2882	2026-08-11	10	202	4	1	2026-08-11 17:14:00-07	2026-08-11 22:15:00-07	2026-08-11 17:22:00-07	2026-08-11 22:22:00-07	On Time
+1883	2883	2026-08-12	11	203	11	9	2026-08-12 17:31:00-07	2026-08-12 22:45:00-07	2026-08-12 17:40:00-07	2026-08-12 22:53:00-07	On Time
+1884	2884	2026-08-13	12	204	18	17	2026-08-13 17:48:00-07	2026-08-13 19:15:00-07	2026-08-13 17:58:00-07	2026-08-13 19:24:00-07	On Time
+1885	2885	2026-08-14	1	205	25	26	2026-08-14 18:05:00-07	2026-08-14 19:45:00-07	2026-08-14 18:16:00-07	2026-08-14 19:55:00-07	On Time
+1886	2886	2026-08-15	2	206	2	4	2026-08-15 18:22:00-07	2026-08-15 20:15:00-07	2026-08-15 18:34:00-07	2026-08-15 20:26:00-07	On Time
+1887	2887	2026-08-16	3	207	9	12	2026-08-16 18:39:00-07	2026-08-16 20:45:00-07	2026-08-16 18:52:00-07	2026-08-16 20:57:00-07	On Time
+1888	2888	2026-08-17	4	208	16	20	2026-08-17 18:56:00-07	2026-08-17 21:15:00-07	2026-08-17 19:10:00-07	2026-08-17 21:28:00-07	On Time
+1889	2889	2026-08-18	5	209	23	28	2026-08-18 19:13:00-07	2026-08-18 21:45:00-07	2026-08-18 19:28:00-07	2026-08-18 21:59:00-07	On Time
+1890	2890	2026-08-19	6	210	30	6	2026-08-19 19:30:00-07	2026-08-19 22:15:00-07	2026-08-19 19:25:00-07	2026-08-19 22:30:00-07	On Time
+1891	2891	2026-08-20	7	211	7	14	2026-08-20 19:47:00-07	2026-08-20 22:45:00-07	2026-08-20 19:43:00-07	2026-08-20 22:30:00-07	On Time
+1892	2892	2026-08-21	8	212	14	22	2026-08-21 20:04:00-07	2026-08-21 23:15:00-07	2026-08-21 20:01:00-07	2026-08-21 23:01:00-07	On Time
+1893	2893	2026-08-22	9	213	21	30	2026-08-22 20:21:00-07	2026-08-22 23:45:00-07	2026-08-22 20:19:00-07	2026-08-22 23:32:00-07	On Time
+1894	2894	2026-08-23	10	214	28	8	2026-08-23 20:38:00-07	2026-08-24 00:15:00-07	2026-08-23 20:37:00-07	2026-08-24 00:03:00-07	On Time
+1895	2895	2026-08-24	11	215	5	16	2026-08-24 20:55:00-07	2026-08-25 00:45:00-07	2026-08-24 20:55:00-07	2026-08-25 00:34:00-07	On Time
+1896	2896	2026-08-25	12	216	12	24	2026-08-25 21:12:00-07	2026-08-26 01:15:00-07	2026-08-25 21:13:00-07	2026-08-26 01:05:00-07	On Time
+1897	2897	2026-08-26	1	217	19	2	2026-08-26 21:29:00-07	2026-08-27 01:45:00-07	2026-08-26 21:31:00-07	2026-08-27 01:36:00-07	On Time
+1898	2898	2026-08-27	2	218	26	10	2026-08-27 21:46:00-07	2026-08-28 02:15:00-07	2026-08-27 21:49:00-07	2026-08-28 02:07:00-07	On Time
+1899	2899	2026-08-28	3	219	3	18	2026-08-28 22:03:00-07	2026-08-29 02:45:00-07	2026-08-28 22:07:00-07	2026-08-29 02:38:00-07	On Time
+1900	2900	2026-08-29	4	220	10	26	2026-08-29 22:20:00-07	2026-08-30 03:15:00-07	\N	\N	Cancelled
+1901	2901	2026-08-30	5	221	17	4	2026-08-30 22:37:00-07	2026-08-31 03:45:00-07	2026-08-30 22:43:00-07	2026-08-31 03:40:00-07	On Time
+1902	2902	2026-08-31	6	222	24	12	2026-08-31 22:54:00-07	2026-09-01 00:15:00-07	2026-08-31 23:01:00-07	2026-09-01 00:11:00-07	On Time
+1903	2903	2026-09-01	7	223	1	20	2026-09-01 23:11:00-07	2026-09-02 00:45:00-07	2026-09-01 23:19:00-07	2026-09-02 00:42:00-07	On Time
+1904	2904	2026-09-02	8	224	8	28	2026-09-02 23:28:00-07	2026-09-03 01:15:00-07	2026-09-02 23:37:00-07	2026-09-03 01:13:00-07	On Time
+1905	2905	2026-09-03	9	225	15	6	2026-09-03 23:45:00-07	2026-09-04 01:45:00-07	2026-09-03 23:55:00-07	2026-09-04 01:44:00-07	On Time
+1906	2906	2026-09-04	10	226	22	14	2026-09-04 06:02:00-07	2026-09-04 08:15:00-07	2026-09-04 06:13:00-07	2026-09-04 08:15:00-07	On Time
+1907	2907	2026-09-05	11	227	29	22	2026-09-05 06:19:00-07	2026-09-05 08:45:00-07	2026-09-05 06:31:00-07	2026-09-05 08:46:00-07	On Time
+1908	2908	2026-09-06	12	228	6	30	2026-09-06 06:36:00-07	2026-09-06 09:15:00-07	2026-09-06 06:49:00-07	2026-09-06 09:17:00-07	On Time
+1909	2909	2026-09-07	1	229	13	8	2026-09-07 06:53:00-07	2026-09-07 09:45:00-07	2026-09-07 07:07:00-07	2026-09-07 09:48:00-07	On Time
+1910	2910	2026-09-08	2	230	20	16	2026-09-08 07:10:00-07	2026-09-08 10:15:00-07	2026-09-08 07:25:00-07	2026-09-08 10:19:00-07	On Time
+1911	2911	2026-09-09	3	231	27	24	2026-09-09 07:27:00-07	2026-09-09 10:45:00-07	2026-09-09 07:22:00-07	2026-09-09 10:50:00-07	On Time
+1912	2912	2026-09-10	4	232	4	2	2026-09-10 07:44:00-07	2026-09-10 11:15:00-07	2026-09-10 07:40:00-07	2026-09-10 11:21:00-07	On Time
+1913	2913	2026-09-11	5	233	11	10	2026-09-11 08:01:00-07	2026-09-11 11:45:00-07	2026-09-11 07:58:00-07	2026-09-11 11:52:00-07	On Time
+1914	2914	2026-09-12	6	234	18	19	2026-09-12 08:18:00-07	2026-09-12 12:15:00-07	2026-09-12 08:16:00-07	2026-09-12 12:23:00-07	On Time
+1915	2915	2026-09-13	7	235	25	27	2026-09-13 08:35:00-07	2026-09-13 12:45:00-07	2026-09-13 08:34:00-07	2026-09-13 12:54:00-07	On Time
+1916	2916	2026-09-14	8	236	2	5	2026-09-14 08:52:00-07	2026-09-14 13:15:00-07	2026-09-14 08:52:00-07	2026-09-14 13:25:00-07	On Time
+1917	2917	2026-09-15	9	237	9	13	2026-09-15 09:09:00-07	2026-09-15 13:45:00-07	2026-09-15 09:10:00-07	2026-09-15 13:56:00-07	On Time
+1918	2918	2026-09-16	10	238	16	21	2026-09-16 09:26:00-07	2026-09-16 14:15:00-07	2026-09-16 09:28:00-07	2026-09-16 14:27:00-07	On Time
+1919	2919	2026-09-17	11	239	23	29	2026-09-17 09:43:00-07	2026-09-17 14:45:00-07	2026-09-17 09:46:00-07	2026-09-17 14:58:00-07	On Time
+1920	2920	2026-09-18	12	240	30	7	2026-09-18 10:00:00-07	2026-09-18 11:15:00-07	2026-09-18 10:04:00-07	2026-09-18 11:29:00-07	On Time
+1921	2921	2026-09-19	1	1	7	15	2026-09-19 10:17:00-07	2026-09-19 11:45:00-07	2026-09-19 10:22:00-07	2026-09-19 12:00:00-07	On Time
+1922	2922	2026-09-20	2	2	14	23	2026-09-20 10:34:00-07	2026-09-20 12:15:00-07	2026-09-20 10:40:00-07	2026-09-20 12:00:00-07	On Time
+1923	2923	2026-09-21	3	3	21	1	2026-09-21 10:51:00-07	2026-09-21 12:45:00-07	2026-09-21 10:58:00-07	2026-09-21 12:31:00-07	On Time
+1924	2924	2026-09-22	4	4	28	9	2026-09-22 11:08:00-07	2026-09-22 13:15:00-07	2026-09-22 11:16:00-07	2026-09-22 13:02:00-07	On Time
+1925	2925	2026-09-23	5	5	5	17	2026-09-23 11:25:00-07	2026-09-23 13:45:00-07	\N	\N	Cancelled
+1926	2926	2026-09-24	6	6	12	25	2026-09-24 11:42:00-07	2026-09-24 14:15:00-07	2026-09-24 11:52:00-07	2026-09-24 14:04:00-07	On Time
+1927	2927	2026-09-25	7	7	19	3	2026-09-25 11:59:00-07	2026-09-25 14:45:00-07	2026-09-25 12:10:00-07	2026-09-25 14:35:00-07	On Time
+1928	2928	2026-09-26	8	8	26	11	2026-09-26 12:16:00-07	2026-09-26 15:15:00-07	2026-09-26 12:28:00-07	2026-09-26 15:06:00-07	On Time
+1929	2929	2026-09-27	9	9	3	19	2026-09-27 12:33:00-07	2026-09-27 15:45:00-07	2026-09-27 12:46:00-07	2026-09-27 15:37:00-07	On Time
+1930	2930	2026-09-28	10	10	10	27	2026-09-28 12:50:00-07	2026-09-28 16:15:00-07	2026-09-28 13:04:00-07	2026-09-28 16:08:00-07	On Time
+1931	2931	2026-09-29	11	11	17	5	2026-09-29 13:07:00-07	2026-09-29 16:45:00-07	2026-09-29 13:22:00-07	2026-09-29 16:39:00-07	On Time
+1932	2932	2026-09-30	12	12	24	13	2026-09-30 13:24:00-07	2026-09-30 17:15:00-07	2026-09-30 13:19:00-07	2026-09-30 17:10:00-07	On Time
+1933	2933	2026-07-01	1	13	1	21	2026-07-01 13:41:00-07	2026-07-01 17:45:00-07	2026-07-01 13:37:00-07	2026-07-01 17:41:00-07	On Time
+1934	2934	2026-07-02	2	14	8	29	2026-07-02 13:58:00-07	2026-07-02 18:15:00-07	2026-07-02 13:55:00-07	2026-07-02 18:12:00-07	On Time
+1935	2935	2026-07-03	3	15	15	7	2026-07-03 14:15:00-07	2026-07-03 18:45:00-07	2026-07-03 14:13:00-07	2026-07-03 18:43:00-07	On Time
+1936	2936	2026-07-04	4	16	22	15	2026-07-04 14:32:00-07	2026-07-04 19:15:00-07	2026-07-04 14:31:00-07	2026-07-04 19:14:00-07	On Time
+1937	2937	2026-07-05	5	17	29	23	2026-07-05 14:49:00-07	2026-07-05 19:45:00-07	2026-07-05 14:49:00-07	2026-07-05 19:45:00-07	On Time
+1938	2938	2026-07-06	6	18	6	1	2026-07-06 15:06:00-07	2026-07-06 20:15:00-07	2026-07-06 15:07:00-07	2026-07-06 20:16:00-07	On Time
+1939	2939	2026-07-07	7	19	13	9	2026-07-07 15:23:00-07	2026-07-07 16:45:00-07	2026-07-07 15:25:00-07	2026-07-07 16:47:00-07	On Time
+1940	2940	2026-07-08	8	20	20	17	2026-07-08 15:40:00-07	2026-07-08 17:15:00-07	2026-07-08 15:43:00-07	2026-07-08 17:18:00-07	On Time
+1941	2941	2026-07-09	9	21	27	25	2026-07-09 15:57:00-07	2026-07-09 17:45:00-07	2026-07-09 16:01:00-07	2026-07-09 17:49:00-07	On Time
+1942	2942	2026-07-10	10	22	4	3	2026-07-10 16:14:00-07	2026-07-10 18:15:00-07	2026-07-10 16:19:00-07	2026-07-10 18:20:00-07	On Time
+1943	2943	2026-07-11	11	23	11	12	2026-07-11 16:31:00-07	2026-07-11 18:45:00-07	2026-07-11 16:37:00-07	2026-07-11 18:51:00-07	On Time
+1944	2944	2026-07-12	12	24	18	20	2026-07-12 16:48:00-07	2026-07-12 19:15:00-07	2026-07-12 16:55:00-07	2026-07-12 19:22:00-07	On Time
+1945	2945	2026-07-13	1	25	25	28	2026-07-13 17:05:00-07	2026-07-13 19:45:00-07	2026-07-13 17:13:00-07	2026-07-13 19:53:00-07	On Time
+1946	2946	2026-07-14	2	26	2	6	2026-07-14 17:22:00-07	2026-07-14 20:15:00-07	2026-07-14 17:31:00-07	2026-07-14 20:24:00-07	On Time
+1947	2947	2026-07-15	3	27	9	14	2026-07-15 17:39:00-07	2026-07-15 20:45:00-07	2026-07-15 17:49:00-07	2026-07-15 20:55:00-07	On Time
+1948	2948	2026-07-16	4	28	16	22	2026-07-16 17:56:00-07	2026-07-16 21:15:00-07	2026-07-16 18:07:00-07	2026-07-16 21:26:00-07	On Time
+1949	2949	2026-07-17	5	29	23	30	2026-07-17 18:13:00-07	2026-07-17 21:45:00-07	2026-07-17 18:25:00-07	2026-07-17 21:57:00-07	On Time
+1950	2950	2026-07-18	6	30	30	8	2026-07-18 18:30:00-07	2026-07-18 22:15:00-07	\N	\N	Cancelled
+1951	2951	2026-07-19	7	31	7	16	2026-07-19 18:47:00-07	2026-07-19 22:45:00-07	2026-07-19 19:01:00-07	2026-07-19 22:59:00-07	On Time
+1952	2952	2026-07-20	8	32	14	24	2026-07-20 19:04:00-07	2026-07-20 23:15:00-07	2026-07-20 19:19:00-07	2026-07-20 23:30:00-07	On Time
+1953	2953	2026-07-21	9	33	21	2	2026-07-21 19:21:00-07	2026-07-21 23:45:00-07	2026-07-21 19:16:00-07	2026-07-21 23:30:00-07	On Time
+1954	2954	2026-07-22	10	34	28	10	2026-07-22 19:38:00-07	2026-07-23 00:15:00-07	2026-07-22 19:34:00-07	2026-07-23 00:01:00-07	On Time
+1955	2955	2026-07-23	11	35	5	18	2026-07-23 19:55:00-07	2026-07-24 00:45:00-07	2026-07-23 19:52:00-07	2026-07-24 00:32:00-07	On Time
+1956	2956	2026-07-24	12	36	12	26	2026-07-24 20:12:00-07	2026-07-25 01:15:00-07	2026-07-24 20:10:00-07	2026-07-25 01:03:00-07	On Time
+1957	2957	2026-07-25	1	37	19	4	2026-07-25 20:29:00-07	2026-07-25 21:45:00-07	2026-07-25 20:28:00-07	2026-07-25 21:34:00-07	On Time
+1958	2958	2026-07-26	2	38	26	12	2026-07-26 20:46:00-07	2026-07-26 22:15:00-07	2026-07-26 20:46:00-07	2026-07-26 22:05:00-07	On Time
+1959	2959	2026-07-27	3	39	3	20	2026-07-27 21:03:00-07	2026-07-27 22:45:00-07	2026-07-27 21:04:00-07	2026-07-27 22:36:00-07	On Time
+1960	2960	2026-07-28	4	40	10	28	2026-07-28 21:20:00-07	2026-07-28 23:15:00-07	2026-07-28 21:22:00-07	2026-07-28 23:07:00-07	On Time
+1961	2961	2026-07-29	5	41	17	6	2026-07-29 21:37:00-07	2026-07-29 23:45:00-07	2026-07-29 21:40:00-07	2026-07-29 23:38:00-07	On Time
+1962	2962	2026-07-30	6	42	24	14	2026-07-30 21:54:00-07	2026-07-31 00:15:00-07	2026-07-30 21:58:00-07	2026-07-31 00:09:00-07	On Time
+1963	2963	2026-07-31	7	43	1	22	2026-07-31 22:11:00-07	2026-08-01 00:45:00-07	2026-07-31 22:16:00-07	2026-08-01 00:40:00-07	On Time
+1964	2964	2026-08-01	8	44	8	30	2026-08-01 22:28:00-07	2026-08-02 01:15:00-07	2026-08-01 22:34:00-07	2026-08-02 01:11:00-07	On Time
+1965	2965	2026-08-02	9	45	15	8	2026-08-02 22:45:00-07	2026-08-03 01:45:00-07	2026-08-02 22:52:00-07	2026-08-03 01:42:00-07	On Time
+1966	2966	2026-08-03	10	46	22	16	2026-08-03 23:02:00-07	2026-08-04 02:15:00-07	2026-08-03 23:10:00-07	2026-08-04 02:13:00-07	On Time
+1967	2967	2026-08-04	11	47	29	24	2026-08-04 23:19:00-07	2026-08-05 02:45:00-07	2026-08-04 23:28:00-07	2026-08-05 02:44:00-07	On Time
+1968	2968	2026-08-05	12	48	6	2	2026-08-05 23:36:00-07	2026-08-06 03:15:00-07	2026-08-05 23:46:00-07	2026-08-06 03:15:00-07	On Time
+1969	2969	2026-08-06	1	49	13	10	2026-08-06 23:53:00-07	2026-08-07 03:45:00-07	2026-08-07 00:04:00-07	2026-08-07 03:46:00-07	On Time
+1970	2970	2026-08-07	2	50	20	18	2026-08-07 06:10:00-07	2026-08-07 10:15:00-07	2026-08-07 06:22:00-07	2026-08-07 10:17:00-07	On Time
+1971	2971	2026-08-08	3	51	27	26	2026-08-08 06:27:00-07	2026-08-08 10:45:00-07	2026-08-08 06:40:00-07	2026-08-08 10:48:00-07	On Time
+1972	2972	2026-08-09	4	52	4	5	2026-08-09 06:44:00-07	2026-08-09 11:15:00-07	2026-08-09 06:58:00-07	2026-08-09 11:19:00-07	On Time
+1973	2973	2026-08-10	5	53	11	13	2026-08-10 07:01:00-07	2026-08-10 11:45:00-07	2026-08-10 07:16:00-07	2026-08-10 11:50:00-07	On Time
+1974	2974	2026-08-11	6	54	18	21	2026-08-11 07:18:00-07	2026-08-11 12:15:00-07	2026-08-11 07:13:00-07	2026-08-11 12:21:00-07	On Time
+1975	2975	2026-08-12	7	55	25	29	2026-08-12 07:35:00-07	2026-08-12 12:45:00-07	\N	\N	Cancelled
+1976	2976	2026-08-13	8	56	2	7	2026-08-13 07:52:00-07	2026-08-13 09:15:00-07	2026-08-13 07:49:00-07	2026-08-13 09:23:00-07	On Time
+1977	2977	2026-08-14	9	57	9	15	2026-08-14 08:09:00-07	2026-08-14 09:45:00-07	2026-08-14 08:07:00-07	2026-08-14 09:54:00-07	On Time
+1978	2978	2026-08-15	10	58	16	23	2026-08-15 08:26:00-07	2026-08-15 10:15:00-07	2026-08-15 08:25:00-07	2026-08-15 10:25:00-07	On Time
+1979	2979	2026-08-16	11	59	23	1	2026-08-16 08:43:00-07	2026-08-16 10:45:00-07	2026-08-16 08:43:00-07	2026-08-16 10:56:00-07	On Time
+1980	2980	2026-08-17	12	60	30	9	2026-08-17 09:00:00-07	2026-08-17 11:15:00-07	2026-08-17 09:01:00-07	2026-08-17 11:27:00-07	On Time
+1981	2981	2026-08-18	1	61	7	17	2026-08-18 09:17:00-07	2026-08-18 11:45:00-07	2026-08-18 09:19:00-07	2026-08-18 11:58:00-07	On Time
+1982	2982	2026-08-19	2	62	14	25	2026-08-19 09:34:00-07	2026-08-19 12:15:00-07	2026-08-19 09:37:00-07	2026-08-19 12:29:00-07	On Time
+1983	2983	2026-08-20	3	63	21	3	2026-08-20 09:51:00-07	2026-08-20 12:45:00-07	2026-08-20 09:55:00-07	2026-08-20 13:00:00-07	On Time
+1984	2984	2026-08-21	4	64	28	11	2026-08-21 10:08:00-07	2026-08-21 13:15:00-07	2026-08-21 10:13:00-07	2026-08-21 13:00:00-07	On Time
+1985	2985	2026-08-22	5	65	5	19	2026-08-22 10:25:00-07	2026-08-22 13:45:00-07	2026-08-22 10:31:00-07	2026-08-22 13:31:00-07	On Time
+1986	2986	2026-08-23	6	66	12	27	2026-08-23 10:42:00-07	2026-08-23 14:15:00-07	2026-08-23 10:49:00-07	2026-08-23 14:02:00-07	On Time
+1987	2987	2026-08-24	7	67	19	5	2026-08-24 10:59:00-07	2026-08-24 14:45:00-07	2026-08-24 11:07:00-07	2026-08-24 14:33:00-07	On Time
+1988	2988	2026-08-25	8	68	26	13	2026-08-25 11:16:00-07	2026-08-25 15:15:00-07	2026-08-25 11:25:00-07	2026-08-25 15:04:00-07	On Time
+1989	2989	2026-08-26	9	69	3	21	2026-08-26 11:33:00-07	2026-08-26 15:45:00-07	2026-08-26 11:43:00-07	2026-08-26 15:35:00-07	On Time
+1990	2990	2026-08-27	10	70	10	29	2026-08-27 11:50:00-07	2026-08-27 16:15:00-07	2026-08-27 12:01:00-07	2026-08-27 16:06:00-07	On Time
+1991	2991	2026-08-28	11	71	17	7	2026-08-28 12:07:00-07	2026-08-28 16:45:00-07	2026-08-28 12:19:00-07	2026-08-28 16:37:00-07	On Time
+1992	2992	2026-08-29	12	72	24	15	2026-08-29 12:24:00-07	2026-08-29 17:15:00-07	2026-08-29 12:37:00-07	2026-08-29 17:08:00-07	On Time
+1993	2993	2026-08-30	1	73	1	23	2026-08-30 12:41:00-07	2026-08-30 17:45:00-07	2026-08-30 12:55:00-07	2026-08-30 17:39:00-07	On Time
+1994	2994	2026-08-31	2	74	8	1	2026-08-31 12:58:00-07	2026-08-31 14:15:00-07	2026-08-31 13:13:00-07	2026-08-31 14:10:00-07	On Time
+1995	2995	2026-09-01	3	75	15	9	2026-09-01 13:15:00-07	2026-09-01 14:45:00-07	2026-09-01 13:10:00-07	2026-09-01 14:41:00-07	On Time
+1996	2996	2026-09-02	4	76	22	17	2026-09-02 13:32:00-07	2026-09-02 15:15:00-07	2026-09-02 13:28:00-07	2026-09-02 15:12:00-07	On Time
+1997	2997	2026-09-03	5	77	29	25	2026-09-03 13:49:00-07	2026-09-03 15:45:00-07	2026-09-03 13:46:00-07	2026-09-03 15:43:00-07	On Time
+1998	2998	2026-09-04	6	78	6	3	2026-09-04 14:06:00-07	2026-09-04 16:15:00-07	2026-09-04 14:04:00-07	2026-09-04 16:14:00-07	On Time
+1999	2999	2026-09-05	7	79	13	11	2026-09-05 14:23:00-07	2026-09-05 16:45:00-07	2026-09-05 14:22:00-07	2026-09-05 16:45:00-07	On Time
+2000	3000	2026-09-06	8	80	20	19	2026-09-06 14:40:00-07	2026-09-06 17:15:00-07	\N	\N	Cancelled
+2001	3001	2026-09-07	9	81	27	28	2026-09-07 14:57:00-07	2026-09-07 17:45:00-07	2026-09-07 14:58:00-07	2026-09-07 17:47:00-07	On Time
+2002	3002	2026-09-08	10	82	4	6	2026-09-08 15:14:00-07	2026-09-08 18:15:00-07	2026-09-08 15:16:00-07	2026-09-08 18:18:00-07	On Time
+2003	3003	2026-09-09	11	83	11	14	2026-09-09 15:31:00-07	2026-09-09 18:45:00-07	2026-09-09 15:34:00-07	2026-09-09 18:49:00-07	On Time
+2004	3004	2026-09-10	12	84	18	22	2026-09-10 15:48:00-07	2026-09-10 19:15:00-07	2026-09-10 15:52:00-07	2026-09-10 19:20:00-07	On Time
+2005	3005	2026-09-11	1	85	25	30	2026-09-11 16:05:00-07	2026-09-11 19:45:00-07	2026-09-11 16:10:00-07	2026-09-11 19:51:00-07	On Time
+2006	3006	2026-09-12	2	86	2	8	2026-09-12 16:22:00-07	2026-09-12 20:15:00-07	2026-09-12 16:28:00-07	2026-09-12 20:22:00-07	On Time
+2007	3007	2026-09-13	3	87	9	16	2026-09-13 16:39:00-07	2026-09-13 20:45:00-07	2026-09-13 16:46:00-07	2026-09-13 20:53:00-07	On Time
+2008	3008	2026-09-14	4	88	16	24	2026-09-14 16:56:00-07	2026-09-14 21:15:00-07	2026-09-14 17:04:00-07	2026-09-14 21:24:00-07	On Time
+2009	3009	2026-09-15	5	89	23	2	2026-09-15 17:13:00-07	2026-09-15 21:45:00-07	2026-09-15 17:22:00-07	2026-09-15 21:55:00-07	On Time
+2010	3010	2026-09-16	6	90	30	10	2026-09-16 17:30:00-07	2026-09-16 22:15:00-07	2026-09-16 17:40:00-07	2026-09-16 22:26:00-07	On Time
+2011	3011	2026-09-17	7	91	7	18	2026-09-17 17:47:00-07	2026-09-17 22:45:00-07	2026-09-17 17:58:00-07	2026-09-17 22:57:00-07	On Time
+2012	3012	2026-09-18	8	92	14	26	2026-09-18 18:04:00-07	2026-09-18 23:15:00-07	2026-09-18 18:16:00-07	2026-09-18 23:28:00-07	On Time
+2013	3013	2026-09-19	9	93	21	4	2026-09-19 18:21:00-07	2026-09-19 19:45:00-07	2026-09-19 18:34:00-07	2026-09-19 19:59:00-07	On Time
+2014	3014	2026-09-20	10	94	28	12	2026-09-20 18:38:00-07	2026-09-20 20:15:00-07	2026-09-20 18:52:00-07	2026-09-20 20:30:00-07	On Time
+2015	3015	2026-09-21	11	95	5	20	2026-09-21 18:55:00-07	2026-09-21 20:45:00-07	2026-09-21 19:10:00-07	2026-09-21 20:30:00-07	On Time
+2016	3016	2026-09-22	12	96	12	28	2026-09-22 19:12:00-07	2026-09-22 21:15:00-07	2026-09-22 19:07:00-07	2026-09-22 21:01:00-07	On Time
+2017	3017	2026-09-23	1	97	19	6	2026-09-23 19:29:00-07	2026-09-23 21:45:00-07	2026-09-23 19:25:00-07	2026-09-23 21:32:00-07	On Time
+2018	3018	2026-09-24	2	98	26	14	2026-09-24 19:46:00-07	2026-09-24 22:15:00-07	2026-09-24 19:43:00-07	2026-09-24 22:03:00-07	On Time
+2019	3019	2026-09-25	3	99	3	22	2026-09-25 20:03:00-07	2026-09-25 22:45:00-07	2026-09-25 20:01:00-07	2026-09-25 22:34:00-07	On Time
+2020	3020	2026-09-26	4	100	10	30	2026-09-26 20:20:00-07	2026-09-26 23:15:00-07	2026-09-26 20:19:00-07	2026-09-26 23:05:00-07	On Time
+2021	3021	2026-09-27	5	101	17	8	2026-09-27 20:37:00-07	2026-09-27 23:45:00-07	2026-09-27 20:37:00-07	2026-09-27 23:36:00-07	On Time
+2022	3022	2026-09-28	6	102	24	16	2026-09-28 20:54:00-07	2026-09-29 00:15:00-07	2026-09-28 20:55:00-07	2026-09-29 00:07:00-07	On Time
+2023	3023	2026-09-29	7	103	1	24	2026-09-29 21:11:00-07	2026-09-30 00:45:00-07	2026-09-29 21:13:00-07	2026-09-30 00:38:00-07	On Time
+2024	3024	2026-09-30	8	104	8	2	2026-09-30 21:28:00-07	2026-10-01 01:15:00-07	2026-09-30 21:31:00-07	2026-10-01 01:09:00-07	On Time
+2025	3025	2026-07-01	9	105	15	10	2026-07-01 21:45:00-07	2026-07-02 01:45:00-07	\N	\N	Cancelled
+2026	3026	2026-07-02	10	106	22	18	2026-07-02 22:02:00-07	2026-07-03 02:15:00-07	2026-07-02 22:07:00-07	2026-07-03 02:11:00-07	On Time
+2027	3027	2026-07-03	11	107	29	26	2026-07-03 22:19:00-07	2026-07-04 02:45:00-07	2026-07-03 22:25:00-07	2026-07-04 02:42:00-07	On Time
+2028	3028	2026-07-04	12	108	6	4	2026-07-04 22:36:00-07	2026-07-05 03:15:00-07	2026-07-04 22:43:00-07	2026-07-05 03:13:00-07	On Time
+2029	3029	2026-07-05	1	109	13	12	2026-07-05 22:53:00-07	2026-07-06 03:45:00-07	2026-07-05 23:01:00-07	2026-07-06 03:44:00-07	On Time
+2030	3030	2026-07-06	2	110	20	21	2026-07-06 23:10:00-07	2026-07-07 04:15:00-07	2026-07-06 23:19:00-07	2026-07-07 04:15:00-07	On Time
+2031	3031	2026-07-07	3	111	27	29	2026-07-07 23:27:00-07	2026-07-08 00:45:00-07	2026-07-07 23:37:00-07	2026-07-08 00:46:00-07	On Time
+2032	3032	2026-07-08	4	112	4	7	2026-07-08 23:44:00-07	2026-07-09 01:15:00-07	2026-07-08 23:55:00-07	2026-07-09 01:17:00-07	On Time
+2033	3033	2026-07-09	5	113	11	15	2026-07-09 06:01:00-07	2026-07-09 07:45:00-07	2026-07-09 06:13:00-07	2026-07-09 07:48:00-07	On Time
+2034	3034	2026-07-10	6	114	18	23	2026-07-10 06:18:00-07	2026-07-10 08:15:00-07	2026-07-10 06:31:00-07	2026-07-10 08:19:00-07	On Time
+2035	3035	2026-07-11	7	115	25	1	2026-07-11 06:35:00-07	2026-07-11 08:45:00-07	2026-07-11 06:49:00-07	2026-07-11 08:50:00-07	On Time
+2036	3036	2026-07-12	8	116	2	9	2026-07-12 06:52:00-07	2026-07-12 09:15:00-07	2026-07-12 07:07:00-07	2026-07-12 09:21:00-07	On Time
+2037	3037	2026-07-13	9	117	9	17	2026-07-13 07:09:00-07	2026-07-13 09:45:00-07	2026-07-13 07:04:00-07	2026-07-13 09:52:00-07	On Time
+2038	3038	2026-07-14	10	118	16	25	2026-07-14 07:26:00-07	2026-07-14 10:15:00-07	2026-07-14 07:22:00-07	2026-07-14 10:23:00-07	On Time
+2039	3039	2026-07-15	11	119	23	3	2026-07-15 07:43:00-07	2026-07-15 10:45:00-07	2026-07-15 07:40:00-07	2026-07-15 10:54:00-07	On Time
+2040	3040	2026-07-16	12	120	30	11	2026-07-16 08:00:00-07	2026-07-16 11:15:00-07	2026-07-16 07:58:00-07	2026-07-16 11:25:00-07	On Time
+2041	3041	2026-07-17	1	121	7	19	2026-07-17 08:17:00-07	2026-07-17 11:45:00-07	2026-07-17 08:16:00-07	2026-07-17 11:56:00-07	On Time
+2042	3042	2026-07-18	2	122	14	27	2026-07-18 08:34:00-07	2026-07-18 12:15:00-07	2026-07-18 08:34:00-07	2026-07-18 12:27:00-07	On Time
+2043	3043	2026-07-19	3	123	21	5	2026-07-19 08:51:00-07	2026-07-19 12:45:00-07	2026-07-19 08:52:00-07	2026-07-19 12:58:00-07	On Time
+2044	3044	2026-07-20	4	124	28	13	2026-07-20 09:08:00-07	2026-07-20 13:15:00-07	2026-07-20 09:10:00-07	2026-07-20 13:29:00-07	On Time
+2045	3045	2026-07-21	5	125	5	21	2026-07-21 09:25:00-07	2026-07-21 13:45:00-07	2026-07-21 09:28:00-07	2026-07-21 14:00:00-07	On Time
+2046	3046	2026-07-22	6	126	12	29	2026-07-22 09:42:00-07	2026-07-22 14:15:00-07	2026-07-22 09:46:00-07	2026-07-22 14:00:00-07	On Time
+2047	3047	2026-07-23	7	127	19	7	2026-07-23 09:59:00-07	2026-07-23 14:45:00-07	2026-07-23 10:04:00-07	2026-07-23 14:31:00-07	On Time
+2048	3048	2026-07-24	8	128	26	15	2026-07-24 10:16:00-07	2026-07-24 15:15:00-07	2026-07-24 10:22:00-07	2026-07-24 15:02:00-07	On Time
+2049	3049	2026-07-25	9	129	3	23	2026-07-25 10:33:00-07	2026-07-25 15:45:00-07	2026-07-25 10:40:00-07	2026-07-25 15:33:00-07	On Time
+2050	3050	2026-07-26	10	130	10	1	2026-07-26 10:50:00-07	2026-07-26 12:15:00-07	\N	\N	Cancelled
+2051	3051	2026-07-27	11	131	17	9	2026-07-27 11:07:00-07	2026-07-27 12:45:00-07	2026-07-27 11:16:00-07	2026-07-27 12:35:00-07	On Time
+2052	3052	2026-07-28	12	132	24	17	2026-07-28 11:24:00-07	2026-07-28 13:15:00-07	2026-07-28 11:34:00-07	2026-07-28 13:06:00-07	On Time
+2053	3053	2026-07-29	1	133	1	25	2026-07-29 11:41:00-07	2026-07-29 13:45:00-07	2026-07-29 11:52:00-07	2026-07-29 13:37:00-07	On Time
+2054	3054	2026-07-30	2	134	8	3	2026-07-30 11:58:00-07	2026-07-30 14:15:00-07	2026-07-30 12:10:00-07	2026-07-30 14:08:00-07	On Time
+2055	3055	2026-07-31	3	135	15	11	2026-07-31 12:15:00-07	2026-07-31 14:45:00-07	2026-07-31 12:28:00-07	2026-07-31 14:39:00-07	On Time
+2056	3056	2026-08-01	4	136	22	19	2026-08-01 12:32:00-07	2026-08-01 15:15:00-07	2026-08-01 12:46:00-07	2026-08-01 15:10:00-07	On Time
+2057	3057	2026-08-02	5	137	29	27	2026-08-02 12:49:00-07	2026-08-02 15:45:00-07	2026-08-02 13:04:00-07	2026-08-02 15:41:00-07	On Time
+2058	3058	2026-08-03	6	138	6	5	2026-08-03 13:06:00-07	2026-08-03 16:15:00-07	2026-08-03 13:01:00-07	2026-08-03 16:12:00-07	On Time
+2059	3059	2026-08-04	7	139	13	14	2026-08-04 13:23:00-07	2026-08-04 16:45:00-07	2026-08-04 13:19:00-07	2026-08-04 16:43:00-07	On Time
+2060	3060	2026-08-05	8	140	20	22	2026-08-05 13:40:00-07	2026-08-05 17:15:00-07	2026-08-05 13:37:00-07	2026-08-05 17:14:00-07	On Time
+2061	3061	2026-08-06	9	141	27	30	2026-08-06 13:57:00-07	2026-08-06 17:45:00-07	2026-08-06 13:55:00-07	2026-08-06 17:45:00-07	On Time
+2062	3062	2026-08-07	10	142	4	8	2026-08-07 14:14:00-07	2026-08-07 18:15:00-07	2026-08-07 14:13:00-07	2026-08-07 18:16:00-07	On Time
+2063	3063	2026-08-08	11	143	11	16	2026-08-08 14:31:00-07	2026-08-08 18:45:00-07	2026-08-08 14:31:00-07	2026-08-08 18:47:00-07	On Time
+2064	3064	2026-08-09	12	144	18	24	2026-08-09 14:48:00-07	2026-08-09 19:15:00-07	2026-08-09 14:49:00-07	2026-08-09 19:18:00-07	On Time
+2065	3065	2026-08-10	1	145	25	2	2026-08-10 15:05:00-07	2026-08-10 19:45:00-07	2026-08-10 15:07:00-07	2026-08-10 19:49:00-07	On Time
+2066	3066	2026-08-11	2	146	2	10	2026-08-11 15:22:00-07	2026-08-11 20:15:00-07	2026-08-11 15:25:00-07	2026-08-11 20:20:00-07	On Time
+2067	3067	2026-08-12	3	147	9	18	2026-08-12 15:39:00-07	2026-08-12 20:45:00-07	2026-08-12 15:43:00-07	2026-08-12 20:51:00-07	On Time
+2068	3068	2026-08-13	4	148	16	26	2026-08-13 15:56:00-07	2026-08-13 17:15:00-07	2026-08-13 16:01:00-07	2026-08-13 17:22:00-07	On Time
+2069	3069	2026-08-14	5	149	23	4	2026-08-14 16:13:00-07	2026-08-14 17:45:00-07	2026-08-14 16:19:00-07	2026-08-14 17:53:00-07	On Time
+2070	3070	2026-08-15	6	150	30	12	2026-08-15 16:30:00-07	2026-08-15 18:15:00-07	2026-08-15 16:37:00-07	2026-08-15 18:24:00-07	On Time
+2071	3071	2026-08-16	7	151	7	20	2026-08-16 16:47:00-07	2026-08-16 18:45:00-07	2026-08-16 16:55:00-07	2026-08-16 18:55:00-07	On Time
+2072	3072	2026-08-17	8	152	14	28	2026-08-17 17:04:00-07	2026-08-17 19:15:00-07	2026-08-17 17:13:00-07	2026-08-17 19:26:00-07	On Time
+2073	3073	2026-08-18	9	153	21	6	2026-08-18 17:21:00-07	2026-08-18 19:45:00-07	2026-08-18 17:31:00-07	2026-08-18 19:57:00-07	On Time
+2074	3074	2026-08-19	10	154	28	14	2026-08-19 17:38:00-07	2026-08-19 20:15:00-07	2026-08-19 17:49:00-07	2026-08-19 20:28:00-07	On Time
+2075	3075	2026-08-20	11	155	5	22	2026-08-20 17:55:00-07	2026-08-20 20:45:00-07	\N	\N	Cancelled
+2076	3076	2026-08-21	12	156	12	30	2026-08-21 18:12:00-07	2026-08-21 21:15:00-07	2026-08-21 18:25:00-07	2026-08-21 21:30:00-07	On Time
+2077	3077	2026-08-22	1	157	19	8	2026-08-22 18:29:00-07	2026-08-22 21:45:00-07	2026-08-22 18:43:00-07	2026-08-22 21:30:00-07	On Time
+2078	3078	2026-08-23	2	158	26	16	2026-08-23 18:46:00-07	2026-08-23 22:15:00-07	2026-08-23 19:01:00-07	2026-08-23 22:01:00-07	On Time
+2079	3079	2026-08-24	3	159	3	24	2026-08-24 19:03:00-07	2026-08-24 22:45:00-07	2026-08-24 18:58:00-07	2026-08-24 22:32:00-07	On Time
+2080	3080	2026-08-25	4	160	10	2	2026-08-25 19:20:00-07	2026-08-25 23:15:00-07	2026-08-25 19:16:00-07	2026-08-25 23:03:00-07	On Time
+2081	3081	2026-08-26	5	161	17	10	2026-08-26 19:37:00-07	2026-08-26 23:45:00-07	2026-08-26 19:34:00-07	2026-08-26 23:34:00-07	On Time
+2082	3082	2026-08-27	6	162	24	18	2026-08-27 19:54:00-07	2026-08-28 00:15:00-07	2026-08-27 19:52:00-07	2026-08-28 00:05:00-07	On Time
+2083	3083	2026-08-28	7	163	1	26	2026-08-28 20:11:00-07	2026-08-29 00:45:00-07	2026-08-28 20:10:00-07	2026-08-29 00:36:00-07	On Time
+2084	3084	2026-08-29	8	164	8	4	2026-08-29 20:28:00-07	2026-08-30 01:15:00-07	2026-08-29 20:28:00-07	2026-08-30 01:07:00-07	On Time
+2085	3085	2026-08-30	9	165	15	12	2026-08-30 20:45:00-07	2026-08-31 01:45:00-07	2026-08-30 20:46:00-07	2026-08-31 01:38:00-07	On Time
+2086	3086	2026-08-31	10	166	22	20	2026-08-31 21:02:00-07	2026-09-01 02:15:00-07	2026-08-31 21:04:00-07	2026-09-01 02:09:00-07	On Time
+2087	3087	2026-09-01	11	167	29	28	2026-09-01 21:19:00-07	2026-09-01 22:45:00-07	2026-09-01 21:22:00-07	2026-09-01 22:40:00-07	On Time
+2088	3088	2026-09-02	12	168	6	7	2026-09-02 21:36:00-07	2026-09-02 23:15:00-07	2026-09-02 21:40:00-07	2026-09-02 23:11:00-07	On Time
+2089	3089	2026-09-03	1	169	13	15	2026-09-03 21:53:00-07	2026-09-03 23:45:00-07	2026-09-03 21:58:00-07	2026-09-03 23:42:00-07	On Time
+2090	3090	2026-09-04	2	170	20	23	2026-09-04 22:10:00-07	2026-09-05 00:15:00-07	2026-09-04 22:16:00-07	2026-09-05 00:13:00-07	On Time
+2091	3091	2026-09-05	3	171	27	1	2026-09-05 22:27:00-07	2026-09-06 00:45:00-07	2026-09-05 22:34:00-07	2026-09-06 00:44:00-07	On Time
+2092	3092	2026-09-06	4	172	4	9	2026-09-06 22:44:00-07	2026-09-07 01:15:00-07	2026-09-06 22:52:00-07	2026-09-07 01:15:00-07	On Time
+2093	3093	2026-09-07	5	173	11	17	2026-09-07 23:01:00-07	2026-09-08 01:45:00-07	2026-09-07 23:10:00-07	2026-09-08 01:46:00-07	On Time
+2094	3094	2026-09-08	6	174	18	25	2026-09-08 23:18:00-07	2026-09-09 02:15:00-07	2026-09-08 23:28:00-07	2026-09-09 02:17:00-07	On Time
+2095	3095	2026-09-09	7	175	25	3	2026-09-09 23:35:00-07	2026-09-10 02:45:00-07	2026-09-09 23:46:00-07	2026-09-10 02:48:00-07	On Time
+2096	3096	2026-09-10	8	176	2	11	2026-09-10 23:52:00-07	2026-09-11 03:15:00-07	2026-09-11 00:04:00-07	2026-09-11 03:19:00-07	On Time
+2097	3097	2026-09-11	9	177	9	19	2026-09-11 06:09:00-07	2026-09-11 09:45:00-07	2026-09-11 06:22:00-07	2026-09-11 09:50:00-07	On Time
+2098	3098	2026-09-12	10	178	16	27	2026-09-12 06:26:00-07	2026-09-12 10:15:00-07	2026-09-12 06:40:00-07	2026-09-12 10:21:00-07	On Time
+2099	3099	2026-09-13	11	179	23	5	2026-09-13 06:43:00-07	2026-09-13 10:45:00-07	2026-09-13 06:58:00-07	2026-09-13 10:52:00-07	On Time
+2100	3100	2026-09-14	12	180	30	13	2026-09-14 07:00:00-07	2026-09-14 11:15:00-07	\N	\N	Cancelled
+2101	3101	2026-09-15	1	181	7	21	2026-09-15 07:17:00-07	2026-09-15 11:45:00-07	2026-09-15 07:13:00-07	2026-09-15 11:54:00-07	On Time
+2102	3102	2026-09-16	2	182	14	29	2026-09-16 07:34:00-07	2026-09-16 12:15:00-07	2026-09-16 07:31:00-07	2026-09-16 12:25:00-07	On Time
+2103	3103	2026-09-17	3	183	21	7	2026-09-17 07:51:00-07	2026-09-17 12:45:00-07	2026-09-17 07:49:00-07	2026-09-17 12:56:00-07	On Time
+2104	3104	2026-09-18	4	184	28	15	2026-09-18 08:08:00-07	2026-09-18 13:15:00-07	2026-09-18 08:07:00-07	2026-09-18 13:27:00-07	On Time
+2105	3105	2026-09-19	5	185	5	23	2026-09-19 08:25:00-07	2026-09-19 09:45:00-07	2026-09-19 08:25:00-07	2026-09-19 09:58:00-07	On Time
+2106	3106	2026-09-20	6	186	12	1	2026-09-20 08:42:00-07	2026-09-20 10:15:00-07	2026-09-20 08:43:00-07	2026-09-20 10:29:00-07	On Time
+2107	3107	2026-09-21	7	187	19	9	2026-09-21 08:59:00-07	2026-09-21 10:45:00-07	2026-09-21 09:01:00-07	2026-09-21 11:00:00-07	On Time
+2108	3108	2026-09-22	8	188	26	17	2026-09-22 09:16:00-07	2026-09-22 11:15:00-07	2026-09-22 09:19:00-07	2026-09-22 11:00:00-07	On Time
+2109	3109	2026-09-23	9	189	3	25	2026-09-23 09:33:00-07	2026-09-23 11:45:00-07	2026-09-23 09:37:00-07	2026-09-23 11:31:00-07	On Time
+2110	3110	2026-09-24	10	190	10	3	2026-09-24 09:50:00-07	2026-09-24 12:15:00-07	2026-09-24 09:55:00-07	2026-09-24 12:02:00-07	On Time
+2111	3111	2026-09-25	11	191	17	11	2026-09-25 10:07:00-07	2026-09-25 12:45:00-07	2026-09-25 10:13:00-07	2026-09-25 12:33:00-07	On Time
+2112	3112	2026-09-26	12	192	24	19	2026-09-26 10:24:00-07	2026-09-26 13:15:00-07	2026-09-26 10:31:00-07	2026-09-26 13:04:00-07	On Time
+2113	3113	2026-09-27	1	193	1	27	2026-09-27 10:41:00-07	2026-09-27 13:45:00-07	2026-09-27 10:49:00-07	2026-09-27 13:35:00-07	On Time
+2114	3114	2026-09-28	2	194	8	5	2026-09-28 10:58:00-07	2026-09-28 14:15:00-07	2026-09-28 11:07:00-07	2026-09-28 14:06:00-07	On Time
+2115	3115	2026-09-29	3	195	15	13	2026-09-29 11:15:00-07	2026-09-29 14:45:00-07	2026-09-29 11:25:00-07	2026-09-29 14:37:00-07	On Time
+2116	3116	2026-09-30	4	196	22	21	2026-09-30 11:32:00-07	2026-09-30 15:15:00-07	2026-09-30 11:43:00-07	2026-09-30 15:08:00-07	On Time
+2117	3117	2026-07-01	5	197	29	30	2026-07-01 11:49:00-07	2026-07-01 15:45:00-07	2026-07-01 12:01:00-07	2026-07-01 15:39:00-07	On Time
+2118	3118	2026-07-02	6	198	6	8	2026-07-02 12:06:00-07	2026-07-02 16:15:00-07	2026-07-02 12:19:00-07	2026-07-02 16:10:00-07	On Time
+2119	3119	2026-07-03	7	199	13	16	2026-07-03 12:23:00-07	2026-07-03 16:45:00-07	2026-07-03 12:37:00-07	2026-07-03 16:41:00-07	On Time
+2120	3120	2026-07-04	8	200	20	24	2026-07-04 12:40:00-07	2026-07-04 17:15:00-07	2026-07-04 12:55:00-07	2026-07-04 17:12:00-07	On Time
+2121	3121	2026-07-05	9	201	27	2	2026-07-05 12:57:00-07	2026-07-05 17:45:00-07	2026-07-05 12:52:00-07	2026-07-05 17:43:00-07	On Time
+2122	3122	2026-07-06	10	202	4	10	2026-07-06 13:14:00-07	2026-07-06 18:15:00-07	2026-07-06 13:10:00-07	2026-07-06 18:14:00-07	On Time
+2123	3123	2026-07-07	11	203	11	18	2026-07-07 13:31:00-07	2026-07-07 18:45:00-07	2026-07-07 13:28:00-07	2026-07-07 18:45:00-07	On Time
+2124	3124	2026-07-08	12	204	18	26	2026-07-08 13:48:00-07	2026-07-08 15:15:00-07	2026-07-08 13:46:00-07	2026-07-08 15:16:00-07	On Time
+2125	3125	2026-07-09	1	205	25	4	2026-07-09 14:05:00-07	2026-07-09 15:45:00-07	\N	\N	Cancelled
+2126	3126	2026-07-10	2	206	2	12	2026-07-10 14:22:00-07	2026-07-10 16:15:00-07	2026-07-10 14:22:00-07	2026-07-10 16:18:00-07	On Time
+2127	3127	2026-07-11	3	207	9	20	2026-07-11 14:39:00-07	2026-07-11 16:45:00-07	2026-07-11 14:40:00-07	2026-07-11 16:49:00-07	On Time
+2128	3128	2026-07-12	4	208	16	28	2026-07-12 14:56:00-07	2026-07-12 17:15:00-07	2026-07-12 14:58:00-07	2026-07-12 17:20:00-07	On Time
+2129	3129	2026-07-13	5	209	23	6	2026-07-13 15:13:00-07	2026-07-13 17:45:00-07	2026-07-13 15:16:00-07	2026-07-13 17:51:00-07	On Time
+2130	3130	2026-07-14	6	210	30	14	2026-07-14 15:30:00-07	2026-07-14 18:15:00-07	2026-07-14 15:34:00-07	2026-07-14 18:22:00-07	On Time
+2131	3131	2026-07-15	7	211	7	22	2026-07-15 15:47:00-07	2026-07-15 18:45:00-07	2026-07-15 15:52:00-07	2026-07-15 18:53:00-07	On Time
+2132	3132	2026-07-16	8	212	14	30	2026-07-16 16:04:00-07	2026-07-16 19:15:00-07	2026-07-16 16:10:00-07	2026-07-16 19:24:00-07	On Time
+2133	3133	2026-07-17	9	213	21	8	2026-07-17 16:21:00-07	2026-07-17 19:45:00-07	2026-07-17 16:28:00-07	2026-07-17 19:55:00-07	On Time
+2134	3134	2026-07-18	10	214	28	16	2026-07-18 16:38:00-07	2026-07-18 20:15:00-07	2026-07-18 16:46:00-07	2026-07-18 20:26:00-07	On Time
+2135	3135	2026-07-19	11	215	5	24	2026-07-19 16:55:00-07	2026-07-19 20:45:00-07	2026-07-19 17:04:00-07	2026-07-19 20:57:00-07	On Time
+2136	3136	2026-07-20	12	216	12	2	2026-07-20 17:12:00-07	2026-07-20 21:15:00-07	2026-07-20 17:22:00-07	2026-07-20 21:28:00-07	On Time
+2137	3137	2026-07-21	1	217	19	10	2026-07-21 17:29:00-07	2026-07-21 21:45:00-07	2026-07-21 17:40:00-07	2026-07-21 21:59:00-07	On Time
+2138	3138	2026-07-22	2	218	26	18	2026-07-22 17:46:00-07	2026-07-22 22:15:00-07	2026-07-22 17:58:00-07	2026-07-22 22:30:00-07	On Time
+2139	3139	2026-07-23	3	219	3	26	2026-07-23 18:03:00-07	2026-07-23 22:45:00-07	2026-07-23 18:16:00-07	2026-07-23 22:30:00-07	On Time
+2140	3140	2026-07-24	4	220	10	4	2026-07-24 18:20:00-07	2026-07-24 23:15:00-07	2026-07-24 18:34:00-07	2026-07-24 23:01:00-07	On Time
+2141	3141	2026-07-25	5	221	17	12	2026-07-25 18:37:00-07	2026-07-25 23:45:00-07	2026-07-25 18:52:00-07	2026-07-25 23:32:00-07	On Time
+2142	3142	2026-07-26	6	222	24	20	2026-07-26 18:54:00-07	2026-07-26 20:15:00-07	2026-07-26 18:49:00-07	2026-07-26 20:03:00-07	On Time
+2143	3143	2026-07-27	7	223	1	28	2026-07-27 19:11:00-07	2026-07-27 20:45:00-07	2026-07-27 19:07:00-07	2026-07-27 20:34:00-07	On Time
+2144	3144	2026-07-28	8	224	8	6	2026-07-28 19:28:00-07	2026-07-28 21:15:00-07	2026-07-28 19:25:00-07	2026-07-28 21:05:00-07	On Time
+2145	3145	2026-07-29	9	225	15	14	2026-07-29 19:45:00-07	2026-07-29 21:45:00-07	2026-07-29 19:43:00-07	2026-07-29 21:36:00-07	On Time
+2146	3146	2026-07-30	10	226	22	23	2026-07-30 20:02:00-07	2026-07-30 22:15:00-07	2026-07-30 20:01:00-07	2026-07-30 22:07:00-07	On Time
+2147	3147	2026-07-31	11	227	29	1	2026-07-31 20:19:00-07	2026-07-31 22:45:00-07	2026-07-31 20:19:00-07	2026-07-31 22:38:00-07	On Time
+2148	3148	2026-08-01	12	228	6	9	2026-08-01 20:36:00-07	2026-08-01 23:15:00-07	2026-08-01 20:37:00-07	2026-08-01 23:09:00-07	On Time
+2149	3149	2026-08-02	1	229	13	17	2026-08-02 20:53:00-07	2026-08-02 23:45:00-07	2026-08-02 20:55:00-07	2026-08-02 23:40:00-07	On Time
+2150	3150	2026-08-03	2	230	20	25	2026-08-03 21:10:00-07	2026-08-04 00:15:00-07	\N	\N	Cancelled
+2151	3151	2026-08-04	3	231	27	3	2026-08-04 21:27:00-07	2026-08-05 00:45:00-07	2026-08-04 21:31:00-07	2026-08-05 00:42:00-07	On Time
+2152	3152	2026-08-05	4	232	4	11	2026-08-05 21:44:00-07	2026-08-06 01:15:00-07	2026-08-05 21:49:00-07	2026-08-06 01:13:00-07	On Time
+2153	3153	2026-08-06	5	233	11	19	2026-08-06 22:01:00-07	2026-08-07 01:45:00-07	2026-08-06 22:07:00-07	2026-08-07 01:44:00-07	On Time
+2154	3154	2026-08-07	6	234	18	27	2026-08-07 22:18:00-07	2026-08-08 02:15:00-07	2026-08-07 22:25:00-07	2026-08-08 02:15:00-07	On Time
+2155	3155	2026-08-08	7	235	25	5	2026-08-08 22:35:00-07	2026-08-09 02:45:00-07	2026-08-08 22:43:00-07	2026-08-09 02:46:00-07	On Time
+2156	3156	2026-08-09	8	236	2	13	2026-08-09 22:52:00-07	2026-08-10 03:15:00-07	2026-08-09 23:01:00-07	2026-08-10 03:17:00-07	On Time
+2157	3157	2026-08-10	9	237	9	21	2026-08-10 23:09:00-07	2026-08-11 03:45:00-07	2026-08-10 23:19:00-07	2026-08-11 03:48:00-07	On Time
+2158	3158	2026-08-11	10	238	16	29	2026-08-11 23:26:00-07	2026-08-12 04:15:00-07	2026-08-11 23:37:00-07	2026-08-12 04:19:00-07	On Time
+2159	3159	2026-08-12	11	239	23	7	2026-08-12 23:43:00-07	2026-08-13 04:45:00-07	2026-08-12 23:55:00-07	2026-08-13 04:50:00-07	On Time
+2160	3160	2026-08-13	12	240	30	15	2026-08-13 06:00:00-07	2026-08-13 07:15:00-07	2026-08-13 06:13:00-07	2026-08-13 07:21:00-07	On Time
+2161	3161	2026-08-14	1	1	7	23	2026-08-14 06:17:00-07	2026-08-14 07:45:00-07	2026-08-14 06:31:00-07	2026-08-14 07:52:00-07	On Time
+2162	3162	2026-08-15	2	2	14	1	2026-08-15 06:34:00-07	2026-08-15 08:15:00-07	2026-08-15 06:49:00-07	2026-08-15 08:23:00-07	On Time
+2163	3163	2026-08-16	3	3	21	9	2026-08-16 06:51:00-07	2026-08-16 08:45:00-07	2026-08-16 06:46:00-07	2026-08-16 08:54:00-07	On Time
+2164	3164	2026-08-17	4	4	28	17	2026-08-17 07:08:00-07	2026-08-17 09:15:00-07	2026-08-17 07:04:00-07	2026-08-17 09:25:00-07	On Time
+2165	3165	2026-08-18	5	5	5	25	2026-08-18 07:25:00-07	2026-08-18 09:45:00-07	2026-08-18 07:22:00-07	2026-08-18 09:56:00-07	On Time
+2166	3166	2026-08-19	6	6	12	3	2026-08-19 07:42:00-07	2026-08-19 10:15:00-07	2026-08-19 07:40:00-07	2026-08-19 10:27:00-07	On Time
+2167	3167	2026-08-20	7	7	19	11	2026-08-20 07:59:00-07	2026-08-20 10:45:00-07	2026-08-20 07:58:00-07	2026-08-20 10:58:00-07	On Time
+2168	3168	2026-08-21	8	8	26	19	2026-08-21 08:16:00-07	2026-08-21 11:15:00-07	2026-08-21 08:16:00-07	2026-08-21 11:29:00-07	On Time
+2169	3169	2026-08-22	9	9	3	27	2026-08-22 08:33:00-07	2026-08-22 11:45:00-07	2026-08-22 08:34:00-07	2026-08-22 12:00:00-07	On Time
+2170	3170	2026-08-23	10	10	10	5	2026-08-23 08:50:00-07	2026-08-23 12:15:00-07	2026-08-23 08:52:00-07	2026-08-23 12:00:00-07	On Time
+2171	3171	2026-08-24	11	11	17	13	2026-08-24 09:07:00-07	2026-08-24 12:45:00-07	2026-08-24 09:10:00-07	2026-08-24 12:31:00-07	On Time
+2172	3172	2026-08-25	12	12	24	21	2026-08-25 09:24:00-07	2026-08-25 13:15:00-07	2026-08-25 09:28:00-07	2026-08-25 13:02:00-07	On Time
+2173	3173	2026-08-26	1	13	1	29	2026-08-26 09:41:00-07	2026-08-26 13:45:00-07	2026-08-26 09:46:00-07	2026-08-26 13:33:00-07	On Time
+2174	3174	2026-08-27	2	14	8	7	2026-08-27 09:58:00-07	2026-08-27 14:15:00-07	2026-08-27 10:04:00-07	2026-08-27 14:04:00-07	On Time
+2175	3175	2026-08-28	3	15	15	16	2026-08-28 10:15:00-07	2026-08-28 14:45:00-07	\N	\N	Cancelled
+2176	3176	2026-08-29	4	16	22	24	2026-08-29 10:32:00-07	2026-08-29 15:15:00-07	2026-08-29 10:40:00-07	2026-08-29 15:06:00-07	On Time
+2177	3177	2026-08-30	5	17	29	2	2026-08-30 10:49:00-07	2026-08-30 15:45:00-07	2026-08-30 10:58:00-07	2026-08-30 15:37:00-07	On Time
+2178	3178	2026-08-31	6	18	6	10	2026-08-31 11:06:00-07	2026-08-31 16:15:00-07	2026-08-31 11:16:00-07	2026-08-31 16:08:00-07	On Time
+2179	3179	2026-09-01	7	19	13	18	2026-09-01 11:23:00-07	2026-09-01 12:45:00-07	2026-09-01 11:34:00-07	2026-09-01 12:39:00-07	On Time
+2180	3180	2026-09-02	8	20	20	26	2026-09-02 11:40:00-07	2026-09-02 13:15:00-07	2026-09-02 11:52:00-07	2026-09-02 13:10:00-07	On Time
+2181	3181	2026-09-03	9	21	27	4	2026-09-03 11:57:00-07	2026-09-03 13:45:00-07	2026-09-03 12:10:00-07	2026-09-03 13:41:00-07	On Time
+2182	3182	2026-09-04	10	22	4	12	2026-09-04 12:14:00-07	2026-09-04 14:15:00-07	2026-09-04 12:28:00-07	2026-09-04 14:12:00-07	On Time
+2183	3183	2026-09-05	11	23	11	20	2026-09-05 12:31:00-07	2026-09-05 14:45:00-07	2026-09-05 12:46:00-07	2026-09-05 14:43:00-07	On Time
+2184	3184	2026-09-06	12	24	18	28	2026-09-06 12:48:00-07	2026-09-06 15:15:00-07	2026-09-06 12:43:00-07	2026-09-06 15:14:00-07	On Time
+2185	3185	2026-09-07	1	25	25	6	2026-09-07 13:05:00-07	2026-09-07 15:45:00-07	2026-09-07 13:01:00-07	2026-09-07 15:45:00-07	On Time
+2186	3186	2026-09-08	2	26	2	14	2026-09-08 13:22:00-07	2026-09-08 16:15:00-07	2026-09-08 13:19:00-07	2026-09-08 16:16:00-07	On Time
+2187	3187	2026-09-09	3	27	9	22	2026-09-09 13:39:00-07	2026-09-09 16:45:00-07	2026-09-09 13:37:00-07	2026-09-09 16:47:00-07	On Time
+2188	3188	2026-09-10	4	28	16	30	2026-09-10 13:56:00-07	2026-09-10 17:15:00-07	2026-09-10 13:55:00-07	2026-09-10 17:18:00-07	On Time
+2189	3189	2026-09-11	5	29	23	8	2026-09-11 14:13:00-07	2026-09-11 17:45:00-07	2026-09-11 14:13:00-07	2026-09-11 17:49:00-07	On Time
+2190	3190	2026-09-12	6	30	30	16	2026-09-12 14:30:00-07	2026-09-12 18:15:00-07	2026-09-12 14:31:00-07	2026-09-12 18:20:00-07	On Time
+2191	3191	2026-09-13	7	31	7	24	2026-09-13 14:47:00-07	2026-09-13 18:45:00-07	2026-09-13 14:49:00-07	2026-09-13 18:51:00-07	On Time
+2192	3192	2026-09-14	8	32	14	2	2026-09-14 15:04:00-07	2026-09-14 19:15:00-07	2026-09-14 15:07:00-07	2026-09-14 19:22:00-07	On Time
+2193	3193	2026-09-15	9	33	21	10	2026-09-15 15:21:00-07	2026-09-15 19:45:00-07	2026-09-15 15:25:00-07	2026-09-15 19:53:00-07	On Time
+2194	3194	2026-09-16	10	34	28	18	2026-09-16 15:38:00-07	2026-09-16 20:15:00-07	2026-09-16 15:43:00-07	2026-09-16 20:24:00-07	On Time
+2195	3195	2026-09-17	11	35	5	26	2026-09-17 15:55:00-07	2026-09-17 20:45:00-07	2026-09-17 16:01:00-07	2026-09-17 20:55:00-07	On Time
+2196	3196	2026-09-18	12	36	12	4	2026-09-18 16:12:00-07	2026-09-18 21:15:00-07	2026-09-18 16:19:00-07	2026-09-18 21:26:00-07	On Time
+2197	3197	2026-09-19	1	37	19	12	2026-09-19 16:29:00-07	2026-09-19 17:45:00-07	2026-09-19 16:37:00-07	2026-09-19 17:57:00-07	On Time
+2198	3198	2026-09-20	2	38	26	20	2026-09-20 16:46:00-07	2026-09-20 18:15:00-07	2026-09-20 16:55:00-07	2026-09-20 18:28:00-07	On Time
+2199	3199	2026-09-21	3	39	3	28	2026-09-21 17:03:00-07	2026-09-21 18:45:00-07	2026-09-21 17:13:00-07	2026-09-21 18:59:00-07	On Time
+2200	3200	2026-09-22	4	40	10	6	2026-09-22 17:20:00-07	2026-09-22 19:15:00-07	\N	\N	Cancelled
+2201	3201	2026-09-23	5	41	17	14	2026-09-23 17:37:00-07	2026-09-23 19:45:00-07	2026-09-23 17:49:00-07	2026-09-23 19:30:00-07	On Time
+2202	3202	2026-09-24	6	42	24	22	2026-09-24 17:54:00-07	2026-09-24 20:15:00-07	2026-09-24 18:07:00-07	2026-09-24 20:01:00-07	On Time
+2203	3203	2026-09-25	7	43	1	30	2026-09-25 18:11:00-07	2026-09-25 20:45:00-07	2026-09-25 18:25:00-07	2026-09-25 20:32:00-07	On Time
+2204	3204	2026-09-26	8	44	8	9	2026-09-26 18:28:00-07	2026-09-26 21:15:00-07	2026-09-26 18:43:00-07	2026-09-26 21:03:00-07	On Time
+2205	3205	2026-09-27	9	45	15	17	2026-09-27 18:45:00-07	2026-09-27 21:45:00-07	2026-09-27 18:40:00-07	2026-09-27 21:34:00-07	On Time
+2206	3206	2026-09-28	10	46	22	25	2026-09-28 19:02:00-07	2026-09-28 22:15:00-07	2026-09-28 18:58:00-07	2026-09-28 22:05:00-07	On Time
+2207	3207	2026-09-29	11	47	29	3	2026-09-29 19:19:00-07	2026-09-29 22:45:00-07	2026-09-29 19:16:00-07	2026-09-29 22:36:00-07	On Time
+2208	3208	2026-09-30	12	48	6	11	2026-09-30 19:36:00-07	2026-09-30 23:15:00-07	2026-09-30 19:34:00-07	2026-09-30 23:07:00-07	On Time
+2209	3209	2026-07-01	1	49	13	19	2026-07-01 19:53:00-07	2026-07-01 23:45:00-07	2026-07-01 19:52:00-07	2026-07-01 23:38:00-07	On Time
+2210	3210	2026-07-02	2	50	20	27	2026-07-02 20:10:00-07	2026-07-03 00:15:00-07	2026-07-02 20:10:00-07	2026-07-03 00:09:00-07	On Time
+2211	3211	2026-07-03	3	51	27	5	2026-07-03 20:27:00-07	2026-07-04 00:45:00-07	2026-07-03 20:28:00-07	2026-07-04 00:40:00-07	On Time
+2212	3212	2026-07-04	4	52	4	13	2026-07-04 20:44:00-07	2026-07-05 01:15:00-07	2026-07-04 20:46:00-07	2026-07-05 01:11:00-07	On Time
+2213	3213	2026-07-05	5	53	11	21	2026-07-05 21:01:00-07	2026-07-06 01:45:00-07	2026-07-05 21:04:00-07	2026-07-06 01:42:00-07	On Time
+2214	3214	2026-07-06	6	54	18	29	2026-07-06 21:18:00-07	2026-07-07 02:15:00-07	2026-07-06 21:22:00-07	2026-07-07 02:13:00-07	On Time
+2215	3215	2026-07-07	7	55	25	7	2026-07-07 21:35:00-07	2026-07-08 02:45:00-07	2026-07-07 21:40:00-07	2026-07-08 02:44:00-07	On Time
+2216	3216	2026-07-08	8	56	2	15	2026-07-08 21:52:00-07	2026-07-08 23:15:00-07	2026-07-08 21:58:00-07	2026-07-08 23:15:00-07	On Time
+2217	3217	2026-07-09	9	57	9	23	2026-07-09 22:09:00-07	2026-07-09 23:45:00-07	2026-07-09 22:16:00-07	2026-07-09 23:46:00-07	On Time
+2218	3218	2026-07-10	10	58	16	1	2026-07-10 22:26:00-07	2026-07-11 00:15:00-07	2026-07-10 22:34:00-07	2026-07-11 00:17:00-07	On Time
+2219	3219	2026-07-11	11	59	23	9	2026-07-11 22:43:00-07	2026-07-12 00:45:00-07	2026-07-11 22:52:00-07	2026-07-12 00:48:00-07	On Time
+2220	3220	2026-07-12	12	60	30	17	2026-07-12 23:00:00-07	2026-07-13 01:15:00-07	2026-07-12 23:10:00-07	2026-07-13 01:19:00-07	On Time
+2221	3221	2026-07-13	1	61	7	25	2026-07-13 23:17:00-07	2026-07-14 01:45:00-07	2026-07-13 23:28:00-07	2026-07-14 01:50:00-07	On Time
+2222	3222	2026-07-14	2	62	14	3	2026-07-14 23:34:00-07	2026-07-15 02:15:00-07	2026-07-14 23:46:00-07	2026-07-15 02:21:00-07	On Time
+2223	3223	2026-07-15	3	63	21	11	2026-07-15 23:51:00-07	2026-07-16 02:45:00-07	2026-07-16 00:04:00-07	2026-07-16 02:52:00-07	On Time
+2224	3224	2026-07-16	4	64	28	19	2026-07-16 06:08:00-07	2026-07-16 09:15:00-07	2026-07-16 06:22:00-07	2026-07-16 09:23:00-07	On Time
+2225	3225	2026-07-17	5	65	5	27	2026-07-17 06:25:00-07	2026-07-17 09:45:00-07	\N	\N	Cancelled
+2226	3226	2026-07-18	6	66	12	5	2026-07-18 06:42:00-07	2026-07-18 10:15:00-07	2026-07-18 06:37:00-07	2026-07-18 10:25:00-07	On Time
+2227	3227	2026-07-19	7	67	19	13	2026-07-19 06:59:00-07	2026-07-19 10:45:00-07	2026-07-19 06:55:00-07	2026-07-19 10:56:00-07	On Time
+2228	3228	2026-07-20	8	68	26	21	2026-07-20 07:16:00-07	2026-07-20 11:15:00-07	2026-07-20 07:13:00-07	2026-07-20 11:27:00-07	On Time
+2229	3229	2026-07-21	9	69	3	29	2026-07-21 07:33:00-07	2026-07-21 11:45:00-07	2026-07-21 07:31:00-07	2026-07-21 11:58:00-07	On Time
+2230	3230	2026-07-22	10	70	10	7	2026-07-22 07:50:00-07	2026-07-22 12:15:00-07	2026-07-22 07:49:00-07	2026-07-22 12:29:00-07	On Time
+2231	3231	2026-07-23	11	71	17	15	2026-07-23 08:07:00-07	2026-07-23 12:45:00-07	2026-07-23 08:07:00-07	2026-07-23 13:00:00-07	On Time
+2232	3232	2026-07-24	12	72	24	23	2026-07-24 08:24:00-07	2026-07-24 13:15:00-07	2026-07-24 08:25:00-07	2026-07-24 13:00:00-07	On Time
+2233	3233	2026-07-25	1	73	1	2	2026-07-25 08:41:00-07	2026-07-25 13:45:00-07	2026-07-25 08:43:00-07	2026-07-25 13:31:00-07	On Time
+2234	3234	2026-07-26	2	74	8	10	2026-07-26 08:58:00-07	2026-07-26 10:15:00-07	2026-07-26 09:01:00-07	2026-07-26 10:02:00-07	On Time
+2235	3235	2026-07-27	3	75	15	18	2026-07-27 09:15:00-07	2026-07-27 10:45:00-07	2026-07-27 09:19:00-07	2026-07-27 10:33:00-07	On Time
+2236	3236	2026-07-28	4	76	22	26	2026-07-28 09:32:00-07	2026-07-28 11:15:00-07	2026-07-28 09:37:00-07	2026-07-28 11:04:00-07	On Time
+2237	3237	2026-07-29	5	77	29	4	2026-07-29 09:49:00-07	2026-07-29 11:45:00-07	2026-07-29 09:55:00-07	2026-07-29 11:35:00-07	On Time
+2238	3238	2026-07-30	6	78	6	12	2026-07-30 10:06:00-07	2026-07-30 12:15:00-07	2026-07-30 10:13:00-07	2026-07-30 12:06:00-07	On Time
+2239	3239	2026-07-31	7	79	13	20	2026-07-31 10:23:00-07	2026-07-31 12:45:00-07	2026-07-31 10:31:00-07	2026-07-31 12:37:00-07	On Time
+2240	3240	2026-08-01	8	80	20	28	2026-08-01 10:40:00-07	2026-08-01 13:15:00-07	2026-08-01 10:49:00-07	2026-08-01 13:08:00-07	On Time
+2241	3241	2026-08-02	9	81	27	6	2026-08-02 10:57:00-07	2026-08-02 13:45:00-07	2026-08-02 11:07:00-07	2026-08-02 13:39:00-07	On Time
+2242	3242	2026-08-03	10	82	4	14	2026-08-03 11:14:00-07	2026-08-03 14:15:00-07	2026-08-03 11:25:00-07	2026-08-03 14:10:00-07	On Time
+2243	3243	2026-08-04	11	83	11	22	2026-08-04 11:31:00-07	2026-08-04 14:45:00-07	2026-08-04 11:43:00-07	2026-08-04 14:41:00-07	On Time
+2244	3244	2026-08-05	12	84	18	30	2026-08-05 11:48:00-07	2026-08-05 15:15:00-07	2026-08-05 12:01:00-07	2026-08-05 15:12:00-07	On Time
+2245	3245	2026-08-06	1	85	25	8	2026-08-06 12:05:00-07	2026-08-06 15:45:00-07	2026-08-06 12:19:00-07	2026-08-06 15:43:00-07	On Time
+2246	3246	2026-08-07	2	86	2	16	2026-08-07 12:22:00-07	2026-08-07 16:15:00-07	2026-08-07 12:37:00-07	2026-08-07 16:14:00-07	On Time
+2247	3247	2026-08-08	3	87	9	24	2026-08-08 12:39:00-07	2026-08-08 16:45:00-07	2026-08-08 12:34:00-07	2026-08-08 16:45:00-07	On Time
+2248	3248	2026-08-09	4	88	16	2	2026-08-09 12:56:00-07	2026-08-09 17:15:00-07	2026-08-09 12:52:00-07	2026-08-09 17:16:00-07	On Time
+2249	3249	2026-08-10	5	89	23	10	2026-08-10 13:13:00-07	2026-08-10 17:45:00-07	2026-08-10 13:10:00-07	2026-08-10 17:47:00-07	On Time
+2250	3250	2026-08-11	6	90	30	18	2026-08-11 13:30:00-07	2026-08-11 18:15:00-07	\N	\N	Cancelled
+2251	3251	2026-08-12	7	91	7	26	2026-08-12 13:47:00-07	2026-08-12 18:45:00-07	2026-08-12 13:46:00-07	2026-08-12 18:49:00-07	On Time
+2252	3252	2026-08-13	8	92	14	4	2026-08-13 14:04:00-07	2026-08-13 19:15:00-07	2026-08-13 14:04:00-07	2026-08-13 19:20:00-07	On Time
+2253	3253	2026-08-14	9	93	21	12	2026-08-14 14:21:00-07	2026-08-14 15:45:00-07	2026-08-14 14:22:00-07	2026-08-14 15:51:00-07	On Time
+2254	3254	2026-08-15	10	94	28	20	2026-08-15 14:38:00-07	2026-08-15 16:15:00-07	2026-08-15 14:40:00-07	2026-08-15 16:22:00-07	On Time
+2255	3255	2026-08-16	11	95	5	28	2026-08-16 14:55:00-07	2026-08-16 16:45:00-07	2026-08-16 14:58:00-07	2026-08-16 16:53:00-07	On Time
+2256	3256	2026-08-17	12	96	12	6	2026-08-17 15:12:00-07	2026-08-17 17:15:00-07	2026-08-17 15:16:00-07	2026-08-17 17:24:00-07	On Time
+2257	3257	2026-08-18	1	97	19	14	2026-08-18 15:29:00-07	2026-08-18 17:45:00-07	2026-08-18 15:34:00-07	2026-08-18 17:55:00-07	On Time
+2258	3258	2026-08-19	2	98	26	22	2026-08-19 15:46:00-07	2026-08-19 18:15:00-07	2026-08-19 15:52:00-07	2026-08-19 18:26:00-07	On Time
+2259	3259	2026-08-20	3	99	3	30	2026-08-20 16:03:00-07	2026-08-20 18:45:00-07	2026-08-20 16:10:00-07	2026-08-20 18:57:00-07	On Time
+2260	3260	2026-08-21	4	100	10	8	2026-08-21 16:20:00-07	2026-08-21 19:15:00-07	2026-08-21 16:28:00-07	2026-08-21 19:28:00-07	On Time
+2261	3261	2026-08-22	5	101	17	16	2026-08-22 16:37:00-07	2026-08-22 19:45:00-07	2026-08-22 16:46:00-07	2026-08-22 19:59:00-07	On Time
+2262	3262	2026-08-23	6	102	24	25	2026-08-23 16:54:00-07	2026-08-23 20:15:00-07	2026-08-23 17:04:00-07	2026-08-23 20:30:00-07	On Time
+2263	3263	2026-08-24	7	103	1	3	2026-08-24 17:11:00-07	2026-08-24 20:45:00-07	2026-08-24 17:22:00-07	2026-08-24 20:30:00-07	On Time
+2264	3264	2026-08-25	8	104	8	11	2026-08-25 17:28:00-07	2026-08-25 21:15:00-07	2026-08-25 17:40:00-07	2026-08-25 21:01:00-07	On Time
+2265	3265	2026-08-26	9	105	15	19	2026-08-26 17:45:00-07	2026-08-26 21:45:00-07	2026-08-26 17:58:00-07	2026-08-26 21:32:00-07	On Time
+2266	3266	2026-08-27	10	106	22	27	2026-08-27 18:02:00-07	2026-08-27 22:15:00-07	2026-08-27 18:16:00-07	2026-08-27 22:03:00-07	On Time
+2267	3267	2026-08-28	11	107	29	5	2026-08-28 18:19:00-07	2026-08-28 22:45:00-07	2026-08-28 18:34:00-07	2026-08-28 22:34:00-07	On Time
+2268	3268	2026-08-29	12	108	6	13	2026-08-29 18:36:00-07	2026-08-29 23:15:00-07	2026-08-29 18:31:00-07	2026-08-29 23:05:00-07	On Time
+2269	3269	2026-08-30	1	109	13	21	2026-08-30 18:53:00-07	2026-08-30 23:45:00-07	2026-08-30 18:49:00-07	2026-08-30 23:36:00-07	On Time
+2270	3270	2026-08-31	2	110	20	29	2026-08-31 19:10:00-07	2026-09-01 00:15:00-07	2026-08-31 19:07:00-07	2026-09-01 00:07:00-07	On Time
+2271	3271	2026-09-01	3	111	27	7	2026-09-01 19:27:00-07	2026-09-01 20:45:00-07	2026-09-01 19:25:00-07	2026-09-01 20:38:00-07	On Time
+2272	3272	2026-09-02	4	112	4	15	2026-09-02 19:44:00-07	2026-09-02 21:15:00-07	2026-09-02 19:43:00-07	2026-09-02 21:09:00-07	On Time
+2273	3273	2026-09-03	5	113	11	23	2026-09-03 20:01:00-07	2026-09-03 21:45:00-07	2026-09-03 20:01:00-07	2026-09-03 21:40:00-07	On Time
+2274	3274	2026-09-04	6	114	18	1	2026-09-04 20:18:00-07	2026-09-04 22:15:00-07	2026-09-04 20:19:00-07	2026-09-04 22:11:00-07	On Time
+2275	3275	2026-09-05	7	115	25	9	2026-09-05 20:35:00-07	2026-09-05 22:45:00-07	\N	\N	Cancelled
+2276	3276	2026-09-06	8	116	2	17	2026-09-06 20:52:00-07	2026-09-06 23:15:00-07	2026-09-06 20:55:00-07	2026-09-06 23:13:00-07	On Time
+2277	3277	2026-09-07	9	117	9	25	2026-09-07 21:09:00-07	2026-09-07 23:45:00-07	2026-09-07 21:13:00-07	2026-09-07 23:44:00-07	On Time
+2278	3278	2026-09-08	10	118	16	3	2026-09-08 21:26:00-07	2026-09-09 00:15:00-07	2026-09-08 21:31:00-07	2026-09-09 00:15:00-07	On Time
+2279	3279	2026-09-09	11	119	23	11	2026-09-09 21:43:00-07	2026-09-10 00:45:00-07	2026-09-09 21:49:00-07	2026-09-10 00:46:00-07	On Time
+2280	3280	2026-09-10	12	120	30	19	2026-09-10 22:00:00-07	2026-09-11 01:15:00-07	2026-09-10 22:07:00-07	2026-09-11 01:17:00-07	On Time
+2281	3281	2026-09-11	1	121	7	27	2026-09-11 22:17:00-07	2026-09-12 01:45:00-07	2026-09-11 22:25:00-07	2026-09-12 01:48:00-07	On Time
+2282	3282	2026-09-12	2	122	14	5	2026-09-12 22:34:00-07	2026-09-13 02:15:00-07	2026-09-12 22:43:00-07	2026-09-13 02:19:00-07	On Time
+2283	3283	2026-09-13	3	123	21	13	2026-09-13 22:51:00-07	2026-09-14 02:45:00-07	2026-09-13 23:01:00-07	2026-09-14 02:50:00-07	On Time
+2284	3284	2026-09-14	4	124	28	21	2026-09-14 23:08:00-07	2026-09-15 03:15:00-07	2026-09-14 23:19:00-07	2026-09-15 03:21:00-07	On Time
+2285	3285	2026-09-15	5	125	5	29	2026-09-15 23:25:00-07	2026-09-16 03:45:00-07	2026-09-15 23:37:00-07	2026-09-16 03:52:00-07	On Time
+2286	3286	2026-09-16	6	126	12	7	2026-09-16 23:42:00-07	2026-09-17 04:15:00-07	2026-09-16 23:55:00-07	2026-09-17 04:23:00-07	On Time
+2287	3287	2026-09-17	7	127	19	15	2026-09-17 23:59:00-07	2026-09-18 04:45:00-07	2026-09-18 00:13:00-07	2026-09-18 04:54:00-07	On Time
+2288	3288	2026-09-18	8	128	26	23	2026-09-18 06:16:00-07	2026-09-18 11:15:00-07	2026-09-18 06:31:00-07	2026-09-18 11:25:00-07	On Time
+2289	3289	2026-09-19	9	129	3	1	2026-09-19 06:33:00-07	2026-09-19 11:45:00-07	2026-09-19 06:28:00-07	2026-09-19 11:56:00-07	On Time
+2290	3290	2026-09-20	10	130	10	9	2026-09-20 06:50:00-07	2026-09-20 08:15:00-07	2026-09-20 06:46:00-07	2026-09-20 08:27:00-07	On Time
+2291	3291	2026-09-21	11	131	17	18	2026-09-21 07:07:00-07	2026-09-21 08:45:00-07	2026-09-21 07:04:00-07	2026-09-21 08:58:00-07	On Time
+2292	3292	2026-09-22	12	132	24	26	2026-09-22 07:24:00-07	2026-09-22 09:15:00-07	2026-09-22 07:22:00-07	2026-09-22 09:29:00-07	On Time
+2293	3293	2026-09-23	1	133	1	4	2026-09-23 07:41:00-07	2026-09-23 09:45:00-07	2026-09-23 07:40:00-07	2026-09-23 10:00:00-07	On Time
+2294	3294	2026-09-24	2	134	8	12	2026-09-24 07:58:00-07	2026-09-24 10:15:00-07	2026-09-24 07:58:00-07	2026-09-24 10:00:00-07	On Time
+2295	3295	2026-09-25	3	135	15	20	2026-09-25 08:15:00-07	2026-09-25 10:45:00-07	2026-09-25 08:16:00-07	2026-09-25 10:31:00-07	On Time
+2296	3296	2026-09-26	4	136	22	28	2026-09-26 08:32:00-07	2026-09-26 11:15:00-07	2026-09-26 08:34:00-07	2026-09-26 11:02:00-07	On Time
+2297	3297	2026-09-27	5	137	29	6	2026-09-27 08:49:00-07	2026-09-27 11:45:00-07	2026-09-27 08:52:00-07	2026-09-27 11:33:00-07	On Time
+2298	3298	2026-09-28	6	138	6	14	2026-09-28 09:06:00-07	2026-09-28 12:15:00-07	2026-09-28 09:10:00-07	2026-09-28 12:04:00-07	On Time
+2299	3299	2026-09-29	7	139	13	22	2026-09-29 09:23:00-07	2026-09-29 12:45:00-07	2026-09-29 09:28:00-07	2026-09-29 12:35:00-07	On Time
+2300	3300	2026-09-30	8	140	20	30	2026-09-30 09:40:00-07	2026-09-30 13:15:00-07	\N	\N	Cancelled
+2301	3301	2026-07-01	9	141	27	8	2026-07-01 09:57:00-07	2026-07-01 13:45:00-07	2026-07-01 10:04:00-07	2026-07-01 13:37:00-07	On Time
+2302	3302	2026-07-02	10	142	4	16	2026-07-02 10:14:00-07	2026-07-02 14:15:00-07	2026-07-02 10:22:00-07	2026-07-02 14:08:00-07	On Time
+2303	3303	2026-07-03	11	143	11	24	2026-07-03 10:31:00-07	2026-07-03 14:45:00-07	2026-07-03 10:40:00-07	2026-07-03 14:39:00-07	On Time
+2304	3304	2026-07-04	12	144	18	2	2026-07-04 10:48:00-07	2026-07-04 15:15:00-07	2026-07-04 10:58:00-07	2026-07-04 15:10:00-07	On Time
+2305	3305	2026-07-05	1	145	25	10	2026-07-05 11:05:00-07	2026-07-05 15:45:00-07	2026-07-05 11:16:00-07	2026-07-05 15:41:00-07	On Time
+2306	3306	2026-07-06	2	146	2	18	2026-07-06 11:22:00-07	2026-07-06 16:15:00-07	2026-07-06 11:34:00-07	2026-07-06 16:12:00-07	On Time
+2307	3307	2026-07-07	3	147	9	26	2026-07-07 11:39:00-07	2026-07-07 16:45:00-07	2026-07-07 11:52:00-07	2026-07-07 16:43:00-07	On Time
+2308	3308	2026-07-08	4	148	16	4	2026-07-08 11:56:00-07	2026-07-08 13:15:00-07	2026-07-08 12:10:00-07	2026-07-08 13:14:00-07	On Time
+2309	3309	2026-07-09	5	149	23	12	2026-07-09 12:13:00-07	2026-07-09 13:45:00-07	2026-07-09 12:28:00-07	2026-07-09 13:45:00-07	On Time
+2310	3310	2026-07-10	6	150	30	20	2026-07-10 12:30:00-07	2026-07-10 14:15:00-07	2026-07-10 12:25:00-07	2026-07-10 14:16:00-07	On Time
+2311	3311	2026-07-11	7	151	7	28	2026-07-11 12:47:00-07	2026-07-11 14:45:00-07	2026-07-11 12:43:00-07	2026-07-11 14:47:00-07	On Time
+2312	3312	2026-07-12	8	152	14	6	2026-07-12 13:04:00-07	2026-07-12 15:15:00-07	2026-07-12 13:01:00-07	2026-07-12 15:18:00-07	On Time
+2313	3313	2026-07-13	9	153	21	14	2026-07-13 13:21:00-07	2026-07-13 15:45:00-07	2026-07-13 13:19:00-07	2026-07-13 15:49:00-07	On Time
+2314	3314	2026-07-14	10	154	28	22	2026-07-14 13:38:00-07	2026-07-14 16:15:00-07	2026-07-14 13:37:00-07	2026-07-14 16:20:00-07	On Time
+2315	3315	2026-07-15	11	155	5	30	2026-07-15 13:55:00-07	2026-07-15 16:45:00-07	2026-07-15 13:55:00-07	2026-07-15 16:51:00-07	On Time
+2316	3316	2026-07-16	12	156	12	8	2026-07-16 14:12:00-07	2026-07-16 17:15:00-07	2026-07-16 14:13:00-07	2026-07-16 17:22:00-07	On Time
+2317	3317	2026-07-17	1	157	19	16	2026-07-17 14:29:00-07	2026-07-17 17:45:00-07	2026-07-17 14:31:00-07	2026-07-17 17:53:00-07	On Time
+2318	3318	2026-07-18	2	158	26	24	2026-07-18 14:46:00-07	2026-07-18 18:15:00-07	2026-07-18 14:49:00-07	2026-07-18 18:24:00-07	On Time
+2319	3319	2026-07-19	3	159	3	2	2026-07-19 15:03:00-07	2026-07-19 18:45:00-07	2026-07-19 15:07:00-07	2026-07-19 18:55:00-07	On Time
+2320	3320	2026-07-20	4	160	10	11	2026-07-20 15:20:00-07	2026-07-20 19:15:00-07	2026-07-20 15:25:00-07	2026-07-20 19:26:00-07	On Time
+2321	3321	2026-07-21	5	161	17	19	2026-07-21 15:37:00-07	2026-07-21 19:45:00-07	2026-07-21 15:43:00-07	2026-07-21 19:57:00-07	On Time
+2322	3322	2026-07-22	6	162	24	27	2026-07-22 15:54:00-07	2026-07-22 20:15:00-07	2026-07-22 16:01:00-07	2026-07-22 20:28:00-07	On Time
+2323	3323	2026-07-23	7	163	1	5	2026-07-23 16:11:00-07	2026-07-23 20:45:00-07	2026-07-23 16:19:00-07	2026-07-23 20:59:00-07	On Time
+2324	3324	2026-07-24	8	164	8	13	2026-07-24 16:28:00-07	2026-07-24 21:15:00-07	2026-07-24 16:37:00-07	2026-07-24 21:30:00-07	On Time
+2325	3325	2026-07-25	9	165	15	21	2026-07-25 16:45:00-07	2026-07-25 21:45:00-07	\N	\N	Cancelled
+2326	3326	2026-07-26	10	166	22	29	2026-07-26 17:02:00-07	2026-07-26 22:15:00-07	2026-07-26 17:13:00-07	2026-07-26 22:01:00-07	On Time
+2327	3327	2026-07-27	11	167	29	7	2026-07-27 17:19:00-07	2026-07-27 18:45:00-07	2026-07-27 17:31:00-07	2026-07-27 18:32:00-07	On Time
+2328	3328	2026-07-28	12	168	6	15	2026-07-28 17:36:00-07	2026-07-28 19:15:00-07	2026-07-28 17:49:00-07	2026-07-28 19:03:00-07	On Time
+2329	3329	2026-07-29	1	169	13	23	2026-07-29 17:53:00-07	2026-07-29 19:45:00-07	2026-07-29 18:07:00-07	2026-07-29 19:34:00-07	On Time
+2330	3330	2026-07-30	2	170	20	1	2026-07-30 18:10:00-07	2026-07-30 20:15:00-07	2026-07-30 18:25:00-07	2026-07-30 20:05:00-07	On Time
+2331	3331	2026-07-31	3	171	27	9	2026-07-31 18:27:00-07	2026-07-31 20:45:00-07	2026-07-31 18:22:00-07	2026-07-31 20:36:00-07	On Time
+2332	3332	2026-08-01	4	172	4	17	2026-08-01 18:44:00-07	2026-08-01 21:15:00-07	2026-08-01 18:40:00-07	2026-08-01 21:07:00-07	On Time
+2333	3333	2026-08-02	5	173	11	25	2026-08-02 19:01:00-07	2026-08-02 21:45:00-07	2026-08-02 18:58:00-07	2026-08-02 21:38:00-07	On Time
+2334	3334	2026-08-03	6	174	18	3	2026-08-03 19:18:00-07	2026-08-03 22:15:00-07	2026-08-03 19:16:00-07	2026-08-03 22:09:00-07	On Time
+2335	3335	2026-08-04	7	175	25	11	2026-08-04 19:35:00-07	2026-08-04 22:45:00-07	2026-08-04 19:34:00-07	2026-08-04 22:40:00-07	On Time
+2336	3336	2026-08-05	8	176	2	19	2026-08-05 19:52:00-07	2026-08-05 23:15:00-07	2026-08-05 19:52:00-07	2026-08-05 23:11:00-07	On Time
+2337	3337	2026-08-06	9	177	9	27	2026-08-06 20:09:00-07	2026-08-06 23:45:00-07	2026-08-06 20:10:00-07	2026-08-06 23:42:00-07	On Time
+2338	3338	2026-08-07	10	178	16	5	2026-08-07 20:26:00-07	2026-08-08 00:15:00-07	2026-08-07 20:28:00-07	2026-08-08 00:13:00-07	On Time
+2339	3339	2026-08-08	11	179	23	13	2026-08-08 20:43:00-07	2026-08-09 00:45:00-07	2026-08-08 20:46:00-07	2026-08-09 00:44:00-07	On Time
+2340	3340	2026-08-09	12	180	30	21	2026-08-09 21:00:00-07	2026-08-10 01:15:00-07	2026-08-09 21:04:00-07	2026-08-10 01:15:00-07	On Time
+2341	3341	2026-08-10	1	181	7	29	2026-08-10 21:17:00-07	2026-08-11 01:45:00-07	2026-08-10 21:22:00-07	2026-08-11 01:46:00-07	On Time
+2342	3342	2026-08-11	2	182	14	7	2026-08-11 21:34:00-07	2026-08-12 02:15:00-07	2026-08-11 21:40:00-07	2026-08-12 02:17:00-07	On Time
+2343	3343	2026-08-12	3	183	21	15	2026-08-12 21:51:00-07	2026-08-13 02:45:00-07	2026-08-12 21:58:00-07	2026-08-13 02:48:00-07	On Time
+2344	3344	2026-08-13	4	184	28	23	2026-08-13 22:08:00-07	2026-08-14 03:15:00-07	2026-08-13 22:16:00-07	2026-08-14 03:19:00-07	On Time
+2345	3345	2026-08-14	5	185	5	1	2026-08-14 22:25:00-07	2026-08-14 23:45:00-07	2026-08-14 22:34:00-07	2026-08-14 23:50:00-07	On Time
+2346	3346	2026-08-15	6	186	12	9	2026-08-15 22:42:00-07	2026-08-16 00:15:00-07	2026-08-15 22:52:00-07	2026-08-16 00:21:00-07	On Time
+2347	3347	2026-08-16	7	187	19	17	2026-08-16 22:59:00-07	2026-08-17 00:45:00-07	2026-08-16 23:10:00-07	2026-08-17 00:52:00-07	On Time
+2348	3348	2026-08-17	8	188	26	25	2026-08-17 23:16:00-07	2026-08-18 01:15:00-07	2026-08-17 23:28:00-07	2026-08-18 01:23:00-07	On Time
+2349	3349	2026-08-18	9	189	3	4	2026-08-18 23:33:00-07	2026-08-19 01:45:00-07	2026-08-18 23:46:00-07	2026-08-19 01:54:00-07	On Time
+2350	3350	2026-08-19	10	190	10	12	2026-08-19 23:50:00-07	2026-08-20 02:15:00-07	\N	\N	Cancelled
+2351	3351	2026-08-20	11	191	17	20	2026-08-20 06:07:00-07	2026-08-20 08:45:00-07	2026-08-20 06:22:00-07	2026-08-20 08:56:00-07	On Time
+2352	3352	2026-08-21	12	192	24	28	2026-08-21 06:24:00-07	2026-08-21 09:15:00-07	2026-08-21 06:19:00-07	2026-08-21 09:27:00-07	On Time
+2353	3353	2026-08-22	1	193	1	6	2026-08-22 06:41:00-07	2026-08-22 09:45:00-07	2026-08-22 06:37:00-07	2026-08-22 09:58:00-07	On Time
+2354	3354	2026-08-23	2	194	8	14	2026-08-23 06:58:00-07	2026-08-23 10:15:00-07	2026-08-23 06:55:00-07	2026-08-23 10:29:00-07	On Time
+2355	3355	2026-08-24	3	195	15	22	2026-08-24 07:15:00-07	2026-08-24 10:45:00-07	2026-08-24 07:13:00-07	2026-08-24 11:00:00-07	On Time
+2356	3356	2026-08-25	4	196	22	30	2026-08-25 07:32:00-07	2026-08-25 11:15:00-07	2026-08-25 07:31:00-07	2026-08-25 11:00:00-07	On Time
+2357	3357	2026-08-26	5	197	29	8	2026-08-26 07:49:00-07	2026-08-26 11:45:00-07	2026-08-26 07:49:00-07	2026-08-26 11:31:00-07	On Time
+2358	3358	2026-08-27	6	198	6	16	2026-08-27 08:06:00-07	2026-08-27 12:15:00-07	2026-08-27 08:07:00-07	2026-08-27 12:02:00-07	On Time
+2359	3359	2026-08-28	7	199	13	24	2026-08-28 08:23:00-07	2026-08-28 12:45:00-07	2026-08-28 08:25:00-07	2026-08-28 12:33:00-07	On Time
+2360	3360	2026-08-29	8	200	20	2	2026-08-29 08:40:00-07	2026-08-29 13:15:00-07	2026-08-29 08:43:00-07	2026-08-29 13:04:00-07	On Time
+2361	3361	2026-08-30	9	201	27	10	2026-08-30 08:57:00-07	2026-08-30 13:45:00-07	2026-08-30 09:01:00-07	2026-08-30 13:35:00-07	On Time
+2362	3362	2026-08-31	10	202	4	18	2026-08-31 09:14:00-07	2026-08-31 14:15:00-07	2026-08-31 09:19:00-07	2026-08-31 14:06:00-07	On Time
+2363	3363	2026-09-01	11	203	11	26	2026-09-01 09:31:00-07	2026-09-01 14:45:00-07	2026-09-01 09:37:00-07	2026-09-01 14:37:00-07	On Time
+2364	3364	2026-09-02	12	204	18	4	2026-09-02 09:48:00-07	2026-09-02 11:15:00-07	2026-09-02 09:55:00-07	2026-09-02 11:08:00-07	On Time
+2365	3365	2026-09-03	1	205	25	12	2026-09-03 10:05:00-07	2026-09-03 11:45:00-07	2026-09-03 10:13:00-07	2026-09-03 11:39:00-07	On Time
+2366	3366	2026-09-04	2	206	2	20	2026-09-04 10:22:00-07	2026-09-04 12:15:00-07	2026-09-04 10:31:00-07	2026-09-04 12:10:00-07	On Time
+2367	3367	2026-09-05	3	207	9	28	2026-09-05 10:39:00-07	2026-09-05 12:45:00-07	2026-09-05 10:49:00-07	2026-09-05 12:41:00-07	On Time
+2368	3368	2026-09-06	4	208	16	6	2026-09-06 10:56:00-07	2026-09-06 13:15:00-07	2026-09-06 11:07:00-07	2026-09-06 13:12:00-07	On Time
+2369	3369	2026-09-07	5	209	23	14	2026-09-07 11:13:00-07	2026-09-07 13:45:00-07	2026-09-07 11:25:00-07	2026-09-07 13:43:00-07	On Time
+2370	3370	2026-09-08	6	210	30	22	2026-09-08 11:30:00-07	2026-09-08 14:15:00-07	2026-09-08 11:43:00-07	2026-09-08 14:14:00-07	On Time
+2371	3371	2026-09-09	7	211	7	30	2026-09-09 11:47:00-07	2026-09-09 14:45:00-07	2026-09-09 12:01:00-07	2026-09-09 14:45:00-07	On Time
+2372	3372	2026-09-10	8	212	14	8	2026-09-10 12:04:00-07	2026-09-10 15:15:00-07	2026-09-10 12:19:00-07	2026-09-10 15:16:00-07	On Time
+2373	3373	2026-09-11	9	213	21	16	2026-09-11 12:21:00-07	2026-09-11 15:45:00-07	2026-09-11 12:16:00-07	2026-09-11 15:47:00-07	On Time
+2374	3374	2026-09-12	10	214	28	24	2026-09-12 12:38:00-07	2026-09-12 16:15:00-07	2026-09-12 12:34:00-07	2026-09-12 16:18:00-07	On Time
+2375	3375	2026-09-13	11	215	5	2	2026-09-13 12:55:00-07	2026-09-13 16:45:00-07	\N	\N	Cancelled
+2376	3376	2026-09-14	12	216	12	10	2026-09-14 13:12:00-07	2026-09-14 17:15:00-07	2026-09-14 13:10:00-07	2026-09-14 17:20:00-07	On Time
+2377	3377	2026-09-15	1	217	19	18	2026-09-15 13:29:00-07	2026-09-15 17:45:00-07	2026-09-15 13:28:00-07	2026-09-15 17:51:00-07	On Time
+2378	3378	2026-09-16	2	218	26	27	2026-09-16 13:46:00-07	2026-09-16 18:15:00-07	2026-09-16 13:46:00-07	2026-09-16 18:22:00-07	On Time
+2379	3379	2026-09-17	3	219	3	5	2026-09-17 14:03:00-07	2026-09-17 18:45:00-07	2026-09-17 14:04:00-07	2026-09-17 18:53:00-07	On Time
+2380	3380	2026-09-18	4	220	10	13	2026-09-18 14:20:00-07	2026-09-18 19:15:00-07	2026-09-18 14:22:00-07	2026-09-18 19:24:00-07	On Time
+2381	3381	2026-09-19	5	221	17	21	2026-09-19 14:37:00-07	2026-09-19 19:45:00-07	2026-09-19 14:40:00-07	2026-09-19 19:55:00-07	On Time
+2382	3382	2026-09-20	6	222	24	29	2026-09-20 14:54:00-07	2026-09-20 16:15:00-07	2026-09-20 14:58:00-07	2026-09-20 16:26:00-07	On Time
+2383	3383	2026-09-21	7	223	1	7	2026-09-21 15:11:00-07	2026-09-21 16:45:00-07	2026-09-21 15:16:00-07	2026-09-21 16:57:00-07	On Time
+2384	3384	2026-09-22	8	224	8	15	2026-09-22 15:28:00-07	2026-09-22 17:15:00-07	2026-09-22 15:34:00-07	2026-09-22 17:28:00-07	On Time
+2385	3385	2026-09-23	9	225	15	23	2026-09-23 15:45:00-07	2026-09-23 17:45:00-07	2026-09-23 15:52:00-07	2026-09-23 17:59:00-07	On Time
+2386	3386	2026-09-24	10	226	22	1	2026-09-24 16:02:00-07	2026-09-24 18:15:00-07	2026-09-24 16:10:00-07	2026-09-24 18:30:00-07	On Time
+2387	3387	2026-09-25	11	227	29	9	2026-09-25 16:19:00-07	2026-09-25 18:45:00-07	2026-09-25 16:28:00-07	2026-09-25 18:30:00-07	On Time
+2388	3388	2026-09-26	12	228	6	17	2026-09-26 16:36:00-07	2026-09-26 19:15:00-07	2026-09-26 16:46:00-07	2026-09-26 19:01:00-07	On Time
+2389	3389	2026-09-27	1	229	13	25	2026-09-27 16:53:00-07	2026-09-27 19:45:00-07	2026-09-27 17:04:00-07	2026-09-27 19:32:00-07	On Time
+2390	3390	2026-09-28	2	230	20	3	2026-09-28 17:10:00-07	2026-09-28 20:15:00-07	2026-09-28 17:22:00-07	2026-09-28 20:03:00-07	On Time
+2391	3391	2026-09-29	3	231	27	11	2026-09-29 17:27:00-07	2026-09-29 20:45:00-07	2026-09-29 17:40:00-07	2026-09-29 20:34:00-07	On Time
+2392	3392	2026-09-30	4	232	4	19	2026-09-30 17:44:00-07	2026-09-30 21:15:00-07	2026-09-30 17:58:00-07	2026-09-30 21:05:00-07	On Time
+2393	3393	2026-07-01	5	233	11	27	2026-07-01 18:01:00-07	2026-07-01 21:45:00-07	2026-07-01 18:16:00-07	2026-07-01 21:36:00-07	On Time
+2394	3394	2026-07-02	6	234	18	5	2026-07-02 18:18:00-07	2026-07-02 22:15:00-07	2026-07-02 18:13:00-07	2026-07-02 22:07:00-07	On Time
+2395	3395	2026-07-03	7	235	25	13	2026-07-03 18:35:00-07	2026-07-03 22:45:00-07	2026-07-03 18:31:00-07	2026-07-03 22:38:00-07	On Time
+2396	3396	2026-07-04	8	236	2	21	2026-07-04 18:52:00-07	2026-07-04 23:15:00-07	2026-07-04 18:49:00-07	2026-07-04 23:09:00-07	On Time
+2397	3397	2026-07-05	9	237	9	29	2026-07-05 19:09:00-07	2026-07-05 23:45:00-07	2026-07-05 19:07:00-07	2026-07-05 23:40:00-07	On Time
+2398	3398	2026-07-06	10	238	16	7	2026-07-06 19:26:00-07	2026-07-07 00:15:00-07	2026-07-06 19:25:00-07	2026-07-07 00:11:00-07	On Time
+2399	3399	2026-07-07	11	239	23	15	2026-07-07 19:43:00-07	2026-07-08 00:45:00-07	2026-07-07 19:43:00-07	2026-07-08 00:42:00-07	On Time
+2400	3400	2026-07-08	12	240	30	23	2026-07-08 20:00:00-07	2026-07-08 21:15:00-07	\N	\N	Cancelled
+2401	3401	2026-07-09	1	1	7	1	2026-07-09 20:17:00-07	2026-07-09 21:45:00-07	2026-07-09 20:19:00-07	2026-07-09 21:44:00-07	On Time
+2402	3402	2026-07-10	2	2	14	9	2026-07-10 20:34:00-07	2026-07-10 22:15:00-07	2026-07-10 20:37:00-07	2026-07-10 22:15:00-07	On Time
+2403	3403	2026-07-11	3	3	21	17	2026-07-11 20:51:00-07	2026-07-11 22:45:00-07	2026-07-11 20:55:00-07	2026-07-11 22:46:00-07	On Time
+2404	3404	2026-07-12	4	4	28	25	2026-07-12 21:08:00-07	2026-07-12 23:15:00-07	2026-07-12 21:13:00-07	2026-07-12 23:17:00-07	On Time
+2405	3405	2026-07-13	5	5	5	3	2026-07-13 21:25:00-07	2026-07-13 23:45:00-07	2026-07-13 21:31:00-07	2026-07-13 23:48:00-07	On Time
+2406	3406	2026-07-14	6	6	12	11	2026-07-14 21:42:00-07	2026-07-15 00:15:00-07	2026-07-14 21:49:00-07	2026-07-15 00:19:00-07	On Time
+2407	3407	2026-07-15	7	7	19	20	2026-07-15 21:59:00-07	2026-07-16 00:45:00-07	2026-07-15 22:07:00-07	2026-07-16 00:50:00-07	On Time
+2408	3408	2026-07-16	8	8	26	28	2026-07-16 22:16:00-07	2026-07-17 01:15:00-07	2026-07-16 22:25:00-07	2026-07-17 01:21:00-07	On Time
+2409	3409	2026-07-17	9	9	3	6	2026-07-17 22:33:00-07	2026-07-18 01:45:00-07	2026-07-17 22:43:00-07	2026-07-18 01:52:00-07	On Time
+2410	3410	2026-07-18	10	10	10	14	2026-07-18 22:50:00-07	2026-07-19 02:15:00-07	2026-07-18 23:01:00-07	2026-07-19 02:23:00-07	On Time
+2411	3411	2026-07-19	11	11	17	22	2026-07-19 23:07:00-07	2026-07-20 02:45:00-07	2026-07-19 23:19:00-07	2026-07-20 02:54:00-07	On Time
+2412	3412	2026-07-20	12	12	24	30	2026-07-20 23:24:00-07	2026-07-21 03:15:00-07	2026-07-20 23:37:00-07	2026-07-21 03:25:00-07	On Time
+2413	3413	2026-07-21	1	13	1	8	2026-07-21 23:41:00-07	2026-07-22 03:45:00-07	2026-07-21 23:55:00-07	2026-07-22 03:56:00-07	On Time
+2414	3414	2026-07-22	2	14	8	16	2026-07-22 23:58:00-07	2026-07-23 04:15:00-07	2026-07-23 00:13:00-07	2026-07-23 04:27:00-07	On Time
+2415	3415	2026-07-23	3	15	15	24	2026-07-23 06:15:00-07	2026-07-23 10:45:00-07	2026-07-23 06:10:00-07	2026-07-23 10:58:00-07	On Time
+2416	3416	2026-07-24	4	16	22	2	2026-07-24 06:32:00-07	2026-07-24 11:15:00-07	2026-07-24 06:28:00-07	2026-07-24 11:29:00-07	On Time
+2417	3417	2026-07-25	5	17	29	10	2026-07-25 06:49:00-07	2026-07-25 11:45:00-07	2026-07-25 06:46:00-07	2026-07-25 12:00:00-07	On Time
+2418	3418	2026-07-26	6	18	6	18	2026-07-26 07:06:00-07	2026-07-26 12:15:00-07	2026-07-26 07:04:00-07	2026-07-26 12:00:00-07	On Time
+2419	3419	2026-07-27	7	19	13	26	2026-07-27 07:23:00-07	2026-07-27 08:45:00-07	2026-07-27 07:22:00-07	2026-07-27 08:31:00-07	On Time
+2420	3420	2026-07-28	8	20	20	4	2026-07-28 07:40:00-07	2026-07-28 09:15:00-07	2026-07-28 07:40:00-07	2026-07-28 09:02:00-07	On Time
+2421	3421	2026-07-29	9	21	27	12	2026-07-29 07:57:00-07	2026-07-29 09:45:00-07	2026-07-29 07:58:00-07	2026-07-29 09:33:00-07	On Time
+2422	3422	2026-07-30	10	22	4	20	2026-07-30 08:14:00-07	2026-07-30 10:15:00-07	2026-07-30 08:16:00-07	2026-07-30 10:04:00-07	On Time
+2423	3423	2026-07-31	11	23	11	28	2026-07-31 08:31:00-07	2026-07-31 10:45:00-07	2026-07-31 08:34:00-07	2026-07-31 10:35:00-07	On Time
+2424	3424	2026-08-01	12	24	18	6	2026-08-01 08:48:00-07	2026-08-01 11:15:00-07	2026-08-01 08:52:00-07	2026-08-01 11:06:00-07	On Time
+2425	3425	2026-08-02	1	25	25	14	2026-08-02 09:05:00-07	2026-08-02 11:45:00-07	\N	\N	Cancelled
+2426	3426	2026-08-03	2	26	2	22	2026-08-03 09:22:00-07	2026-08-03 12:15:00-07	2026-08-03 09:28:00-07	2026-08-03 12:08:00-07	On Time
+2427	3427	2026-08-04	3	27	9	30	2026-08-04 09:39:00-07	2026-08-04 12:45:00-07	2026-08-04 09:46:00-07	2026-08-04 12:39:00-07	On Time
+2428	3428	2026-08-05	4	28	16	8	2026-08-05 09:56:00-07	2026-08-05 13:15:00-07	2026-08-05 10:04:00-07	2026-08-05 13:10:00-07	On Time
+2429	3429	2026-08-06	5	29	23	16	2026-08-06 10:13:00-07	2026-08-06 13:45:00-07	2026-08-06 10:22:00-07	2026-08-06 13:41:00-07	On Time
+2430	3430	2026-08-07	6	30	30	24	2026-08-07 10:30:00-07	2026-08-07 14:15:00-07	2026-08-07 10:40:00-07	2026-08-07 14:12:00-07	On Time
+2431	3431	2026-08-08	7	31	7	2	2026-08-08 10:47:00-07	2026-08-08 14:45:00-07	2026-08-08 10:58:00-07	2026-08-08 14:43:00-07	On Time
+2432	3432	2026-08-09	8	32	14	10	2026-08-09 11:04:00-07	2026-08-09 15:15:00-07	2026-08-09 11:16:00-07	2026-08-09 15:14:00-07	On Time
+2433	3433	2026-08-10	9	33	21	18	2026-08-10 11:21:00-07	2026-08-10 15:45:00-07	2026-08-10 11:34:00-07	2026-08-10 15:45:00-07	On Time
+2434	3434	2026-08-11	10	34	28	26	2026-08-11 11:38:00-07	2026-08-11 16:15:00-07	2026-08-11 11:52:00-07	2026-08-11 16:16:00-07	On Time
+2435	3435	2026-08-12	11	35	5	4	2026-08-12 11:55:00-07	2026-08-12 16:45:00-07	2026-08-12 12:10:00-07	2026-08-12 16:47:00-07	On Time
+2436	3436	2026-08-13	12	36	12	13	2026-08-13 12:12:00-07	2026-08-13 17:15:00-07	2026-08-13 12:07:00-07	2026-08-13 17:18:00-07	On Time
+2437	3437	2026-08-14	1	37	19	21	2026-08-14 12:29:00-07	2026-08-14 13:45:00-07	2026-08-14 12:25:00-07	2026-08-14 13:49:00-07	On Time
+2438	3438	2026-08-15	2	38	26	29	2026-08-15 12:46:00-07	2026-08-15 14:15:00-07	2026-08-15 12:43:00-07	2026-08-15 14:20:00-07	On Time
+2439	3439	2026-08-16	3	39	3	7	2026-08-16 13:03:00-07	2026-08-16 14:45:00-07	2026-08-16 13:01:00-07	2026-08-16 14:51:00-07	On Time
+2440	3440	2026-08-17	4	40	10	15	2026-08-17 13:20:00-07	2026-08-17 15:15:00-07	2026-08-17 13:19:00-07	2026-08-17 15:22:00-07	On Time
+2441	3441	2026-08-18	5	41	17	23	2026-08-18 13:37:00-07	2026-08-18 15:45:00-07	2026-08-18 13:37:00-07	2026-08-18 15:53:00-07	On Time
+2442	3442	2026-08-19	6	42	24	1	2026-08-19 13:54:00-07	2026-08-19 16:15:00-07	2026-08-19 13:55:00-07	2026-08-19 16:24:00-07	On Time
+2443	3443	2026-08-20	7	43	1	9	2026-08-20 14:11:00-07	2026-08-20 16:45:00-07	2026-08-20 14:13:00-07	2026-08-20 16:55:00-07	On Time
+2444	3444	2026-08-21	8	44	8	17	2026-08-21 14:28:00-07	2026-08-21 17:15:00-07	2026-08-21 14:31:00-07	2026-08-21 17:26:00-07	On Time
+2445	3445	2026-08-22	9	45	15	25	2026-08-22 14:45:00-07	2026-08-22 17:45:00-07	2026-08-22 14:49:00-07	2026-08-22 17:57:00-07	On Time
+2446	3446	2026-08-23	10	46	22	3	2026-08-23 15:02:00-07	2026-08-23 18:15:00-07	2026-08-23 15:07:00-07	2026-08-23 18:28:00-07	On Time
+2447	3447	2026-08-24	11	47	29	11	2026-08-24 15:19:00-07	2026-08-24 18:45:00-07	2026-08-24 15:25:00-07	2026-08-24 18:59:00-07	On Time
+2448	3448	2026-08-25	12	48	6	19	2026-08-25 15:36:00-07	2026-08-25 19:15:00-07	2026-08-25 15:43:00-07	2026-08-25 19:30:00-07	On Time
+2449	3449	2026-08-26	1	49	13	27	2026-08-26 15:53:00-07	2026-08-26 19:45:00-07	2026-08-26 16:01:00-07	2026-08-26 19:30:00-07	On Time
+2450	3450	2026-08-27	2	50	20	5	2026-08-27 16:10:00-07	2026-08-27 20:15:00-07	\N	\N	Cancelled
+2451	3451	2026-08-28	3	51	27	13	2026-08-28 16:27:00-07	2026-08-28 20:45:00-07	2026-08-28 16:37:00-07	2026-08-28 20:32:00-07	On Time
+2452	3452	2026-08-29	4	52	4	21	2026-08-29 16:44:00-07	2026-08-29 21:15:00-07	2026-08-29 16:55:00-07	2026-08-29 21:03:00-07	On Time
+2453	3453	2026-08-30	5	53	11	29	2026-08-30 17:01:00-07	2026-08-30 21:45:00-07	2026-08-30 17:13:00-07	2026-08-30 21:34:00-07	On Time
+2454	3454	2026-08-31	6	54	18	7	2026-08-31 17:18:00-07	2026-08-31 22:15:00-07	2026-08-31 17:31:00-07	2026-08-31 22:05:00-07	On Time
+2455	3455	2026-09-01	7	55	25	15	2026-09-01 17:35:00-07	2026-09-01 22:45:00-07	2026-09-01 17:49:00-07	2026-09-01 22:36:00-07	On Time
+2456	3456	2026-09-02	8	56	2	23	2026-09-02 17:52:00-07	2026-09-02 19:15:00-07	2026-09-02 18:07:00-07	2026-09-02 19:07:00-07	On Time
+2457	3457	2026-09-03	9	57	9	1	2026-09-03 18:09:00-07	2026-09-03 19:45:00-07	2026-09-03 18:04:00-07	2026-09-03 19:38:00-07	On Time
+2458	3458	2026-09-04	10	58	16	9	2026-09-04 18:26:00-07	2026-09-04 20:15:00-07	2026-09-04 18:22:00-07	2026-09-04 20:09:00-07	On Time
+2459	3459	2026-09-05	11	59	23	17	2026-09-05 18:43:00-07	2026-09-05 20:45:00-07	2026-09-05 18:40:00-07	2026-09-05 20:40:00-07	On Time
+2460	3460	2026-09-06	12	60	30	25	2026-09-06 19:00:00-07	2026-09-06 21:15:00-07	2026-09-06 18:58:00-07	2026-09-06 21:11:00-07	On Time
+2461	3461	2026-09-07	1	61	7	3	2026-09-07 19:17:00-07	2026-09-07 21:45:00-07	2026-09-07 19:16:00-07	2026-09-07 21:42:00-07	On Time
+2462	3462	2026-09-08	2	62	14	11	2026-09-08 19:34:00-07	2026-09-08 22:15:00-07	2026-09-08 19:34:00-07	2026-09-08 22:13:00-07	On Time
+2463	3463	2026-09-09	3	63	21	19	2026-09-09 19:51:00-07	2026-09-09 22:45:00-07	2026-09-09 19:52:00-07	2026-09-09 22:44:00-07	On Time
+2464	3464	2026-09-10	4	64	28	27	2026-09-10 20:08:00-07	2026-09-10 23:15:00-07	2026-09-10 20:10:00-07	2026-09-10 23:15:00-07	On Time
+2465	3465	2026-09-11	5	65	5	6	2026-09-11 20:25:00-07	2026-09-11 23:45:00-07	2026-09-11 20:28:00-07	2026-09-11 23:46:00-07	On Time
+2466	3466	2026-09-12	6	66	12	14	2026-09-12 20:42:00-07	2026-09-13 00:15:00-07	2026-09-12 20:46:00-07	2026-09-13 00:17:00-07	On Time
+2467	3467	2026-09-13	7	67	19	22	2026-09-13 20:59:00-07	2026-09-14 00:45:00-07	2026-09-13 21:04:00-07	2026-09-14 00:48:00-07	On Time
+2468	3468	2026-09-14	8	68	26	30	2026-09-14 21:16:00-07	2026-09-15 01:15:00-07	2026-09-14 21:22:00-07	2026-09-15 01:19:00-07	On Time
+2469	3469	2026-09-15	9	69	3	8	2026-09-15 21:33:00-07	2026-09-16 01:45:00-07	2026-09-15 21:40:00-07	2026-09-16 01:50:00-07	On Time
+2470	3470	2026-09-16	10	70	10	16	2026-09-16 21:50:00-07	2026-09-17 02:15:00-07	2026-09-16 21:58:00-07	2026-09-17 02:21:00-07	On Time
+2471	3471	2026-09-17	11	71	17	24	2026-09-17 22:07:00-07	2026-09-18 02:45:00-07	2026-09-17 22:16:00-07	2026-09-18 02:52:00-07	On Time
+2472	3472	2026-09-18	12	72	24	2	2026-09-18 22:24:00-07	2026-09-19 03:15:00-07	2026-09-18 22:34:00-07	2026-09-19 03:23:00-07	On Time
+2473	3473	2026-09-19	1	73	1	10	2026-09-19 22:41:00-07	2026-09-20 03:45:00-07	2026-09-19 22:52:00-07	2026-09-20 03:54:00-07	On Time
+2474	3474	2026-09-20	2	74	8	18	2026-09-20 22:58:00-07	2026-09-21 00:15:00-07	2026-09-20 23:10:00-07	2026-09-21 00:25:00-07	On Time
+2475	3475	2026-09-21	3	75	15	26	2026-09-21 23:15:00-07	2026-09-22 00:45:00-07	\N	\N	Cancelled
+2476	3476	2026-09-22	4	76	22	4	2026-09-22 23:32:00-07	2026-09-23 01:15:00-07	2026-09-22 23:46:00-07	2026-09-23 01:27:00-07	On Time
+2477	3477	2026-09-23	5	77	29	12	2026-09-23 23:49:00-07	2026-09-24 01:45:00-07	2026-09-24 00:04:00-07	2026-09-24 01:58:00-07	On Time
+2478	3478	2026-09-24	6	78	6	20	2026-09-24 06:06:00-07	2026-09-24 08:15:00-07	2026-09-24 06:01:00-07	2026-09-24 08:29:00-07	On Time
+2479	3479	2026-09-25	7	79	13	28	2026-09-25 06:23:00-07	2026-09-25 08:45:00-07	2026-09-25 06:19:00-07	2026-09-25 09:00:00-07	On Time
+2480	3480	2026-09-26	8	80	20	6	2026-09-26 06:40:00-07	2026-09-26 09:15:00-07	2026-09-26 06:37:00-07	2026-09-26 09:00:00-07	On Time
+2481	3481	2026-09-27	9	81	27	14	2026-09-27 06:57:00-07	2026-09-27 09:45:00-07	2026-09-27 06:55:00-07	2026-09-27 09:31:00-07	On Time
+2482	3482	2026-09-28	10	82	4	22	2026-09-28 07:14:00-07	2026-09-28 10:15:00-07	2026-09-28 07:13:00-07	2026-09-28 10:02:00-07	On Time
+2483	3483	2026-09-29	11	83	11	30	2026-09-29 07:31:00-07	2026-09-29 10:45:00-07	2026-09-29 07:31:00-07	2026-09-29 10:33:00-07	On Time
+2484	3484	2026-09-30	12	84	18	8	2026-09-30 07:48:00-07	2026-09-30 11:15:00-07	2026-09-30 07:49:00-07	2026-09-30 11:04:00-07	On Time
+2485	3485	2026-07-01	1	85	25	16	2026-07-01 08:05:00-07	2026-07-01 11:45:00-07	2026-07-01 08:07:00-07	2026-07-01 11:35:00-07	On Time
+2486	3486	2026-07-02	2	86	2	24	2026-07-02 08:22:00-07	2026-07-02 12:15:00-07	2026-07-02 08:25:00-07	2026-07-02 12:06:00-07	On Time
+2487	3487	2026-07-03	3	87	9	2	2026-07-03 08:39:00-07	2026-07-03 12:45:00-07	2026-07-03 08:43:00-07	2026-07-03 12:37:00-07	On Time
+2488	3488	2026-07-04	4	88	16	10	2026-07-04 08:56:00-07	2026-07-04 13:15:00-07	2026-07-04 09:01:00-07	2026-07-04 13:08:00-07	On Time
+2489	3489	2026-07-05	5	89	23	18	2026-07-05 09:13:00-07	2026-07-05 13:45:00-07	2026-07-05 09:19:00-07	2026-07-05 13:39:00-07	On Time
+2490	3490	2026-07-06	6	90	30	26	2026-07-06 09:30:00-07	2026-07-06 14:15:00-07	2026-07-06 09:37:00-07	2026-07-06 14:10:00-07	On Time
+2491	3491	2026-07-07	7	91	7	4	2026-07-07 09:47:00-07	2026-07-07 14:45:00-07	2026-07-07 09:55:00-07	2026-07-07 14:41:00-07	On Time
+2492	3492	2026-07-08	8	92	14	12	2026-07-08 10:04:00-07	2026-07-08 15:15:00-07	2026-07-08 10:13:00-07	2026-07-08 15:12:00-07	On Time
+2493	3493	2026-07-09	9	93	21	20	2026-07-09 10:21:00-07	2026-07-09 11:45:00-07	2026-07-09 10:31:00-07	2026-07-09 11:43:00-07	On Time
+2494	3494	2026-07-10	10	94	28	29	2026-07-10 10:38:00-07	2026-07-10 12:15:00-07	2026-07-10 10:49:00-07	2026-07-10 12:14:00-07	On Time
+2495	3495	2026-07-11	11	95	5	7	2026-07-11 10:55:00-07	2026-07-11 12:45:00-07	2026-07-11 11:07:00-07	2026-07-11 12:45:00-07	On Time
+2496	3496	2026-07-12	12	96	12	15	2026-07-12 11:12:00-07	2026-07-12 13:15:00-07	2026-07-12 11:25:00-07	2026-07-12 13:16:00-07	On Time
+2497	3497	2026-07-13	1	97	19	23	2026-07-13 11:29:00-07	2026-07-13 13:45:00-07	2026-07-13 11:43:00-07	2026-07-13 13:47:00-07	On Time
+2498	3498	2026-07-14	2	98	26	1	2026-07-14 11:46:00-07	2026-07-14 14:15:00-07	2026-07-14 12:01:00-07	2026-07-14 14:18:00-07	On Time
+2499	3499	2026-07-15	3	99	3	9	2026-07-15 12:03:00-07	2026-07-15 14:45:00-07	2026-07-15 11:58:00-07	2026-07-15 14:49:00-07	On Time
+2500	3500	2026-07-16	4	100	10	17	2026-07-16 12:20:00-07	2026-07-16 15:15:00-07	\N	\N	Cancelled
+2501	3501	2026-07-17	5	101	17	25	2026-07-17 12:37:00-07	2026-07-17 15:45:00-07	2026-07-17 12:34:00-07	2026-07-17 15:51:00-07	On Time
+2502	3502	2026-07-18	6	102	24	3	2026-07-18 12:54:00-07	2026-07-18 16:15:00-07	2026-07-18 12:52:00-07	2026-07-18 16:22:00-07	On Time
+2503	3503	2026-07-19	7	103	1	11	2026-07-19 13:11:00-07	2026-07-19 16:45:00-07	2026-07-19 13:10:00-07	2026-07-19 16:53:00-07	On Time
+2504	3504	2026-07-20	8	104	8	19	2026-07-20 13:28:00-07	2026-07-20 17:15:00-07	2026-07-20 13:28:00-07	2026-07-20 17:24:00-07	On Time
+2505	3505	2026-07-21	9	105	15	27	2026-07-21 13:45:00-07	2026-07-21 17:45:00-07	2026-07-21 13:46:00-07	2026-07-21 17:55:00-07	On Time
+2506	3506	2026-07-22	10	106	22	5	2026-07-22 14:02:00-07	2026-07-22 18:15:00-07	2026-07-22 14:04:00-07	2026-07-22 18:26:00-07	On Time
+2507	3507	2026-07-23	11	107	29	13	2026-07-23 14:19:00-07	2026-07-23 18:45:00-07	2026-07-23 14:22:00-07	2026-07-23 18:57:00-07	On Time
+2508	3508	2026-07-24	12	108	6	21	2026-07-24 14:36:00-07	2026-07-24 19:15:00-07	2026-07-24 14:40:00-07	2026-07-24 19:28:00-07	On Time
+2509	3509	2026-07-25	1	109	13	29	2026-07-25 14:53:00-07	2026-07-25 19:45:00-07	2026-07-25 14:58:00-07	2026-07-25 19:59:00-07	On Time
+2510	3510	2026-07-26	2	110	20	7	2026-07-26 15:10:00-07	2026-07-26 20:15:00-07	2026-07-26 15:16:00-07	2026-07-26 20:30:00-07	On Time
+2511	3511	2026-07-27	3	111	27	15	2026-07-27 15:27:00-07	2026-07-27 16:45:00-07	2026-07-27 15:34:00-07	2026-07-27 16:30:00-07	On Time
+2512	3512	2026-07-28	4	112	4	23	2026-07-28 15:44:00-07	2026-07-28 17:15:00-07	2026-07-28 15:52:00-07	2026-07-28 17:01:00-07	On Time
+2513	3513	2026-07-29	5	113	11	1	2026-07-29 16:01:00-07	2026-07-29 17:45:00-07	2026-07-29 16:10:00-07	2026-07-29 17:32:00-07	On Time
+2514	3514	2026-07-30	6	114	18	9	2026-07-30 16:18:00-07	2026-07-30 18:15:00-07	2026-07-30 16:28:00-07	2026-07-30 18:03:00-07	On Time
+2515	3515	2026-07-31	7	115	25	17	2026-07-31 16:35:00-07	2026-07-31 18:45:00-07	2026-07-31 16:46:00-07	2026-07-31 18:34:00-07	On Time
+2516	3516	2026-08-01	8	116	2	25	2026-08-01 16:52:00-07	2026-08-01 19:15:00-07	2026-08-01 17:04:00-07	2026-08-01 19:05:00-07	On Time
+2517	3517	2026-08-02	9	117	9	3	2026-08-02 17:09:00-07	2026-08-02 19:45:00-07	2026-08-02 17:22:00-07	2026-08-02 19:36:00-07	On Time
+2518	3518	2026-08-03	10	118	16	11	2026-08-03 17:26:00-07	2026-08-03 20:15:00-07	2026-08-03 17:40:00-07	2026-08-03 20:07:00-07	On Time
+2519	3519	2026-08-04	11	119	23	19	2026-08-04 17:43:00-07	2026-08-04 20:45:00-07	2026-08-04 17:58:00-07	2026-08-04 20:38:00-07	On Time
+2520	3520	2026-08-05	12	120	30	27	2026-08-05 18:00:00-07	2026-08-05 21:15:00-07	2026-08-05 17:55:00-07	2026-08-05 21:09:00-07	On Time
+2521	3521	2026-08-06	1	121	7	5	2026-08-06 18:17:00-07	2026-08-06 21:45:00-07	2026-08-06 18:13:00-07	2026-08-06 21:40:00-07	On Time
+2522	3522	2026-08-07	2	122	14	13	2026-08-07 18:34:00-07	2026-08-07 22:15:00-07	2026-08-07 18:31:00-07	2026-08-07 22:11:00-07	On Time
+2523	3523	2026-08-08	3	123	21	22	2026-08-08 18:51:00-07	2026-08-08 22:45:00-07	2026-08-08 18:49:00-07	2026-08-08 22:42:00-07	On Time
+2524	3524	2026-08-09	4	124	28	30	2026-08-09 19:08:00-07	2026-08-09 23:15:00-07	2026-08-09 19:07:00-07	2026-08-09 23:13:00-07	On Time
+2525	3525	2026-08-10	5	125	5	8	2026-08-10 19:25:00-07	2026-08-10 23:45:00-07	\N	\N	Cancelled
+2526	3526	2026-08-11	6	126	12	16	2026-08-11 19:42:00-07	2026-08-12 00:15:00-07	2026-08-11 19:43:00-07	2026-08-12 00:15:00-07	On Time
+2527	3527	2026-08-12	7	127	19	24	2026-08-12 19:59:00-07	2026-08-13 00:45:00-07	2026-08-12 20:01:00-07	2026-08-13 00:46:00-07	On Time
+2528	3528	2026-08-13	8	128	26	2	2026-08-13 20:16:00-07	2026-08-14 01:15:00-07	2026-08-13 20:19:00-07	2026-08-14 01:17:00-07	On Time
+2529	3529	2026-08-14	9	129	3	10	2026-08-14 20:33:00-07	2026-08-15 01:45:00-07	2026-08-14 20:37:00-07	2026-08-15 01:48:00-07	On Time
+2530	3530	2026-08-15	10	130	10	18	2026-08-15 20:50:00-07	2026-08-15 22:15:00-07	2026-08-15 20:55:00-07	2026-08-15 22:19:00-07	On Time
+2531	3531	2026-08-16	11	131	17	26	2026-08-16 21:07:00-07	2026-08-16 22:45:00-07	2026-08-16 21:13:00-07	2026-08-16 22:50:00-07	On Time
+2532	3532	2026-08-17	12	132	24	4	2026-08-17 21:24:00-07	2026-08-17 23:15:00-07	2026-08-17 21:31:00-07	2026-08-17 23:21:00-07	On Time
+2533	3533	2026-08-18	1	133	1	12	2026-08-18 21:41:00-07	2026-08-18 23:45:00-07	2026-08-18 21:49:00-07	2026-08-18 23:52:00-07	On Time
+2534	3534	2026-08-19	2	134	8	20	2026-08-19 21:58:00-07	2026-08-20 00:15:00-07	2026-08-19 22:07:00-07	2026-08-20 00:23:00-07	On Time
+2535	3535	2026-08-20	3	135	15	28	2026-08-20 22:15:00-07	2026-08-21 00:45:00-07	2026-08-20 22:25:00-07	2026-08-21 00:54:00-07	On Time
+2536	3536	2026-08-21	4	136	22	6	2026-08-21 22:32:00-07	2026-08-22 01:15:00-07	2026-08-21 22:43:00-07	2026-08-22 01:25:00-07	On Time
+2537	3537	2026-08-22	5	137	29	14	2026-08-22 22:49:00-07	2026-08-23 01:45:00-07	2026-08-22 23:01:00-07	2026-08-23 01:56:00-07	On Time
+2538	3538	2026-08-23	6	138	6	22	2026-08-23 23:06:00-07	2026-08-24 02:15:00-07	2026-08-23 23:19:00-07	2026-08-24 02:27:00-07	On Time
+2539	3539	2026-08-24	7	139	13	30	2026-08-24 23:23:00-07	2026-08-25 02:45:00-07	2026-08-24 23:37:00-07	2026-08-25 02:58:00-07	On Time
+2540	3540	2026-08-25	8	140	20	8	2026-08-25 23:40:00-07	2026-08-26 03:15:00-07	2026-08-25 23:55:00-07	2026-08-26 03:29:00-07	On Time
+2541	3541	2026-08-26	9	141	27	16	2026-08-26 23:57:00-07	2026-08-27 03:45:00-07	2026-08-26 23:52:00-07	2026-08-27 04:00:00-07	On Time
+2542	3542	2026-08-27	10	142	4	24	2026-08-27 06:14:00-07	2026-08-27 10:15:00-07	2026-08-27 06:10:00-07	2026-08-27 10:00:00-07	On Time
+2543	3543	2026-08-28	11	143	11	2	2026-08-28 06:31:00-07	2026-08-28 10:45:00-07	2026-08-28 06:28:00-07	2026-08-28 10:31:00-07	On Time
+2544	3544	2026-08-29	12	144	18	10	2026-08-29 06:48:00-07	2026-08-29 11:15:00-07	2026-08-29 06:46:00-07	2026-08-29 11:02:00-07	On Time
+2545	3545	2026-08-30	1	145	25	18	2026-08-30 07:05:00-07	2026-08-30 11:45:00-07	2026-08-30 07:04:00-07	2026-08-30 11:33:00-07	On Time
+2546	3546	2026-08-31	2	146	2	26	2026-08-31 07:22:00-07	2026-08-31 12:15:00-07	2026-08-31 07:22:00-07	2026-08-31 12:04:00-07	On Time
+2547	3547	2026-09-01	3	147	9	4	2026-09-01 07:39:00-07	2026-09-01 12:45:00-07	2026-09-01 07:40:00-07	2026-09-01 12:35:00-07	On Time
+2548	3548	2026-09-02	4	148	16	12	2026-09-02 07:56:00-07	2026-09-02 09:15:00-07	2026-09-02 07:58:00-07	2026-09-02 09:06:00-07	On Time
+2549	3549	2026-09-03	5	149	23	20	2026-09-03 08:13:00-07	2026-09-03 09:45:00-07	2026-09-03 08:16:00-07	2026-09-03 09:37:00-07	On Time
+2550	3550	2026-09-04	6	150	30	28	2026-09-04 08:30:00-07	2026-09-04 10:15:00-07	\N	\N	Cancelled
+2551	3551	2026-09-05	7	151	7	6	2026-09-05 08:47:00-07	2026-09-05 10:45:00-07	2026-09-05 08:52:00-07	2026-09-05 10:39:00-07	On Time
+2552	3552	2026-09-06	8	152	14	15	2026-09-06 09:04:00-07	2026-09-06 11:15:00-07	2026-09-06 09:10:00-07	2026-09-06 11:10:00-07	On Time
+2553	3553	2026-09-07	9	153	21	23	2026-09-07 09:21:00-07	2026-09-07 11:45:00-07	2026-09-07 09:28:00-07	2026-09-07 11:41:00-07	On Time
+2554	3554	2026-09-08	10	154	28	1	2026-09-08 09:38:00-07	2026-09-08 12:15:00-07	2026-09-08 09:46:00-07	2026-09-08 12:12:00-07	On Time
+2555	3555	2026-09-09	11	155	5	9	2026-09-09 09:55:00-07	2026-09-09 12:45:00-07	2026-09-09 10:04:00-07	2026-09-09 12:43:00-07	On Time
+2556	3556	2026-09-10	12	156	12	17	2026-09-10 10:12:00-07	2026-09-10 13:15:00-07	2026-09-10 10:22:00-07	2026-09-10 13:14:00-07	On Time
+2557	3557	2026-09-11	1	157	19	25	2026-09-11 10:29:00-07	2026-09-11 13:45:00-07	2026-09-11 10:40:00-07	2026-09-11 13:45:00-07	On Time
+2558	3558	2026-09-12	2	158	26	3	2026-09-12 10:46:00-07	2026-09-12 14:15:00-07	2026-09-12 10:58:00-07	2026-09-12 14:16:00-07	On Time
+2559	3559	2026-09-13	3	159	3	11	2026-09-13 11:03:00-07	2026-09-13 14:45:00-07	2026-09-13 11:16:00-07	2026-09-13 14:47:00-07	On Time
+2560	3560	2026-09-14	4	160	10	19	2026-09-14 11:20:00-07	2026-09-14 15:15:00-07	2026-09-14 11:34:00-07	2026-09-14 15:18:00-07	On Time
+2561	3561	2026-09-15	5	161	17	27	2026-09-15 11:37:00-07	2026-09-15 15:45:00-07	2026-09-15 11:52:00-07	2026-09-15 15:49:00-07	On Time
+2562	3562	2026-09-16	6	162	24	5	2026-09-16 11:54:00-07	2026-09-16 16:15:00-07	2026-09-16 11:49:00-07	2026-09-16 16:20:00-07	On Time
+2563	3563	2026-09-17	7	163	1	13	2026-09-17 12:11:00-07	2026-09-17 16:45:00-07	2026-09-17 12:07:00-07	2026-09-17 16:51:00-07	On Time
+2564	3564	2026-09-18	8	164	8	21	2026-09-18 12:28:00-07	2026-09-18 17:15:00-07	2026-09-18 12:25:00-07	2026-09-18 17:22:00-07	On Time
+2565	3565	2026-09-19	9	165	15	29	2026-09-19 12:45:00-07	2026-09-19 17:45:00-07	2026-09-19 12:43:00-07	2026-09-19 17:53:00-07	On Time
+2566	3566	2026-09-20	10	166	22	7	2026-09-20 13:02:00-07	2026-09-20 18:15:00-07	2026-09-20 13:01:00-07	2026-09-20 18:24:00-07	On Time
+2567	3567	2026-09-21	11	167	29	15	2026-09-21 13:19:00-07	2026-09-21 14:45:00-07	2026-09-21 13:19:00-07	2026-09-21 14:55:00-07	On Time
+2568	3568	2026-09-22	12	168	6	23	2026-09-22 13:36:00-07	2026-09-22 15:15:00-07	2026-09-22 13:37:00-07	2026-09-22 15:26:00-07	On Time
+2569	3569	2026-09-23	1	169	13	1	2026-09-23 13:53:00-07	2026-09-23 15:45:00-07	2026-09-23 13:55:00-07	2026-09-23 15:57:00-07	On Time
+2570	3570	2026-09-24	2	170	20	9	2026-09-24 14:10:00-07	2026-09-24 16:15:00-07	2026-09-24 14:13:00-07	2026-09-24 16:28:00-07	On Time
+2571	3571	2026-09-25	3	171	27	17	2026-09-25 14:27:00-07	2026-09-25 16:45:00-07	2026-09-25 14:31:00-07	2026-09-25 16:59:00-07	On Time
+2572	3572	2026-09-26	4	172	4	25	2026-09-26 14:44:00-07	2026-09-26 17:15:00-07	2026-09-26 14:49:00-07	2026-09-26 17:30:00-07	On Time
+2573	3573	2026-09-27	5	173	11	3	2026-09-27 15:01:00-07	2026-09-27 17:45:00-07	2026-09-27 15:07:00-07	2026-09-27 17:30:00-07	On Time
+2574	3574	2026-09-28	6	174	18	11	2026-09-28 15:18:00-07	2026-09-28 18:15:00-07	2026-09-28 15:25:00-07	2026-09-28 18:01:00-07	On Time
+2575	3575	2026-09-29	7	175	25	19	2026-09-29 15:35:00-07	2026-09-29 18:45:00-07	\N	\N	Cancelled
+2576	3576	2026-09-30	8	176	2	27	2026-09-30 15:52:00-07	2026-09-30 19:15:00-07	2026-09-30 16:01:00-07	2026-09-30 19:03:00-07	On Time
+2577	3577	2026-07-01	9	177	9	5	2026-07-01 16:09:00-07	2026-07-01 19:45:00-07	2026-07-01 16:19:00-07	2026-07-01 19:34:00-07	On Time
+2578	3578	2026-07-02	10	178	16	13	2026-07-02 16:26:00-07	2026-07-02 20:15:00-07	2026-07-02 16:37:00-07	2026-07-02 20:05:00-07	On Time
+2579	3579	2026-07-03	11	179	23	21	2026-07-03 16:43:00-07	2026-07-03 20:45:00-07	2026-07-03 16:55:00-07	2026-07-03 20:36:00-07	On Time
+2580	3580	2026-07-04	12	180	30	29	2026-07-04 17:00:00-07	2026-07-04 21:15:00-07	2026-07-04 17:13:00-07	2026-07-04 21:07:00-07	On Time
+2581	3581	2026-07-05	1	181	7	8	2026-07-05 17:17:00-07	2026-07-05 21:45:00-07	2026-07-05 17:31:00-07	2026-07-05 21:38:00-07	On Time
+2582	3582	2026-07-06	2	182	14	16	2026-07-06 17:34:00-07	2026-07-06 22:15:00-07	2026-07-06 17:49:00-07	2026-07-06 22:09:00-07	On Time
+2583	3583	2026-07-07	3	183	21	24	2026-07-07 17:51:00-07	2026-07-07 22:45:00-07	2026-07-07 17:46:00-07	2026-07-07 22:40:00-07	On Time
+2584	3584	2026-07-08	4	184	28	2	2026-07-08 18:08:00-07	2026-07-08 23:15:00-07	2026-07-08 18:04:00-07	2026-07-08 23:11:00-07	On Time
+2585	3585	2026-07-09	5	185	5	10	2026-07-09 18:25:00-07	2026-07-09 19:45:00-07	2026-07-09 18:22:00-07	2026-07-09 19:42:00-07	On Time
+2586	3586	2026-07-10	6	186	12	18	2026-07-10 18:42:00-07	2026-07-10 20:15:00-07	2026-07-10 18:40:00-07	2026-07-10 20:13:00-07	On Time
+2587	3587	2026-07-11	7	187	19	26	2026-07-11 18:59:00-07	2026-07-11 20:45:00-07	2026-07-11 18:58:00-07	2026-07-11 20:44:00-07	On Time
+2588	3588	2026-07-12	8	188	26	4	2026-07-12 19:16:00-07	2026-07-12 21:15:00-07	2026-07-12 19:16:00-07	2026-07-12 21:15:00-07	On Time
+2589	3589	2026-07-13	9	189	3	12	2026-07-13 19:33:00-07	2026-07-13 21:45:00-07	2026-07-13 19:34:00-07	2026-07-13 21:46:00-07	On Time
+2590	3590	2026-07-14	10	190	10	20	2026-07-14 19:50:00-07	2026-07-14 22:15:00-07	2026-07-14 19:52:00-07	2026-07-14 22:17:00-07	On Time
+2591	3591	2026-07-15	11	191	17	28	2026-07-15 20:07:00-07	2026-07-15 22:45:00-07	2026-07-15 20:10:00-07	2026-07-15 22:48:00-07	On Time
+2592	3592	2026-07-16	12	192	24	6	2026-07-16 20:24:00-07	2026-07-16 23:15:00-07	2026-07-16 20:28:00-07	2026-07-16 23:19:00-07	On Time
+2593	3593	2026-07-17	1	193	1	14	2026-07-17 20:41:00-07	2026-07-17 23:45:00-07	2026-07-17 20:46:00-07	2026-07-17 23:50:00-07	On Time
+2594	3594	2026-07-18	2	194	8	22	2026-07-18 20:58:00-07	2026-07-19 00:15:00-07	2026-07-18 21:04:00-07	2026-07-19 00:21:00-07	On Time
+2595	3595	2026-07-19	3	195	15	30	2026-07-19 21:15:00-07	2026-07-20 00:45:00-07	2026-07-19 21:22:00-07	2026-07-20 00:52:00-07	On Time
+2596	3596	2026-07-20	4	196	22	8	2026-07-20 21:32:00-07	2026-07-21 01:15:00-07	2026-07-20 21:40:00-07	2026-07-21 01:23:00-07	On Time
+2597	3597	2026-07-21	5	197	29	16	2026-07-21 21:49:00-07	2026-07-22 01:45:00-07	2026-07-21 21:58:00-07	2026-07-22 01:54:00-07	On Time
+2598	3598	2026-07-22	6	198	6	24	2026-07-22 22:06:00-07	2026-07-23 02:15:00-07	2026-07-22 22:16:00-07	2026-07-23 02:25:00-07	On Time
+2599	3599	2026-07-23	7	199	13	2	2026-07-23 22:23:00-07	2026-07-24 02:45:00-07	2026-07-23 22:34:00-07	2026-07-24 02:56:00-07	On Time
+2600	3600	2026-07-24	8	200	20	10	2026-07-24 22:40:00-07	2026-07-25 03:15:00-07	\N	\N	Cancelled
+2601	3601	2026-07-25	9	201	27	18	2026-07-25 22:57:00-07	2026-07-26 03:45:00-07	2026-07-25 23:10:00-07	2026-07-26 03:58:00-07	On Time
+2602	3602	2026-07-26	10	202	4	26	2026-07-26 23:14:00-07	2026-07-27 04:15:00-07	2026-07-26 23:28:00-07	2026-07-27 04:29:00-07	On Time
+2603	3603	2026-07-27	11	203	11	4	2026-07-27 23:31:00-07	2026-07-28 04:45:00-07	2026-07-27 23:46:00-07	2026-07-28 05:00:00-07	On Time
+2604	3604	2026-07-28	12	204	18	12	2026-07-28 23:48:00-07	2026-07-29 01:15:00-07	2026-07-28 23:43:00-07	2026-07-29 01:00:00-07	On Time
+2605	3605	2026-07-29	1	205	25	20	2026-07-29 06:05:00-07	2026-07-29 07:45:00-07	2026-07-29 06:01:00-07	2026-07-29 07:31:00-07	On Time
+2606	3606	2026-07-30	2	206	2	28	2026-07-30 06:22:00-07	2026-07-30 08:15:00-07	2026-07-30 06:19:00-07	2026-07-30 08:02:00-07	On Time
+2607	3607	2026-07-31	3	207	9	6	2026-07-31 06:39:00-07	2026-07-31 08:45:00-07	2026-07-31 06:37:00-07	2026-07-31 08:33:00-07	On Time
+2608	3608	2026-08-01	4	208	16	14	2026-08-01 06:56:00-07	2026-08-01 09:15:00-07	2026-08-01 06:55:00-07	2026-08-01 09:04:00-07	On Time
+2609	3609	2026-08-02	5	209	23	22	2026-08-02 07:13:00-07	2026-08-02 09:45:00-07	2026-08-02 07:13:00-07	2026-08-02 09:35:00-07	On Time
+2610	3610	2026-08-03	6	210	30	1	2026-08-03 07:30:00-07	2026-08-03 10:15:00-07	2026-08-03 07:31:00-07	2026-08-03 10:06:00-07	On Time
+2611	3611	2026-08-04	7	211	7	9	2026-08-04 07:47:00-07	2026-08-04 10:45:00-07	2026-08-04 07:49:00-07	2026-08-04 10:37:00-07	On Time
+2612	3612	2026-08-05	8	212	14	17	2026-08-05 08:04:00-07	2026-08-05 11:15:00-07	2026-08-05 08:07:00-07	2026-08-05 11:08:00-07	On Time
+2613	3613	2026-08-06	9	213	21	25	2026-08-06 08:21:00-07	2026-08-06 11:45:00-07	2026-08-06 08:25:00-07	2026-08-06 11:39:00-07	On Time
+2614	3614	2026-08-07	10	214	28	3	2026-08-07 08:38:00-07	2026-08-07 12:15:00-07	2026-08-07 08:43:00-07	2026-08-07 12:10:00-07	On Time
+2615	3615	2026-08-08	11	215	5	11	2026-08-08 08:55:00-07	2026-08-08 12:45:00-07	2026-08-08 09:01:00-07	2026-08-08 12:41:00-07	On Time
+2616	3616	2026-08-09	12	216	12	19	2026-08-09 09:12:00-07	2026-08-09 13:15:00-07	2026-08-09 09:19:00-07	2026-08-09 13:12:00-07	On Time
+2617	3617	2026-08-10	1	217	19	27	2026-08-10 09:29:00-07	2026-08-10 13:45:00-07	2026-08-10 09:37:00-07	2026-08-10 13:43:00-07	On Time
+2618	3618	2026-08-11	2	218	26	5	2026-08-11 09:46:00-07	2026-08-11 14:15:00-07	2026-08-11 09:55:00-07	2026-08-11 14:14:00-07	On Time
+2619	3619	2026-08-12	3	219	3	13	2026-08-12 10:03:00-07	2026-08-12 14:45:00-07	2026-08-12 10:13:00-07	2026-08-12 14:45:00-07	On Time
+2620	3620	2026-08-13	4	220	10	21	2026-08-13 10:20:00-07	2026-08-13 15:15:00-07	2026-08-13 10:31:00-07	2026-08-13 15:16:00-07	On Time
+2621	3621	2026-08-14	5	221	17	29	2026-08-14 10:37:00-07	2026-08-14 15:45:00-07	2026-08-14 10:49:00-07	2026-08-14 15:47:00-07	On Time
+2622	3622	2026-08-15	6	222	24	7	2026-08-15 10:54:00-07	2026-08-15 12:15:00-07	2026-08-15 11:07:00-07	2026-08-15 12:18:00-07	On Time
+2623	3623	2026-08-16	7	223	1	15	2026-08-16 11:11:00-07	2026-08-16 12:45:00-07	2026-08-16 11:25:00-07	2026-08-16 12:49:00-07	On Time
+2624	3624	2026-08-17	8	224	8	23	2026-08-17 11:28:00-07	2026-08-17 13:15:00-07	2026-08-17 11:43:00-07	2026-08-17 13:20:00-07	On Time
+2625	3625	2026-08-18	9	225	15	1	2026-08-18 11:45:00-07	2026-08-18 13:45:00-07	\N	\N	Cancelled
+2626	3626	2026-08-19	10	226	22	9	2026-08-19 12:02:00-07	2026-08-19 14:15:00-07	2026-08-19 11:58:00-07	2026-08-19 14:22:00-07	On Time
+2627	3627	2026-08-20	11	227	29	17	2026-08-20 12:19:00-07	2026-08-20 14:45:00-07	2026-08-20 12:16:00-07	2026-08-20 14:53:00-07	On Time
+2628	3628	2026-08-21	12	228	6	25	2026-08-21 12:36:00-07	2026-08-21 15:15:00-07	2026-08-21 12:34:00-07	2026-08-21 15:24:00-07	On Time
+2629	3629	2026-08-22	1	229	13	3	2026-08-22 12:53:00-07	2026-08-22 15:45:00-07	2026-08-22 12:52:00-07	2026-08-22 15:55:00-07	On Time
+2630	3630	2026-08-23	2	230	20	11	2026-08-23 13:10:00-07	2026-08-23 16:15:00-07	2026-08-23 13:10:00-07	2026-08-23 16:26:00-07	On Time
+2631	3631	2026-08-24	3	231	27	19	2026-08-24 13:27:00-07	2026-08-24 16:45:00-07	2026-08-24 13:28:00-07	2026-08-24 16:57:00-07	On Time
+2632	3632	2026-08-25	4	232	4	27	2026-08-25 13:44:00-07	2026-08-25 17:15:00-07	2026-08-25 13:46:00-07	2026-08-25 17:28:00-07	On Time
+2633	3633	2026-08-26	5	233	11	5	2026-08-26 14:01:00-07	2026-08-26 17:45:00-07	2026-08-26 14:04:00-07	2026-08-26 17:59:00-07	On Time
+2634	3634	2026-08-27	6	234	18	13	2026-08-27 14:18:00-07	2026-08-27 18:15:00-07	2026-08-27 14:22:00-07	2026-08-27 18:30:00-07	On Time
+2635	3635	2026-08-28	7	235	25	21	2026-08-28 14:35:00-07	2026-08-28 18:45:00-07	2026-08-28 14:40:00-07	2026-08-28 18:30:00-07	On Time
+2636	3636	2026-08-29	8	236	2	29	2026-08-29 14:52:00-07	2026-08-29 19:15:00-07	2026-08-29 14:58:00-07	2026-08-29 19:01:00-07	On Time
+2637	3637	2026-08-30	9	237	9	7	2026-08-30 15:09:00-07	2026-08-30 19:45:00-07	2026-08-30 15:16:00-07	2026-08-30 19:32:00-07	On Time
+2638	3638	2026-08-31	10	238	16	15	2026-08-31 15:26:00-07	2026-08-31 20:15:00-07	2026-08-31 15:34:00-07	2026-08-31 20:03:00-07	On Time
+2639	3639	2026-09-01	11	239	23	24	2026-09-01 15:43:00-07	2026-09-01 20:45:00-07	2026-09-01 15:52:00-07	2026-09-01 20:34:00-07	On Time
+2640	3640	2026-09-02	12	240	30	2	2026-09-02 16:00:00-07	2026-09-02 17:15:00-07	2026-09-02 16:10:00-07	2026-09-02 17:05:00-07	On Time
+2641	3641	2026-09-03	1	1	7	10	2026-09-03 16:17:00-07	2026-09-03 17:45:00-07	2026-09-03 16:28:00-07	2026-09-03 17:36:00-07	On Time
+2642	3642	2026-09-04	2	2	14	18	2026-09-04 16:34:00-07	2026-09-04 18:15:00-07	2026-09-04 16:46:00-07	2026-09-04 18:07:00-07	On Time
+2643	3643	2026-09-05	3	3	21	26	2026-09-05 16:51:00-07	2026-09-05 18:45:00-07	2026-09-05 17:04:00-07	2026-09-05 18:38:00-07	On Time
+2644	3644	2026-09-06	4	4	28	4	2026-09-06 17:08:00-07	2026-09-06 19:15:00-07	2026-09-06 17:22:00-07	2026-09-06 19:09:00-07	On Time
+2645	3645	2026-09-07	5	5	5	12	2026-09-07 17:25:00-07	2026-09-07 19:45:00-07	2026-09-07 17:40:00-07	2026-09-07 19:40:00-07	On Time
+2646	3646	2026-09-08	6	6	12	20	2026-09-08 17:42:00-07	2026-09-08 20:15:00-07	2026-09-08 17:37:00-07	2026-09-08 20:11:00-07	On Time
+2647	3647	2026-09-09	7	7	19	28	2026-09-09 17:59:00-07	2026-09-09 20:45:00-07	2026-09-09 17:55:00-07	2026-09-09 20:42:00-07	On Time
+2648	3648	2026-09-10	8	8	26	6	2026-09-10 18:16:00-07	2026-09-10 21:15:00-07	2026-09-10 18:13:00-07	2026-09-10 21:13:00-07	On Time
+2649	3649	2026-09-11	9	9	3	14	2026-09-11 18:33:00-07	2026-09-11 21:45:00-07	2026-09-11 18:31:00-07	2026-09-11 21:44:00-07	On Time
+2650	3650	2026-09-12	10	10	10	22	2026-09-12 18:50:00-07	2026-09-12 22:15:00-07	\N	\N	Cancelled
+2651	3651	2026-09-13	11	11	17	30	2026-09-13 19:07:00-07	2026-09-13 22:45:00-07	2026-09-13 19:07:00-07	2026-09-13 22:46:00-07	On Time
+2652	3652	2026-09-14	12	12	24	8	2026-09-14 19:24:00-07	2026-09-14 23:15:00-07	2026-09-14 19:25:00-07	2026-09-14 23:17:00-07	On Time
+2653	3653	2026-09-15	1	13	1	16	2026-09-15 19:41:00-07	2026-09-15 23:45:00-07	2026-09-15 19:43:00-07	2026-09-15 23:48:00-07	On Time
+2654	3654	2026-09-16	2	14	8	24	2026-09-16 19:58:00-07	2026-09-17 00:15:00-07	2026-09-16 20:01:00-07	2026-09-17 00:19:00-07	On Time
+2655	3655	2026-09-17	3	15	15	2	2026-09-17 20:15:00-07	2026-09-18 00:45:00-07	2026-09-17 20:19:00-07	2026-09-18 00:50:00-07	On Time
+2656	3656	2026-09-18	4	16	22	10	2026-09-18 20:32:00-07	2026-09-19 01:15:00-07	2026-09-18 20:37:00-07	2026-09-19 01:21:00-07	On Time
+2657	3657	2026-09-19	5	17	29	18	2026-09-19 20:49:00-07	2026-09-20 01:45:00-07	2026-09-19 20:55:00-07	2026-09-20 01:52:00-07	On Time
+2658	3658	2026-09-20	6	18	6	26	2026-09-20 21:06:00-07	2026-09-21 02:15:00-07	2026-09-20 21:13:00-07	2026-09-21 02:23:00-07	On Time
+2659	3659	2026-09-21	7	19	13	4	2026-09-21 21:23:00-07	2026-09-21 22:45:00-07	2026-09-21 21:31:00-07	2026-09-21 22:54:00-07	On Time
+2660	3660	2026-09-22	8	20	20	12	2026-09-22 21:40:00-07	2026-09-22 23:15:00-07	2026-09-22 21:49:00-07	2026-09-22 23:25:00-07	On Time
+2661	3661	2026-09-23	9	21	27	20	2026-09-23 21:57:00-07	2026-09-23 23:45:00-07	2026-09-23 22:07:00-07	2026-09-23 23:56:00-07	On Time
+2662	3662	2026-09-24	10	22	4	28	2026-09-24 22:14:00-07	2026-09-25 00:15:00-07	2026-09-24 22:25:00-07	2026-09-25 00:27:00-07	On Time
+2663	3663	2026-09-25	11	23	11	6	2026-09-25 22:31:00-07	2026-09-26 00:45:00-07	2026-09-25 22:43:00-07	2026-09-26 00:58:00-07	On Time
+2664	3664	2026-09-26	12	24	18	14	2026-09-26 22:48:00-07	2026-09-27 01:15:00-07	2026-09-26 23:01:00-07	2026-09-27 01:29:00-07	On Time
+2665	3665	2026-09-27	1	25	25	22	2026-09-27 23:05:00-07	2026-09-28 01:45:00-07	2026-09-27 23:19:00-07	2026-09-28 02:00:00-07	On Time
+2666	3666	2026-09-28	2	26	2	30	2026-09-28 23:22:00-07	2026-09-29 02:15:00-07	2026-09-28 23:37:00-07	2026-09-29 02:00:00-07	On Time
+2667	3667	2026-09-29	3	27	9	8	2026-09-29 23:39:00-07	2026-09-30 02:45:00-07	2026-09-29 23:34:00-07	2026-09-30 02:31:00-07	On Time
+2668	3668	2026-09-30	4	28	16	17	2026-09-30 23:56:00-07	2026-10-01 03:15:00-07	2026-09-30 23:52:00-07	2026-10-01 03:02:00-07	On Time
+2669	3669	2026-07-01	5	29	23	25	2026-07-01 06:13:00-07	2026-07-01 09:45:00-07	2026-07-01 06:10:00-07	2026-07-01 09:33:00-07	On Time
+2670	3670	2026-07-02	6	30	30	3	2026-07-02 06:30:00-07	2026-07-02 10:15:00-07	2026-07-02 06:28:00-07	2026-07-02 10:04:00-07	On Time
+2671	3671	2026-07-03	7	31	7	11	2026-07-03 06:47:00-07	2026-07-03 10:45:00-07	2026-07-03 06:46:00-07	2026-07-03 10:35:00-07	On Time
+2672	3672	2026-07-04	8	32	14	19	2026-07-04 07:04:00-07	2026-07-04 11:15:00-07	2026-07-04 07:04:00-07	2026-07-04 11:06:00-07	On Time
+2673	3673	2026-07-05	9	33	21	27	2026-07-05 07:21:00-07	2026-07-05 11:45:00-07	2026-07-05 07:22:00-07	2026-07-05 11:37:00-07	On Time
+2674	3674	2026-07-06	10	34	28	5	2026-07-06 07:38:00-07	2026-07-06 12:15:00-07	2026-07-06 07:40:00-07	2026-07-06 12:08:00-07	On Time
+2675	3675	2026-07-07	11	35	5	13	2026-07-07 07:55:00-07	2026-07-07 12:45:00-07	\N	\N	Cancelled
+2676	3676	2026-07-08	12	36	12	21	2026-07-08 08:12:00-07	2026-07-08 13:15:00-07	2026-07-08 08:16:00-07	2026-07-08 13:10:00-07	On Time
+2677	3677	2026-07-09	1	37	19	29	2026-07-09 08:29:00-07	2026-07-09 09:45:00-07	2026-07-09 08:34:00-07	2026-07-09 09:41:00-07	On Time
+2678	3678	2026-07-10	2	38	26	7	2026-07-10 08:46:00-07	2026-07-10 10:15:00-07	2026-07-10 08:52:00-07	2026-07-10 10:12:00-07	On Time
+2679	3679	2026-07-11	3	39	3	15	2026-07-11 09:03:00-07	2026-07-11 10:45:00-07	2026-07-11 09:10:00-07	2026-07-11 10:43:00-07	On Time
+2680	3680	2026-07-12	4	40	10	23	2026-07-12 09:20:00-07	2026-07-12 11:15:00-07	2026-07-12 09:28:00-07	2026-07-12 11:14:00-07	On Time
+2681	3681	2026-07-13	5	41	17	1	2026-07-13 09:37:00-07	2026-07-13 11:45:00-07	2026-07-13 09:46:00-07	2026-07-13 11:45:00-07	On Time
+2682	3682	2026-07-14	6	42	24	9	2026-07-14 09:54:00-07	2026-07-14 12:15:00-07	2026-07-14 10:04:00-07	2026-07-14 12:16:00-07	On Time
+2683	3683	2026-07-15	7	43	1	17	2026-07-15 10:11:00-07	2026-07-15 12:45:00-07	2026-07-15 10:22:00-07	2026-07-15 12:47:00-07	On Time
+2684	3684	2026-07-16	8	44	8	25	2026-07-16 10:28:00-07	2026-07-16 13:15:00-07	2026-07-16 10:40:00-07	2026-07-16 13:18:00-07	On Time
+2685	3685	2026-07-17	9	45	15	3	2026-07-17 10:45:00-07	2026-07-17 13:45:00-07	2026-07-17 10:58:00-07	2026-07-17 13:49:00-07	On Time
+2686	3686	2026-07-18	10	46	22	11	2026-07-18 11:02:00-07	2026-07-18 14:15:00-07	2026-07-18 11:16:00-07	2026-07-18 14:20:00-07	On Time
+2687	3687	2026-07-19	11	47	29	19	2026-07-19 11:19:00-07	2026-07-19 14:45:00-07	2026-07-19 11:34:00-07	2026-07-19 14:51:00-07	On Time
+2688	3688	2026-07-20	12	48	6	27	2026-07-20 11:36:00-07	2026-07-20 15:15:00-07	2026-07-20 11:31:00-07	2026-07-20 15:22:00-07	On Time
+2689	3689	2026-07-21	1	49	13	5	2026-07-21 11:53:00-07	2026-07-21 15:45:00-07	2026-07-21 11:49:00-07	2026-07-21 15:53:00-07	On Time
+2690	3690	2026-07-22	2	50	20	13	2026-07-22 12:10:00-07	2026-07-22 16:15:00-07	2026-07-22 12:07:00-07	2026-07-22 16:24:00-07	On Time
+2691	3691	2026-07-23	3	51	27	21	2026-07-23 12:27:00-07	2026-07-23 16:45:00-07	2026-07-23 12:25:00-07	2026-07-23 16:55:00-07	On Time
+2692	3692	2026-07-24	4	52	4	29	2026-07-24 12:44:00-07	2026-07-24 17:15:00-07	2026-07-24 12:43:00-07	2026-07-24 17:26:00-07	On Time
+2693	3693	2026-07-25	5	53	11	7	2026-07-25 13:01:00-07	2026-07-25 17:45:00-07	2026-07-25 13:01:00-07	2026-07-25 17:57:00-07	On Time
+2694	3694	2026-07-26	6	54	18	15	2026-07-26 13:18:00-07	2026-07-26 18:15:00-07	2026-07-26 13:19:00-07	2026-07-26 18:28:00-07	On Time
+2695	3695	2026-07-27	7	55	25	23	2026-07-27 13:35:00-07	2026-07-27 18:45:00-07	2026-07-27 13:37:00-07	2026-07-27 18:59:00-07	On Time
+2696	3696	2026-07-28	8	56	2	1	2026-07-28 13:52:00-07	2026-07-28 15:15:00-07	2026-07-28 13:55:00-07	2026-07-28 15:30:00-07	On Time
+2697	3697	2026-07-29	9	57	9	10	2026-07-29 14:09:00-07	2026-07-29 15:45:00-07	2026-07-29 14:13:00-07	2026-07-29 15:30:00-07	On Time
+2698	3698	2026-07-30	10	58	16	18	2026-07-30 14:26:00-07	2026-07-30 16:15:00-07	2026-07-30 14:31:00-07	2026-07-30 16:01:00-07	On Time
+2699	3699	2026-07-31	11	59	23	26	2026-07-31 14:43:00-07	2026-07-31 16:45:00-07	2026-07-31 14:49:00-07	2026-07-31 16:32:00-07	On Time
+2700	3700	2026-08-01	12	60	30	4	2026-08-01 15:00:00-07	2026-08-01 17:15:00-07	\N	\N	Cancelled
+2701	3701	2026-08-02	1	61	7	12	2026-08-02 15:17:00-07	2026-08-02 17:45:00-07	2026-08-02 15:25:00-07	2026-08-02 17:34:00-07	On Time
+2702	3702	2026-08-03	2	62	14	20	2026-08-03 15:34:00-07	2026-08-03 18:15:00-07	2026-08-03 15:43:00-07	2026-08-03 18:05:00-07	On Time
+2703	3703	2026-08-04	3	63	21	28	2026-08-04 15:51:00-07	2026-08-04 18:45:00-07	2026-08-04 16:01:00-07	2026-08-04 18:36:00-07	On Time
+2704	3704	2026-08-05	4	64	28	6	2026-08-05 16:08:00-07	2026-08-05 19:15:00-07	2026-08-05 16:19:00-07	2026-08-05 19:07:00-07	On Time
+2705	3705	2026-08-06	5	65	5	14	2026-08-06 16:25:00-07	2026-08-06 19:45:00-07	2026-08-06 16:37:00-07	2026-08-06 19:38:00-07	On Time
+2706	3706	2026-08-07	6	66	12	22	2026-08-07 16:42:00-07	2026-08-07 20:15:00-07	2026-08-07 16:55:00-07	2026-08-07 20:09:00-07	On Time
+2707	3707	2026-08-08	7	67	19	30	2026-08-08 16:59:00-07	2026-08-08 20:45:00-07	2026-08-08 17:13:00-07	2026-08-08 20:40:00-07	On Time
+2708	3708	2026-08-09	8	68	26	8	2026-08-09 17:16:00-07	2026-08-09 21:15:00-07	2026-08-09 17:31:00-07	2026-08-09 21:11:00-07	On Time
+2709	3709	2026-08-10	9	69	3	16	2026-08-10 17:33:00-07	2026-08-10 21:45:00-07	2026-08-10 17:28:00-07	2026-08-10 21:42:00-07	On Time
+2710	3710	2026-08-11	10	70	10	24	2026-08-11 17:50:00-07	2026-08-11 22:15:00-07	2026-08-11 17:46:00-07	2026-08-11 22:13:00-07	On Time
+2711	3711	2026-08-12	11	71	17	2	2026-08-12 18:07:00-07	2026-08-12 22:45:00-07	2026-08-12 18:04:00-07	2026-08-12 22:44:00-07	On Time
+2712	3712	2026-08-13	12	72	24	10	2026-08-13 18:24:00-07	2026-08-13 23:15:00-07	2026-08-13 18:22:00-07	2026-08-13 23:15:00-07	On Time
+2713	3713	2026-08-14	1	73	1	18	2026-08-14 18:41:00-07	2026-08-14 23:45:00-07	2026-08-14 18:40:00-07	2026-08-14 23:46:00-07	On Time
+2714	3714	2026-08-15	2	74	8	26	2026-08-15 18:58:00-07	2026-08-15 20:15:00-07	2026-08-15 18:58:00-07	2026-08-15 20:17:00-07	On Time
+2715	3715	2026-08-16	3	75	15	4	2026-08-16 19:15:00-07	2026-08-16 20:45:00-07	2026-08-16 19:16:00-07	2026-08-16 20:48:00-07	On Time
+2716	3716	2026-08-17	4	76	22	12	2026-08-17 19:32:00-07	2026-08-17 21:15:00-07	2026-08-17 19:34:00-07	2026-08-17 21:19:00-07	On Time
+2717	3717	2026-08-18	5	77	29	20	2026-08-18 19:49:00-07	2026-08-18 21:45:00-07	2026-08-18 19:52:00-07	2026-08-18 21:50:00-07	On Time
+2718	3718	2026-08-19	6	78	6	28	2026-08-19 20:06:00-07	2026-08-19 22:15:00-07	2026-08-19 20:10:00-07	2026-08-19 22:21:00-07	On Time
+2719	3719	2026-08-20	7	79	13	6	2026-08-20 20:23:00-07	2026-08-20 22:45:00-07	2026-08-20 20:28:00-07	2026-08-20 22:52:00-07	On Time
+2720	3720	2026-08-21	8	80	20	14	2026-08-21 20:40:00-07	2026-08-21 23:15:00-07	2026-08-21 20:46:00-07	2026-08-21 23:23:00-07	On Time
+2721	3721	2026-08-22	9	81	27	22	2026-08-22 20:57:00-07	2026-08-22 23:45:00-07	2026-08-22 21:04:00-07	2026-08-22 23:54:00-07	On Time
+2722	3722	2026-08-23	10	82	4	30	2026-08-23 21:14:00-07	2026-08-24 00:15:00-07	2026-08-23 21:22:00-07	2026-08-24 00:25:00-07	On Time
+2723	3723	2026-08-24	11	83	11	8	2026-08-24 21:31:00-07	2026-08-25 00:45:00-07	2026-08-24 21:40:00-07	2026-08-25 00:56:00-07	On Time
+2724	3724	2026-08-25	12	84	18	16	2026-08-25 21:48:00-07	2026-08-26 01:15:00-07	2026-08-25 21:58:00-07	2026-08-26 01:27:00-07	On Time
+2725	3725	2026-08-26	1	85	25	24	2026-08-26 22:05:00-07	2026-08-27 01:45:00-07	\N	\N	Cancelled
+2726	3726	2026-08-27	2	86	2	3	2026-08-27 22:22:00-07	2026-08-28 02:15:00-07	2026-08-27 22:34:00-07	2026-08-28 02:29:00-07	On Time
+2727	3727	2026-08-28	3	87	9	11	2026-08-28 22:39:00-07	2026-08-29 02:45:00-07	2026-08-28 22:52:00-07	2026-08-29 03:00:00-07	On Time
+2728	3728	2026-08-29	4	88	16	19	2026-08-29 22:56:00-07	2026-08-30 03:15:00-07	2026-08-29 23:10:00-07	2026-08-30 03:00:00-07	On Time
+2729	3729	2026-08-30	5	89	23	27	2026-08-30 23:13:00-07	2026-08-31 03:45:00-07	2026-08-30 23:28:00-07	2026-08-31 03:31:00-07	On Time
+2730	3730	2026-08-31	6	90	30	5	2026-08-31 23:30:00-07	2026-09-01 04:15:00-07	2026-08-31 23:25:00-07	2026-09-01 04:02:00-07	On Time
+2731	3731	2026-09-01	7	91	7	13	2026-09-01 23:47:00-07	2026-09-02 04:45:00-07	2026-09-01 23:43:00-07	2026-09-02 04:33:00-07	On Time
+2732	3732	2026-09-02	8	92	14	21	2026-09-02 06:04:00-07	2026-09-02 11:15:00-07	2026-09-02 06:01:00-07	2026-09-02 11:04:00-07	On Time
+2733	3733	2026-09-03	9	93	21	29	2026-09-03 06:21:00-07	2026-09-03 07:45:00-07	2026-09-03 06:19:00-07	2026-09-03 07:35:00-07	On Time
+2734	3734	2026-09-04	10	94	28	7	2026-09-04 06:38:00-07	2026-09-04 08:15:00-07	2026-09-04 06:37:00-07	2026-09-04 08:06:00-07	On Time
+2735	3735	2026-09-05	11	95	5	15	2026-09-05 06:55:00-07	2026-09-05 08:45:00-07	2026-09-05 06:55:00-07	2026-09-05 08:37:00-07	On Time
+2736	3736	2026-09-06	12	96	12	23	2026-09-06 07:12:00-07	2026-09-06 09:15:00-07	2026-09-06 07:13:00-07	2026-09-06 09:08:00-07	On Time
+2737	3737	2026-09-07	1	97	19	1	2026-09-07 07:29:00-07	2026-09-07 09:45:00-07	2026-09-07 07:31:00-07	2026-09-07 09:39:00-07	On Time
+2738	3738	2026-09-08	2	98	26	9	2026-09-08 07:46:00-07	2026-09-08 10:15:00-07	2026-09-08 07:49:00-07	2026-09-08 10:10:00-07	On Time
+2739	3739	2026-09-09	3	99	3	17	2026-09-09 08:03:00-07	2026-09-09 10:45:00-07	2026-09-09 08:07:00-07	2026-09-09 10:41:00-07	On Time
+2740	3740	2026-09-10	4	100	10	25	2026-09-10 08:20:00-07	2026-09-10 11:15:00-07	2026-09-10 08:25:00-07	2026-09-10 11:12:00-07	On Time
+2741	3741	2026-09-11	5	101	17	3	2026-09-11 08:37:00-07	2026-09-11 11:45:00-07	2026-09-11 08:43:00-07	2026-09-11 11:43:00-07	On Time
+2742	3742	2026-09-12	6	102	24	11	2026-09-12 08:54:00-07	2026-09-12 12:15:00-07	2026-09-12 09:01:00-07	2026-09-12 12:14:00-07	On Time
+2743	3743	2026-09-13	7	103	1	19	2026-09-13 09:11:00-07	2026-09-13 12:45:00-07	2026-09-13 09:19:00-07	2026-09-13 12:45:00-07	On Time
+2744	3744	2026-09-14	8	104	8	27	2026-09-14 09:28:00-07	2026-09-14 13:15:00-07	2026-09-14 09:37:00-07	2026-09-14 13:16:00-07	On Time
+2745	3745	2026-09-15	9	105	15	5	2026-09-15 09:45:00-07	2026-09-15 13:45:00-07	2026-09-15 09:55:00-07	2026-09-15 13:47:00-07	On Time
+2746	3746	2026-09-16	10	106	22	13	2026-09-16 10:02:00-07	2026-09-16 14:15:00-07	2026-09-16 10:13:00-07	2026-09-16 14:18:00-07	On Time
+2747	3747	2026-09-17	11	107	29	21	2026-09-17 10:19:00-07	2026-09-17 14:45:00-07	2026-09-17 10:31:00-07	2026-09-17 14:49:00-07	On Time
+2748	3748	2026-09-18	12	108	6	29	2026-09-18 10:36:00-07	2026-09-18 15:15:00-07	2026-09-18 10:49:00-07	2026-09-18 15:20:00-07	On Time
+2749	3749	2026-09-19	1	109	13	7	2026-09-19 10:53:00-07	2026-09-19 15:45:00-07	2026-09-19 11:07:00-07	2026-09-19 15:51:00-07	On Time
+2750	3750	2026-09-20	2	110	20	15	2026-09-20 11:10:00-07	2026-09-20 16:15:00-07	\N	\N	Cancelled
+2751	3751	2026-09-21	3	111	27	23	2026-09-21 11:27:00-07	2026-09-21 12:45:00-07	2026-09-21 11:22:00-07	2026-09-21 12:53:00-07	On Time
+2752	3752	2026-09-22	4	112	4	1	2026-09-22 11:44:00-07	2026-09-22 13:15:00-07	2026-09-22 11:40:00-07	2026-09-22 13:24:00-07	On Time
+2753	3753	2026-09-23	5	113	11	9	2026-09-23 12:01:00-07	2026-09-23 13:45:00-07	2026-09-23 11:58:00-07	2026-09-23 13:55:00-07	On Time
+2754	3754	2026-09-24	6	114	18	17	2026-09-24 12:18:00-07	2026-09-24 14:15:00-07	2026-09-24 12:16:00-07	2026-09-24 14:26:00-07	On Time
+2755	3755	2026-09-25	7	115	25	26	2026-09-25 12:35:00-07	2026-09-25 14:45:00-07	2026-09-25 12:34:00-07	2026-09-25 14:57:00-07	On Time
+2756	3756	2026-09-26	8	116	2	4	2026-09-26 12:52:00-07	2026-09-26 15:15:00-07	2026-09-26 12:52:00-07	2026-09-26 15:28:00-07	On Time
+2757	3757	2026-09-27	9	117	9	12	2026-09-27 13:09:00-07	2026-09-27 15:45:00-07	2026-09-27 13:10:00-07	2026-09-27 15:59:00-07	On Time
+2758	3758	2026-09-28	10	118	16	20	2026-09-28 13:26:00-07	2026-09-28 16:15:00-07	2026-09-28 13:28:00-07	2026-09-28 16:30:00-07	On Time
+2759	3759	2026-09-29	11	119	23	28	2026-09-29 13:43:00-07	2026-09-29 16:45:00-07	2026-09-29 13:46:00-07	2026-09-29 16:30:00-07	On Time
+2760	3760	2026-09-30	12	120	30	6	2026-09-30 14:00:00-07	2026-09-30 17:15:00-07	2026-09-30 14:04:00-07	2026-09-30 17:01:00-07	On Time
+2761	3761	2026-07-01	1	121	7	14	2026-07-01 14:17:00-07	2026-07-01 17:45:00-07	2026-07-01 14:22:00-07	2026-07-01 17:32:00-07	On Time
+2762	3762	2026-07-02	2	122	14	22	2026-07-02 14:34:00-07	2026-07-02 18:15:00-07	2026-07-02 14:40:00-07	2026-07-02 18:03:00-07	On Time
+2763	3763	2026-07-03	3	123	21	30	2026-07-03 14:51:00-07	2026-07-03 18:45:00-07	2026-07-03 14:58:00-07	2026-07-03 18:34:00-07	On Time
+2764	3764	2026-07-04	4	124	28	8	2026-07-04 15:08:00-07	2026-07-04 19:15:00-07	2026-07-04 15:16:00-07	2026-07-04 19:05:00-07	On Time
+2765	3765	2026-07-05	5	125	5	16	2026-07-05 15:25:00-07	2026-07-05 19:45:00-07	2026-07-05 15:34:00-07	2026-07-05 19:36:00-07	On Time
+2766	3766	2026-07-06	6	126	12	24	2026-07-06 15:42:00-07	2026-07-06 20:15:00-07	2026-07-06 15:52:00-07	2026-07-06 20:07:00-07	On Time
+2767	3767	2026-07-07	7	127	19	2	2026-07-07 15:59:00-07	2026-07-07 20:45:00-07	2026-07-07 16:10:00-07	2026-07-07 20:38:00-07	On Time
+2768	3768	2026-07-08	8	128	26	10	2026-07-08 16:16:00-07	2026-07-08 21:15:00-07	2026-07-08 16:28:00-07	2026-07-08 21:09:00-07	On Time
+2769	3769	2026-07-09	9	129	3	18	2026-07-09 16:33:00-07	2026-07-09 21:45:00-07	2026-07-09 16:46:00-07	2026-07-09 21:40:00-07	On Time
+2770	3770	2026-07-10	10	130	10	26	2026-07-10 16:50:00-07	2026-07-10 18:15:00-07	2026-07-10 17:04:00-07	2026-07-10 18:11:00-07	On Time
+2771	3771	2026-07-11	11	131	17	4	2026-07-11 17:07:00-07	2026-07-11 18:45:00-07	2026-07-11 17:22:00-07	2026-07-11 18:42:00-07	On Time
+2772	3772	2026-07-12	12	132	24	12	2026-07-12 17:24:00-07	2026-07-12 19:15:00-07	2026-07-12 17:19:00-07	2026-07-12 19:13:00-07	On Time
+2773	3773	2026-07-13	1	133	1	20	2026-07-13 17:41:00-07	2026-07-13 19:45:00-07	2026-07-13 17:37:00-07	2026-07-13 19:44:00-07	On Time
+2774	3774	2026-07-14	2	134	8	28	2026-07-14 17:58:00-07	2026-07-14 20:15:00-07	2026-07-14 17:55:00-07	2026-07-14 20:15:00-07	On Time
+2775	3775	2026-07-15	3	135	15	6	2026-07-15 18:15:00-07	2026-07-15 20:45:00-07	\N	\N	Cancelled
+2776	3776	2026-07-16	4	136	22	14	2026-07-16 18:32:00-07	2026-07-16 21:15:00-07	2026-07-16 18:31:00-07	2026-07-16 21:17:00-07	On Time
+2777	3777	2026-07-17	5	137	29	22	2026-07-17 18:49:00-07	2026-07-17 21:45:00-07	2026-07-17 18:49:00-07	2026-07-17 21:48:00-07	On Time
+2778	3778	2026-07-18	6	138	6	30	2026-07-18 19:06:00-07	2026-07-18 22:15:00-07	2026-07-18 19:07:00-07	2026-07-18 22:19:00-07	On Time
+2779	3779	2026-07-19	7	139	13	8	2026-07-19 19:23:00-07	2026-07-19 22:45:00-07	2026-07-19 19:25:00-07	2026-07-19 22:50:00-07	On Time
+2780	3780	2026-07-20	8	140	20	16	2026-07-20 19:40:00-07	2026-07-20 23:15:00-07	2026-07-20 19:43:00-07	2026-07-20 23:21:00-07	On Time
+2781	3781	2026-07-21	9	141	27	24	2026-07-21 19:57:00-07	2026-07-21 23:45:00-07	2026-07-21 20:01:00-07	2026-07-21 23:52:00-07	On Time
+2782	3782	2026-07-22	10	142	4	2	2026-07-22 20:14:00-07	2026-07-23 00:15:00-07	2026-07-22 20:19:00-07	2026-07-23 00:23:00-07	On Time
+2783	3783	2026-07-23	11	143	11	10	2026-07-23 20:31:00-07	2026-07-24 00:45:00-07	2026-07-23 20:37:00-07	2026-07-24 00:54:00-07	On Time
+2784	3784	2026-07-24	12	144	18	19	2026-07-24 20:48:00-07	2026-07-25 01:15:00-07	2026-07-24 20:55:00-07	2026-07-25 01:25:00-07	On Time
+2785	3785	2026-07-25	1	145	25	27	2026-07-25 21:05:00-07	2026-07-26 01:45:00-07	2026-07-25 21:13:00-07	2026-07-26 01:56:00-07	On Time
+2786	3786	2026-07-26	2	146	2	5	2026-07-26 21:22:00-07	2026-07-27 02:15:00-07	2026-07-26 21:31:00-07	2026-07-27 02:27:00-07	On Time
+2787	3787	2026-07-27	3	147	9	13	2026-07-27 21:39:00-07	2026-07-28 02:45:00-07	2026-07-27 21:49:00-07	2026-07-28 02:58:00-07	On Time
+2788	3788	2026-07-28	4	148	16	21	2026-07-28 21:56:00-07	2026-07-28 23:15:00-07	2026-07-28 22:07:00-07	2026-07-28 23:29:00-07	On Time
+2789	3789	2026-07-29	5	149	23	29	2026-07-29 22:13:00-07	2026-07-29 23:45:00-07	2026-07-29 22:25:00-07	2026-07-30 00:00:00-07	On Time
+2790	3790	2026-07-30	6	150	30	7	2026-07-30 22:30:00-07	2026-07-31 00:15:00-07	2026-07-30 22:43:00-07	2026-07-31 00:00:00-07	On Time
+2791	3791	2026-07-31	7	151	7	15	2026-07-31 22:47:00-07	2026-08-01 00:45:00-07	2026-07-31 23:01:00-07	2026-08-01 00:31:00-07	On Time
+2792	3792	2026-08-01	8	152	14	23	2026-08-01 23:04:00-07	2026-08-02 01:15:00-07	2026-08-01 23:19:00-07	2026-08-02 01:02:00-07	On Time
+2793	3793	2026-08-02	9	153	21	1	2026-08-02 23:21:00-07	2026-08-03 01:45:00-07	2026-08-02 23:16:00-07	2026-08-03 01:33:00-07	On Time
+2794	3794	2026-08-03	10	154	28	9	2026-08-03 23:38:00-07	2026-08-04 02:15:00-07	2026-08-03 23:34:00-07	2026-08-04 02:04:00-07	On Time
+2795	3795	2026-08-04	11	155	5	17	2026-08-04 23:55:00-07	2026-08-05 02:45:00-07	2026-08-04 23:52:00-07	2026-08-05 02:35:00-07	On Time
+2796	3796	2026-08-05	12	156	12	25	2026-08-05 06:12:00-07	2026-08-05 09:15:00-07	2026-08-05 06:10:00-07	2026-08-05 09:06:00-07	On Time
+2797	3797	2026-08-06	1	157	19	3	2026-08-06 06:29:00-07	2026-08-06 09:45:00-07	2026-08-06 06:28:00-07	2026-08-06 09:37:00-07	On Time
+2798	3798	2026-08-07	2	158	26	11	2026-08-07 06:46:00-07	2026-08-07 10:15:00-07	2026-08-07 06:46:00-07	2026-08-07 10:08:00-07	On Time
+2799	3799	2026-08-08	3	159	3	19	2026-08-08 07:03:00-07	2026-08-08 10:45:00-07	2026-08-08 07:04:00-07	2026-08-08 10:39:00-07	On Time
+2800	3800	2026-08-09	4	160	10	27	2026-08-09 07:20:00-07	2026-08-09 11:15:00-07	\N	\N	Cancelled
+2801	3801	2026-08-10	5	161	17	5	2026-08-10 07:37:00-07	2026-08-10 11:45:00-07	2026-08-10 07:40:00-07	2026-08-10 11:41:00-07	On Time
+2802	3802	2026-08-11	6	162	24	13	2026-08-11 07:54:00-07	2026-08-11 12:15:00-07	2026-08-11 07:58:00-07	2026-08-11 12:12:00-07	On Time
+2803	3803	2026-08-12	7	163	1	21	2026-08-12 08:11:00-07	2026-08-12 12:45:00-07	2026-08-12 08:16:00-07	2026-08-12 12:43:00-07	On Time
+2804	3804	2026-08-13	8	164	8	29	2026-08-13 08:28:00-07	2026-08-13 13:15:00-07	2026-08-13 08:34:00-07	2026-08-13 13:14:00-07	On Time
+2805	3805	2026-08-14	9	165	15	7	2026-08-14 08:45:00-07	2026-08-14 13:45:00-07	2026-08-14 08:52:00-07	2026-08-14 13:45:00-07	On Time
+2806	3806	2026-08-15	10	166	22	15	2026-08-15 09:02:00-07	2026-08-15 14:15:00-07	2026-08-15 09:10:00-07	2026-08-15 14:16:00-07	On Time
+2807	3807	2026-08-16	11	167	29	23	2026-08-16 09:19:00-07	2026-08-16 10:45:00-07	2026-08-16 09:28:00-07	2026-08-16 10:47:00-07	On Time
+2808	3808	2026-08-17	12	168	6	1	2026-08-17 09:36:00-07	2026-08-17 11:15:00-07	2026-08-17 09:46:00-07	2026-08-17 11:18:00-07	On Time
+2809	3809	2026-08-18	1	169	13	9	2026-08-18 09:53:00-07	2026-08-18 11:45:00-07	2026-08-18 10:04:00-07	2026-08-18 11:49:00-07	On Time
+2810	3810	2026-08-19	2	170	20	17	2026-08-19 10:10:00-07	2026-08-19 12:15:00-07	2026-08-19 10:22:00-07	2026-08-19 12:20:00-07	On Time
+2811	3811	2026-08-20	3	171	27	25	2026-08-20 10:27:00-07	2026-08-20 12:45:00-07	2026-08-20 10:40:00-07	2026-08-20 12:51:00-07	On Time
+2812	3812	2026-08-21	4	172	4	3	2026-08-21 10:44:00-07	2026-08-21 13:15:00-07	2026-08-21 10:58:00-07	2026-08-21 13:22:00-07	On Time
+2813	3813	2026-08-22	5	173	11	12	2026-08-22 11:01:00-07	2026-08-22 13:45:00-07	2026-08-22 11:16:00-07	2026-08-22 13:53:00-07	On Time
+2814	3814	2026-08-23	6	174	18	20	2026-08-23 11:18:00-07	2026-08-23 14:15:00-07	2026-08-23 11:13:00-07	2026-08-23 14:24:00-07	On Time
+2815	3815	2026-08-24	7	175	25	28	2026-08-24 11:35:00-07	2026-08-24 14:45:00-07	2026-08-24 11:31:00-07	2026-08-24 14:55:00-07	On Time
+2816	3816	2026-08-25	8	176	2	6	2026-08-25 11:52:00-07	2026-08-25 15:15:00-07	2026-08-25 11:49:00-07	2026-08-25 15:26:00-07	On Time
+2817	3817	2026-08-26	9	177	9	14	2026-08-26 12:09:00-07	2026-08-26 15:45:00-07	2026-08-26 12:07:00-07	2026-08-26 15:57:00-07	On Time
+2818	3818	2026-08-27	10	178	16	22	2026-08-27 12:26:00-07	2026-08-27 16:15:00-07	2026-08-27 12:25:00-07	2026-08-27 16:28:00-07	On Time
+2819	3819	2026-08-28	11	179	23	30	2026-08-28 12:43:00-07	2026-08-28 16:45:00-07	2026-08-28 12:43:00-07	2026-08-28 16:59:00-07	On Time
+2820	3820	2026-08-29	12	180	30	8	2026-08-29 13:00:00-07	2026-08-29 17:15:00-07	2026-08-29 13:01:00-07	2026-08-29 17:30:00-07	On Time
+2821	3821	2026-08-30	1	181	7	16	2026-08-30 13:17:00-07	2026-08-30 17:45:00-07	2026-08-30 13:19:00-07	2026-08-30 17:30:00-07	On Time
+2822	3822	2026-08-31	2	182	14	24	2026-08-31 13:34:00-07	2026-08-31 18:15:00-07	2026-08-31 13:37:00-07	2026-08-31 18:01:00-07	On Time
+2823	3823	2026-09-01	3	183	21	2	2026-09-01 13:51:00-07	2026-09-01 18:45:00-07	2026-09-01 13:55:00-07	2026-09-01 18:32:00-07	On Time
+2824	3824	2026-09-02	4	184	28	10	2026-09-02 14:08:00-07	2026-09-02 19:15:00-07	2026-09-02 14:13:00-07	2026-09-02 19:03:00-07	On Time
+2825	3825	2026-09-03	5	185	5	18	2026-09-03 14:25:00-07	2026-09-03 15:45:00-07	\N	\N	Cancelled
+2826	3826	2026-09-04	6	186	12	26	2026-09-04 14:42:00-07	2026-09-04 16:15:00-07	2026-09-04 14:49:00-07	2026-09-04 16:05:00-07	On Time
+2827	3827	2026-09-05	7	187	19	4	2026-09-05 14:59:00-07	2026-09-05 16:45:00-07	2026-09-05 15:07:00-07	2026-09-05 16:36:00-07	On Time
+2828	3828	2026-09-06	8	188	26	12	2026-09-06 15:16:00-07	2026-09-06 17:15:00-07	2026-09-06 15:25:00-07	2026-09-06 17:07:00-07	On Time
+2829	3829	2026-09-07	9	189	3	20	2026-09-07 15:33:00-07	2026-09-07 17:45:00-07	2026-09-07 15:43:00-07	2026-09-07 17:38:00-07	On Time
+2830	3830	2026-09-08	10	190	10	28	2026-09-08 15:50:00-07	2026-09-08 18:15:00-07	2026-09-08 16:01:00-07	2026-09-08 18:09:00-07	On Time
+2831	3831	2026-09-09	11	191	17	6	2026-09-09 16:07:00-07	2026-09-09 18:45:00-07	2026-09-09 16:19:00-07	2026-09-09 18:40:00-07	On Time
+2832	3832	2026-09-10	12	192	24	14	2026-09-10 16:24:00-07	2026-09-10 19:15:00-07	2026-09-10 16:37:00-07	2026-09-10 19:11:00-07	On Time
+2833	3833	2026-09-11	1	193	1	22	2026-09-11 16:41:00-07	2026-09-11 19:45:00-07	2026-09-11 16:55:00-07	2026-09-11 19:42:00-07	On Time
+2834	3834	2026-09-12	2	194	8	30	2026-09-12 16:58:00-07	2026-09-12 20:15:00-07	2026-09-12 17:13:00-07	2026-09-12 20:13:00-07	On Time
+2835	3835	2026-09-13	3	195	15	8	2026-09-13 17:15:00-07	2026-09-13 20:45:00-07	2026-09-13 17:10:00-07	2026-09-13 20:44:00-07	On Time
+2836	3836	2026-09-14	4	196	22	16	2026-09-14 17:32:00-07	2026-09-14 21:15:00-07	2026-09-14 17:28:00-07	2026-09-14 21:15:00-07	On Time
+2837	3837	2026-09-15	5	197	29	24	2026-09-15 17:49:00-07	2026-09-15 21:45:00-07	2026-09-15 17:46:00-07	2026-09-15 21:46:00-07	On Time
+2838	3838	2026-09-16	6	198	6	2	2026-09-16 18:06:00-07	2026-09-16 22:15:00-07	2026-09-16 18:04:00-07	2026-09-16 22:17:00-07	On Time
+2839	3839	2026-09-17	7	199	13	10	2026-09-17 18:23:00-07	2026-09-17 22:45:00-07	2026-09-17 18:22:00-07	2026-09-17 22:48:00-07	On Time
+2840	3840	2026-09-18	8	200	20	18	2026-09-18 18:40:00-07	2026-09-18 23:15:00-07	2026-09-18 18:40:00-07	2026-09-18 23:19:00-07	On Time
+2841	3841	2026-09-19	9	201	27	26	2026-09-19 18:57:00-07	2026-09-19 23:45:00-07	2026-09-19 18:58:00-07	2026-09-19 23:50:00-07	On Time
+2842	3842	2026-09-20	10	202	4	5	2026-09-20 19:14:00-07	2026-09-21 00:15:00-07	2026-09-20 19:16:00-07	2026-09-21 00:21:00-07	On Time
+2843	3843	2026-09-21	11	203	11	13	2026-09-21 19:31:00-07	2026-09-22 00:45:00-07	2026-09-21 19:34:00-07	2026-09-22 00:52:00-07	On Time
+2844	3844	2026-09-22	12	204	18	21	2026-09-22 19:48:00-07	2026-09-22 21:15:00-07	2026-09-22 19:52:00-07	2026-09-22 21:23:00-07	On Time
+2845	3845	2026-09-23	1	205	25	29	2026-09-23 20:05:00-07	2026-09-23 21:45:00-07	2026-09-23 20:10:00-07	2026-09-23 21:54:00-07	On Time
+2846	3846	2026-09-24	2	206	2	7	2026-09-24 20:22:00-07	2026-09-24 22:15:00-07	2026-09-24 20:28:00-07	2026-09-24 22:25:00-07	On Time
+2847	3847	2026-09-25	3	207	9	15	2026-09-25 20:39:00-07	2026-09-25 22:45:00-07	2026-09-25 20:46:00-07	2026-09-25 22:56:00-07	On Time
+2848	3848	2026-09-26	4	208	16	23	2026-09-26 20:56:00-07	2026-09-26 23:15:00-07	2026-09-26 21:04:00-07	2026-09-26 23:27:00-07	On Time
+2849	3849	2026-09-27	5	209	23	1	2026-09-27 21:13:00-07	2026-09-27 23:45:00-07	2026-09-27 21:22:00-07	2026-09-27 23:58:00-07	On Time
+2850	3850	2026-09-28	6	210	30	9	2026-09-28 21:30:00-07	2026-09-29 00:15:00-07	\N	\N	Cancelled
+2851	3851	2026-09-29	7	211	7	17	2026-09-29 21:47:00-07	2026-09-30 00:45:00-07	2026-09-29 21:58:00-07	2026-09-30 01:00:00-07	On Time
+2852	3852	2026-09-30	8	212	14	25	2026-09-30 22:04:00-07	2026-10-01 01:15:00-07	2026-09-30 22:16:00-07	2026-10-01 01:00:00-07	On Time
+2853	3853	2026-07-01	9	213	21	3	2026-07-01 22:21:00-07	2026-07-02 01:45:00-07	2026-07-01 22:34:00-07	2026-07-02 01:31:00-07	On Time
+2854	3854	2026-07-02	10	214	28	11	2026-07-02 22:38:00-07	2026-07-03 02:15:00-07	2026-07-02 22:52:00-07	2026-07-03 02:02:00-07	On Time
+2855	3855	2026-07-03	11	215	5	19	2026-07-03 22:55:00-07	2026-07-04 02:45:00-07	2026-07-03 23:10:00-07	2026-07-04 02:33:00-07	On Time
+2856	3856	2026-07-04	12	216	12	27	2026-07-04 23:12:00-07	2026-07-05 03:15:00-07	2026-07-04 23:07:00-07	2026-07-05 03:04:00-07	On Time
+2857	3857	2026-07-05	1	217	19	5	2026-07-05 23:29:00-07	2026-07-06 03:45:00-07	2026-07-05 23:25:00-07	2026-07-06 03:35:00-07	On Time
+2858	3858	2026-07-06	2	218	26	13	2026-07-06 23:46:00-07	2026-07-07 04:15:00-07	2026-07-06 23:43:00-07	2026-07-07 04:06:00-07	On Time
+2859	3859	2026-07-07	3	219	3	21	2026-07-07 06:03:00-07	2026-07-07 10:45:00-07	2026-07-07 06:01:00-07	2026-07-07 10:37:00-07	On Time
+2860	3860	2026-07-08	4	220	10	29	2026-07-08 06:20:00-07	2026-07-08 11:15:00-07	2026-07-08 06:19:00-07	2026-07-08 11:08:00-07	On Time
+2861	3861	2026-07-09	5	221	17	7	2026-07-09 06:37:00-07	2026-07-09 11:45:00-07	2026-07-09 06:37:00-07	2026-07-09 11:39:00-07	On Time
+2862	3862	2026-07-10	6	222	24	15	2026-07-10 06:54:00-07	2026-07-10 08:15:00-07	2026-07-10 06:55:00-07	2026-07-10 08:10:00-07	On Time
+2863	3863	2026-07-11	7	223	1	23	2026-07-11 07:11:00-07	2026-07-11 08:45:00-07	2026-07-11 07:13:00-07	2026-07-11 08:41:00-07	On Time
+2864	3864	2026-07-12	8	224	8	1	2026-07-12 07:28:00-07	2026-07-12 09:15:00-07	2026-07-12 07:31:00-07	2026-07-12 09:12:00-07	On Time
+2865	3865	2026-07-13	9	225	15	9	2026-07-13 07:45:00-07	2026-07-13 09:45:00-07	2026-07-13 07:49:00-07	2026-07-13 09:43:00-07	On Time
+2866	3866	2026-07-14	10	226	22	17	2026-07-14 08:02:00-07	2026-07-14 10:15:00-07	2026-07-14 08:07:00-07	2026-07-14 10:14:00-07	On Time
+2867	3867	2026-07-15	11	227	29	25	2026-07-15 08:19:00-07	2026-07-15 10:45:00-07	2026-07-15 08:25:00-07	2026-07-15 10:45:00-07	On Time
+2868	3868	2026-07-16	12	228	6	3	2026-07-16 08:36:00-07	2026-07-16 11:15:00-07	2026-07-16 08:43:00-07	2026-07-16 11:16:00-07	On Time
+2869	3869	2026-07-17	1	229	13	11	2026-07-17 08:53:00-07	2026-07-17 11:45:00-07	2026-07-17 09:01:00-07	2026-07-17 11:47:00-07	On Time
+2870	3870	2026-07-18	2	230	20	19	2026-07-18 09:10:00-07	2026-07-18 12:15:00-07	2026-07-18 09:19:00-07	2026-07-18 12:18:00-07	On Time
+2871	3871	2026-07-19	3	231	27	28	2026-07-19 09:27:00-07	2026-07-19 12:45:00-07	2026-07-19 09:37:00-07	2026-07-19 12:49:00-07	On Time
+2872	3872	2026-07-20	4	232	4	6	2026-07-20 09:44:00-07	2026-07-20 13:15:00-07	2026-07-20 09:55:00-07	2026-07-20 13:20:00-07	On Time
+2873	3873	2026-07-21	5	233	11	14	2026-07-21 10:01:00-07	2026-07-21 13:45:00-07	2026-07-21 10:13:00-07	2026-07-21 13:51:00-07	On Time
+2874	3874	2026-07-22	6	234	18	22	2026-07-22 10:18:00-07	2026-07-22 14:15:00-07	2026-07-22 10:31:00-07	2026-07-22 14:22:00-07	On Time
+2875	3875	2026-07-23	7	235	25	30	2026-07-23 10:35:00-07	2026-07-23 14:45:00-07	\N	\N	Cancelled
+2876	3876	2026-07-24	8	236	2	8	2026-07-24 10:52:00-07	2026-07-24 15:15:00-07	2026-07-24 11:07:00-07	2026-07-24 15:24:00-07	On Time
+2877	3877	2026-07-25	9	237	9	16	2026-07-25 11:09:00-07	2026-07-25 15:45:00-07	2026-07-25 11:04:00-07	2026-07-25 15:55:00-07	On Time
+2878	3878	2026-07-26	10	238	16	24	2026-07-26 11:26:00-07	2026-07-26 16:15:00-07	2026-07-26 11:22:00-07	2026-07-26 16:26:00-07	On Time
+2879	3879	2026-07-27	11	239	23	2	2026-07-27 11:43:00-07	2026-07-27 16:45:00-07	2026-07-27 11:40:00-07	2026-07-27 16:57:00-07	On Time
+2880	3880	2026-07-28	12	240	30	10	2026-07-28 12:00:00-07	2026-07-28 13:15:00-07	2026-07-28 11:58:00-07	2026-07-28 13:28:00-07	On Time
+2881	3881	2026-07-29	1	1	7	18	2026-07-29 12:17:00-07	2026-07-29 13:45:00-07	2026-07-29 12:16:00-07	2026-07-29 13:59:00-07	On Time
+2882	3882	2026-07-30	2	2	14	26	2026-07-30 12:34:00-07	2026-07-30 14:15:00-07	2026-07-30 12:34:00-07	2026-07-30 14:30:00-07	On Time
+2883	3883	2026-07-31	3	3	21	4	2026-07-31 12:51:00-07	2026-07-31 14:45:00-07	2026-07-31 12:52:00-07	2026-07-31 14:30:00-07	On Time
+2884	3884	2026-08-01	4	4	28	12	2026-08-01 13:08:00-07	2026-08-01 15:15:00-07	2026-08-01 13:10:00-07	2026-08-01 15:01:00-07	On Time
+2885	3885	2026-08-02	5	5	5	20	2026-08-02 13:25:00-07	2026-08-02 15:45:00-07	2026-08-02 13:28:00-07	2026-08-02 15:32:00-07	On Time
+2886	3886	2026-08-03	6	6	12	28	2026-08-03 13:42:00-07	2026-08-03 16:15:00-07	2026-08-03 13:46:00-07	2026-08-03 16:03:00-07	On Time
+2887	3887	2026-08-04	7	7	19	6	2026-08-04 13:59:00-07	2026-08-04 16:45:00-07	2026-08-04 14:04:00-07	2026-08-04 16:34:00-07	On Time
+2888	3888	2026-08-05	8	8	26	14	2026-08-05 14:16:00-07	2026-08-05 17:15:00-07	2026-08-05 14:22:00-07	2026-08-05 17:05:00-07	On Time
+2889	3889	2026-08-06	9	9	3	22	2026-08-06 14:33:00-07	2026-08-06 17:45:00-07	2026-08-06 14:40:00-07	2026-08-06 17:36:00-07	On Time
+2890	3890	2026-08-07	10	10	10	30	2026-08-07 14:50:00-07	2026-08-07 18:15:00-07	2026-08-07 14:58:00-07	2026-08-07 18:07:00-07	On Time
+2891	3891	2026-08-08	11	11	17	8	2026-08-08 15:07:00-07	2026-08-08 18:45:00-07	2026-08-08 15:16:00-07	2026-08-08 18:38:00-07	On Time
+2892	3892	2026-08-09	12	12	24	16	2026-08-09 15:24:00-07	2026-08-09 19:15:00-07	2026-08-09 15:34:00-07	2026-08-09 19:09:00-07	On Time
+2893	3893	2026-08-10	1	13	1	24	2026-08-10 15:41:00-07	2026-08-10 19:45:00-07	2026-08-10 15:52:00-07	2026-08-10 19:40:00-07	On Time
+2894	3894	2026-08-11	2	14	8	2	2026-08-11 15:58:00-07	2026-08-11 20:15:00-07	2026-08-11 16:10:00-07	2026-08-11 20:11:00-07	On Time
+2895	3895	2026-08-12	3	15	15	10	2026-08-12 16:15:00-07	2026-08-12 20:45:00-07	2026-08-12 16:28:00-07	2026-08-12 20:42:00-07	On Time
+2896	3896	2026-08-13	4	16	22	18	2026-08-13 16:32:00-07	2026-08-13 21:15:00-07	2026-08-13 16:46:00-07	2026-08-13 21:13:00-07	On Time
+2897	3897	2026-08-14	5	17	29	26	2026-08-14 16:49:00-07	2026-08-14 21:45:00-07	2026-08-14 17:04:00-07	2026-08-14 21:44:00-07	On Time
+2898	3898	2026-08-15	6	18	6	4	2026-08-15 17:06:00-07	2026-08-15 22:15:00-07	2026-08-15 17:01:00-07	2026-08-15 22:15:00-07	On Time
+2899	3899	2026-08-16	7	19	13	12	2026-08-16 17:23:00-07	2026-08-16 18:45:00-07	2026-08-16 17:19:00-07	2026-08-16 18:46:00-07	On Time
+2900	3900	2026-08-17	8	20	20	21	2026-08-17 17:40:00-07	2026-08-17 19:15:00-07	\N	\N	Cancelled
+2901	3901	2026-08-18	9	21	27	29	2026-08-18 17:57:00-07	2026-08-18 19:45:00-07	2026-08-18 17:55:00-07	2026-08-18 19:48:00-07	On Time
+2902	3902	2026-08-19	10	22	4	7	2026-08-19 18:14:00-07	2026-08-19 20:15:00-07	2026-08-19 18:13:00-07	2026-08-19 20:19:00-07	On Time
+2903	3903	2026-08-20	11	23	11	15	2026-08-20 18:31:00-07	2026-08-20 20:45:00-07	2026-08-20 18:31:00-07	2026-08-20 20:50:00-07	On Time
+2904	3904	2026-08-21	12	24	18	23	2026-08-21 18:48:00-07	2026-08-21 21:15:00-07	2026-08-21 18:49:00-07	2026-08-21 21:21:00-07	On Time
+2905	3905	2026-08-22	1	25	25	1	2026-08-22 19:05:00-07	2026-08-22 21:45:00-07	2026-08-22 19:07:00-07	2026-08-22 21:52:00-07	On Time
+2906	3906	2026-08-23	2	26	2	9	2026-08-23 19:22:00-07	2026-08-23 22:15:00-07	2026-08-23 19:25:00-07	2026-08-23 22:23:00-07	On Time
+2907	3907	2026-08-24	3	27	9	17	2026-08-24 19:39:00-07	2026-08-24 22:45:00-07	2026-08-24 19:43:00-07	2026-08-24 22:54:00-07	On Time
+2908	3908	2026-08-25	4	28	16	25	2026-08-25 19:56:00-07	2026-08-25 23:15:00-07	2026-08-25 20:01:00-07	2026-08-25 23:25:00-07	On Time
+2909	3909	2026-08-26	5	29	23	3	2026-08-26 20:13:00-07	2026-08-26 23:45:00-07	2026-08-26 20:19:00-07	2026-08-26 23:56:00-07	On Time
+2910	3910	2026-08-27	6	30	30	11	2026-08-27 20:30:00-07	2026-08-28 00:15:00-07	2026-08-27 20:37:00-07	2026-08-28 00:27:00-07	On Time
+2911	3911	2026-08-28	7	31	7	19	2026-08-28 20:47:00-07	2026-08-29 00:45:00-07	2026-08-28 20:55:00-07	2026-08-29 00:58:00-07	On Time
+2912	3912	2026-08-29	8	32	14	27	2026-08-29 21:04:00-07	2026-08-30 01:15:00-07	2026-08-29 21:13:00-07	2026-08-30 01:29:00-07	On Time
+2913	3913	2026-08-30	9	33	21	5	2026-08-30 21:21:00-07	2026-08-31 01:45:00-07	2026-08-30 21:31:00-07	2026-08-31 02:00:00-07	On Time
+2914	3914	2026-08-31	10	34	28	13	2026-08-31 21:38:00-07	2026-09-01 02:15:00-07	2026-08-31 21:49:00-07	2026-09-01 02:00:00-07	On Time
+2915	3915	2026-09-01	11	35	5	21	2026-09-01 21:55:00-07	2026-09-02 02:45:00-07	2026-09-01 22:07:00-07	2026-09-02 02:31:00-07	On Time
+2916	3916	2026-09-02	12	36	12	29	2026-09-02 22:12:00-07	2026-09-03 03:15:00-07	2026-09-02 22:25:00-07	2026-09-03 03:02:00-07	On Time
+2917	3917	2026-09-03	1	37	19	7	2026-09-03 22:29:00-07	2026-09-03 23:45:00-07	2026-09-03 22:43:00-07	2026-09-03 23:33:00-07	On Time
+2918	3918	2026-09-04	2	38	26	15	2026-09-04 22:46:00-07	2026-09-05 00:15:00-07	2026-09-04 23:01:00-07	2026-09-05 00:04:00-07	On Time
+2919	3919	2026-09-05	3	39	3	23	2026-09-05 23:03:00-07	2026-09-06 00:45:00-07	2026-09-05 22:58:00-07	2026-09-06 00:35:00-07	On Time
+2920	3920	2026-09-06	4	40	10	1	2026-09-06 23:20:00-07	2026-09-07 01:15:00-07	2026-09-06 23:16:00-07	2026-09-07 01:06:00-07	On Time
+2921	3921	2026-09-07	5	41	17	9	2026-09-07 23:37:00-07	2026-09-08 01:45:00-07	2026-09-07 23:34:00-07	2026-09-08 01:37:00-07	On Time
+2922	3922	2026-09-08	6	42	24	17	2026-09-08 23:54:00-07	2026-09-09 02:15:00-07	2026-09-08 23:52:00-07	2026-09-09 02:08:00-07	On Time
+2923	3923	2026-09-09	7	43	1	25	2026-09-09 06:11:00-07	2026-09-09 08:45:00-07	2026-09-09 06:10:00-07	2026-09-09 08:39:00-07	On Time
+2924	3924	2026-09-10	8	44	8	3	2026-09-10 06:28:00-07	2026-09-10 09:15:00-07	2026-09-10 06:28:00-07	2026-09-10 09:10:00-07	On Time
+2925	3925	2026-09-11	9	45	15	11	2026-09-11 06:45:00-07	2026-09-11 09:45:00-07	\N	\N	Cancelled
+2926	3926	2026-09-12	10	46	22	19	2026-09-12 07:02:00-07	2026-09-12 10:15:00-07	2026-09-12 07:04:00-07	2026-09-12 10:12:00-07	On Time
+2927	3927	2026-09-13	11	47	29	27	2026-09-13 07:19:00-07	2026-09-13 10:45:00-07	2026-09-13 07:22:00-07	2026-09-13 10:43:00-07	On Time
+2928	3928	2026-09-14	12	48	6	5	2026-09-14 07:36:00-07	2026-09-14 11:15:00-07	2026-09-14 07:40:00-07	2026-09-14 11:14:00-07	On Time
+2929	3929	2026-09-15	1	49	13	14	2026-09-15 07:53:00-07	2026-09-15 11:45:00-07	2026-09-15 07:58:00-07	2026-09-15 11:45:00-07	On Time
+2930	3930	2026-09-16	2	50	20	22	2026-09-16 08:10:00-07	2026-09-16 12:15:00-07	2026-09-16 08:16:00-07	2026-09-16 12:16:00-07	On Time
+2931	3931	2026-09-17	3	51	27	30	2026-09-17 08:27:00-07	2026-09-17 12:45:00-07	2026-09-17 08:34:00-07	2026-09-17 12:47:00-07	On Time
+2932	3932	2026-09-18	4	52	4	8	2026-09-18 08:44:00-07	2026-09-18 13:15:00-07	2026-09-18 08:52:00-07	2026-09-18 13:18:00-07	On Time
+2933	3933	2026-09-19	5	53	11	16	2026-09-19 09:01:00-07	2026-09-19 13:45:00-07	2026-09-19 09:10:00-07	2026-09-19 13:49:00-07	On Time
+2934	3934	2026-09-20	6	54	18	24	2026-09-20 09:18:00-07	2026-09-20 14:15:00-07	2026-09-20 09:28:00-07	2026-09-20 14:20:00-07	On Time
+2935	3935	2026-09-21	7	55	25	2	2026-09-21 09:35:00-07	2026-09-21 14:45:00-07	2026-09-21 09:46:00-07	2026-09-21 14:51:00-07	On Time
+2936	3936	2026-09-22	8	56	2	10	2026-09-22 09:52:00-07	2026-09-22 11:15:00-07	2026-09-22 10:04:00-07	2026-09-22 11:22:00-07	On Time
+2937	3937	2026-09-23	9	57	9	18	2026-09-23 10:09:00-07	2026-09-23 11:45:00-07	2026-09-23 10:22:00-07	2026-09-23 11:53:00-07	On Time
+2938	3938	2026-09-24	10	58	16	26	2026-09-24 10:26:00-07	2026-09-24 12:15:00-07	2026-09-24 10:40:00-07	2026-09-24 12:24:00-07	On Time
+2939	3939	2026-09-25	11	59	23	4	2026-09-25 10:43:00-07	2026-09-25 12:45:00-07	2026-09-25 10:58:00-07	2026-09-25 12:55:00-07	On Time
+2940	3940	2026-09-26	12	60	30	12	2026-09-26 11:00:00-07	2026-09-26 13:15:00-07	2026-09-26 10:55:00-07	2026-09-26 13:26:00-07	On Time
+2941	3941	2026-09-27	1	61	7	20	2026-09-27 11:17:00-07	2026-09-27 13:45:00-07	2026-09-27 11:13:00-07	2026-09-27 13:57:00-07	On Time
+2942	3942	2026-09-28	2	62	14	28	2026-09-28 11:34:00-07	2026-09-28 14:15:00-07	2026-09-28 11:31:00-07	2026-09-28 14:28:00-07	On Time
+2943	3943	2026-09-29	3	63	21	6	2026-09-29 11:51:00-07	2026-09-29 14:45:00-07	2026-09-29 11:49:00-07	2026-09-29 14:59:00-07	On Time
+2944	3944	2026-09-30	4	64	28	14	2026-09-30 12:08:00-07	2026-09-30 15:15:00-07	2026-09-30 12:07:00-07	2026-09-30 15:30:00-07	On Time
+2945	3945	2026-07-01	5	65	5	22	2026-07-01 12:25:00-07	2026-07-01 15:45:00-07	2026-07-01 12:25:00-07	2026-07-01 15:30:00-07	On Time
+2946	3946	2026-07-02	6	66	12	30	2026-07-02 12:42:00-07	2026-07-02 16:15:00-07	2026-07-02 12:43:00-07	2026-07-02 16:01:00-07	On Time
+2947	3947	2026-07-03	7	67	19	8	2026-07-03 12:59:00-07	2026-07-03 16:45:00-07	2026-07-03 13:01:00-07	2026-07-03 16:32:00-07	On Time
+2948	3948	2026-07-04	8	68	26	16	2026-07-04 13:16:00-07	2026-07-04 17:15:00-07	2026-07-04 13:19:00-07	2026-07-04 17:03:00-07	On Time
+2949	3949	2026-07-05	9	69	3	24	2026-07-05 13:33:00-07	2026-07-05 17:45:00-07	2026-07-05 13:37:00-07	2026-07-05 17:34:00-07	On Time
+2950	3950	2026-07-06	10	70	10	2	2026-07-06 13:50:00-07	2026-07-06 18:15:00-07	\N	\N	Cancelled
+2951	3951	2026-07-07	11	71	17	10	2026-07-07 14:07:00-07	2026-07-07 18:45:00-07	2026-07-07 14:13:00-07	2026-07-07 18:36:00-07	On Time
+2952	3952	2026-07-08	12	72	24	18	2026-07-08 14:24:00-07	2026-07-08 19:15:00-07	2026-07-08 14:31:00-07	2026-07-08 19:07:00-07	On Time
+2953	3953	2026-07-09	1	73	1	26	2026-07-09 14:41:00-07	2026-07-09 19:45:00-07	2026-07-09 14:49:00-07	2026-07-09 19:38:00-07	On Time
+2954	3954	2026-07-10	2	74	8	4	2026-07-10 14:58:00-07	2026-07-10 16:15:00-07	2026-07-10 15:07:00-07	2026-07-10 16:09:00-07	On Time
+2955	3955	2026-07-11	3	75	15	12	2026-07-11 15:15:00-07	2026-07-11 16:45:00-07	2026-07-11 15:25:00-07	2026-07-11 16:40:00-07	On Time
+2956	3956	2026-07-12	4	76	22	20	2026-07-12 15:32:00-07	2026-07-12 17:15:00-07	2026-07-12 15:43:00-07	2026-07-12 17:11:00-07	On Time
+2957	3957	2026-07-13	5	77	29	28	2026-07-13 15:49:00-07	2026-07-13 17:45:00-07	2026-07-13 16:01:00-07	2026-07-13 17:42:00-07	On Time
+2958	3958	2026-07-14	6	78	6	7	2026-07-14 16:06:00-07	2026-07-14 18:15:00-07	2026-07-14 16:19:00-07	2026-07-14 18:13:00-07	On Time
+2959	3959	2026-07-15	7	79	13	15	2026-07-15 16:23:00-07	2026-07-15 18:45:00-07	2026-07-15 16:37:00-07	2026-07-15 18:44:00-07	On Time
+2960	3960	2026-07-16	8	80	20	23	2026-07-16 16:40:00-07	2026-07-16 19:15:00-07	2026-07-16 16:55:00-07	2026-07-16 19:15:00-07	On Time
+2961	3961	2026-07-17	9	81	27	1	2026-07-17 16:57:00-07	2026-07-17 19:45:00-07	2026-07-17 16:52:00-07	2026-07-17 19:46:00-07	On Time
+2962	3962	2026-07-18	10	82	4	9	2026-07-18 17:14:00-07	2026-07-18 20:15:00-07	2026-07-18 17:10:00-07	2026-07-18 20:17:00-07	On Time
+2963	3963	2026-07-19	11	83	11	17	2026-07-19 17:31:00-07	2026-07-19 20:45:00-07	2026-07-19 17:28:00-07	2026-07-19 20:48:00-07	On Time
+2964	3964	2026-07-20	12	84	18	25	2026-07-20 17:48:00-07	2026-07-20 21:15:00-07	2026-07-20 17:46:00-07	2026-07-20 21:19:00-07	On Time
+2965	3965	2026-07-21	1	85	25	3	2026-07-21 18:05:00-07	2026-07-21 21:45:00-07	2026-07-21 18:04:00-07	2026-07-21 21:50:00-07	On Time
+2966	3966	2026-07-22	2	86	2	11	2026-07-22 18:22:00-07	2026-07-22 22:15:00-07	2026-07-22 18:22:00-07	2026-07-22 22:21:00-07	On Time
+2967	3967	2026-07-23	3	87	9	19	2026-07-23 18:39:00-07	2026-07-23 22:45:00-07	2026-07-23 18:40:00-07	2026-07-23 22:52:00-07	On Time
+2968	3968	2026-07-24	4	88	16	27	2026-07-24 18:56:00-07	2026-07-24 23:15:00-07	2026-07-24 18:58:00-07	2026-07-24 23:23:00-07	On Time
+2969	3969	2026-07-25	5	89	23	5	2026-07-25 19:13:00-07	2026-07-25 23:45:00-07	2026-07-25 19:16:00-07	2026-07-25 23:54:00-07	On Time
+2970	3970	2026-07-26	6	90	30	13	2026-07-26 19:30:00-07	2026-07-27 00:15:00-07	2026-07-26 19:34:00-07	2026-07-27 00:25:00-07	On Time
+2971	3971	2026-07-27	7	91	7	21	2026-07-27 19:47:00-07	2026-07-28 00:45:00-07	2026-07-27 19:52:00-07	2026-07-28 00:56:00-07	On Time
+2972	3972	2026-07-28	8	92	14	29	2026-07-28 20:04:00-07	2026-07-29 01:15:00-07	2026-07-28 20:10:00-07	2026-07-29 01:27:00-07	On Time
+2973	3973	2026-07-29	9	93	21	7	2026-07-29 20:21:00-07	2026-07-29 21:45:00-07	2026-07-29 20:28:00-07	2026-07-29 21:58:00-07	On Time
+2974	3974	2026-07-30	10	94	28	15	2026-07-30 20:38:00-07	2026-07-30 22:15:00-07	2026-07-30 20:46:00-07	2026-07-30 22:29:00-07	On Time
+2975	3975	2026-07-31	11	95	5	23	2026-07-31 20:55:00-07	2026-07-31 22:45:00-07	\N	\N	Cancelled
+2976	3976	2026-08-01	12	96	12	1	2026-08-01 21:12:00-07	2026-08-01 23:15:00-07	2026-08-01 21:22:00-07	2026-08-01 23:00:00-07	On Time
+2977	3977	2026-08-02	1	97	19	9	2026-08-02 21:29:00-07	2026-08-02 23:45:00-07	2026-08-02 21:40:00-07	2026-08-02 23:31:00-07	On Time
+2978	3978	2026-08-03	2	98	26	17	2026-08-03 21:46:00-07	2026-08-04 00:15:00-07	2026-08-03 21:58:00-07	2026-08-04 00:02:00-07	On Time
+2979	3979	2026-08-04	3	99	3	25	2026-08-04 22:03:00-07	2026-08-05 00:45:00-07	2026-08-04 22:16:00-07	2026-08-05 00:33:00-07	On Time
+2980	3980	2026-08-05	4	100	10	3	2026-08-05 22:20:00-07	2026-08-06 01:15:00-07	2026-08-05 22:34:00-07	2026-08-06 01:04:00-07	On Time
+2981	3981	2026-08-06	5	101	17	11	2026-08-06 22:37:00-07	2026-08-07 01:45:00-07	2026-08-06 22:52:00-07	2026-08-07 01:35:00-07	On Time
+2982	3982	2026-08-07	6	102	24	19	2026-08-07 22:54:00-07	2026-08-08 02:15:00-07	2026-08-07 22:49:00-07	2026-08-08 02:06:00-07	On Time
+2983	3983	2026-08-08	7	103	1	27	2026-08-08 23:11:00-07	2026-08-09 02:45:00-07	2026-08-08 23:07:00-07	2026-08-09 02:37:00-07	On Time
+2984	3984	2026-08-09	8	104	8	5	2026-08-09 23:28:00-07	2026-08-10 03:15:00-07	2026-08-09 23:25:00-07	2026-08-10 03:08:00-07	On Time
+2985	3985	2026-08-10	9	105	15	13	2026-08-10 23:45:00-07	2026-08-11 03:45:00-07	2026-08-10 23:43:00-07	2026-08-11 03:39:00-07	On Time
+2986	3986	2026-08-11	10	106	22	21	2026-08-11 06:02:00-07	2026-08-11 10:15:00-07	2026-08-11 06:01:00-07	2026-08-11 10:10:00-07	On Time
+2987	3987	2026-08-12	11	107	29	30	2026-08-12 06:19:00-07	2026-08-12 10:45:00-07	2026-08-12 06:19:00-07	2026-08-12 10:41:00-07	On Time
+2988	3988	2026-08-13	12	108	6	8	2026-08-13 06:36:00-07	2026-08-13 11:15:00-07	2026-08-13 06:37:00-07	2026-08-13 11:12:00-07	On Time
+2989	3989	2026-08-14	1	109	13	16	2026-08-14 06:53:00-07	2026-08-14 11:45:00-07	2026-08-14 06:55:00-07	2026-08-14 11:43:00-07	On Time
+2990	3990	2026-08-15	2	110	20	24	2026-08-15 07:10:00-07	2026-08-15 12:15:00-07	2026-08-15 07:13:00-07	2026-08-15 12:14:00-07	On Time
+2991	3991	2026-08-16	3	111	27	2	2026-08-16 07:27:00-07	2026-08-16 08:45:00-07	2026-08-16 07:31:00-07	2026-08-16 08:45:00-07	On Time
+2992	3992	2026-08-17	4	112	4	10	2026-08-17 07:44:00-07	2026-08-17 09:15:00-07	2026-08-17 07:49:00-07	2026-08-17 09:16:00-07	On Time
+2993	3993	2026-08-18	5	113	11	18	2026-08-18 08:01:00-07	2026-08-18 09:45:00-07	2026-08-18 08:07:00-07	2026-08-18 09:47:00-07	On Time
+2994	3994	2026-08-19	6	114	18	26	2026-08-19 08:18:00-07	2026-08-19 10:15:00-07	2026-08-19 08:25:00-07	2026-08-19 10:18:00-07	On Time
+2995	3995	2026-08-20	7	115	25	4	2026-08-20 08:35:00-07	2026-08-20 10:45:00-07	2026-08-20 08:43:00-07	2026-08-20 10:49:00-07	On Time
+2996	3996	2026-08-21	8	116	2	12	2026-08-21 08:52:00-07	2026-08-21 11:15:00-07	2026-08-21 09:01:00-07	2026-08-21 11:20:00-07	On Time
+2997	3997	2026-08-22	9	117	9	20	2026-08-22 09:09:00-07	2026-08-22 11:45:00-07	2026-08-22 09:19:00-07	2026-08-22 11:51:00-07	On Time
+2998	3998	2026-08-23	10	118	16	28	2026-08-23 09:26:00-07	2026-08-23 12:15:00-07	2026-08-23 09:37:00-07	2026-08-23 12:22:00-07	On Time
+2999	3999	2026-08-24	11	119	23	6	2026-08-24 09:43:00-07	2026-08-24 12:45:00-07	2026-08-24 09:55:00-07	2026-08-24 12:53:00-07	On Time
+3000	4000	2026-08-25	12	120	30	14	2026-08-25 10:00:00-07	2026-08-25 13:15:00-07	\N	\N	Cancelled
+3001	4001	2026-08-26	1	121	7	22	2026-08-26 10:17:00-07	2026-08-26 13:45:00-07	2026-08-26 10:31:00-07	2026-08-26 13:55:00-07	On Time
+3002	4002	2026-08-27	2	122	14	30	2026-08-27 10:34:00-07	2026-08-27 14:15:00-07	2026-08-27 10:49:00-07	2026-08-27 14:26:00-07	On Time
+3003	4003	2026-08-28	3	123	21	8	2026-08-28 10:51:00-07	2026-08-28 14:45:00-07	2026-08-28 10:46:00-07	2026-08-28 14:57:00-07	On Time
+3004	4004	2026-08-29	4	124	28	16	2026-08-29 11:08:00-07	2026-08-29 15:15:00-07	2026-08-29 11:04:00-07	2026-08-29 15:28:00-07	On Time
+3005	4005	2026-08-30	5	125	5	24	2026-08-30 11:25:00-07	2026-08-30 15:45:00-07	2026-08-30 11:22:00-07	2026-08-30 15:59:00-07	On Time
+3006	4006	2026-08-31	6	126	12	2	2026-08-31 11:42:00-07	2026-08-31 16:15:00-07	2026-08-31 11:40:00-07	2026-08-31 16:30:00-07	On Time
+3007	4007	2026-09-01	7	127	19	10	2026-09-01 11:59:00-07	2026-09-01 16:45:00-07	2026-09-01 11:58:00-07	2026-09-01 16:30:00-07	On Time
+3008	4008	2026-09-02	8	128	26	18	2026-09-02 12:16:00-07	2026-09-02 17:15:00-07	2026-09-02 12:16:00-07	2026-09-02 17:01:00-07	On Time
+3009	4009	2026-09-03	9	129	3	26	2026-09-03 12:33:00-07	2026-09-03 17:45:00-07	2026-09-03 12:34:00-07	2026-09-03 17:32:00-07	On Time
+3010	4010	2026-09-04	10	130	10	4	2026-09-04 12:50:00-07	2026-09-04 14:15:00-07	2026-09-04 12:52:00-07	2026-09-04 14:03:00-07	On Time
+3011	4011	2026-09-05	11	131	17	12	2026-09-05 13:07:00-07	2026-09-05 14:45:00-07	2026-09-05 13:10:00-07	2026-09-05 14:34:00-07	On Time
+3012	4012	2026-09-06	12	132	24	20	2026-09-06 13:24:00-07	2026-09-06 15:15:00-07	2026-09-06 13:28:00-07	2026-09-06 15:05:00-07	On Time
+3013	4013	2026-09-07	1	133	1	28	2026-09-07 13:41:00-07	2026-09-07 15:45:00-07	2026-09-07 13:46:00-07	2026-09-07 15:36:00-07	On Time
+3014	4014	2026-09-08	2	134	8	6	2026-09-08 13:58:00-07	2026-09-08 16:15:00-07	2026-09-08 14:04:00-07	2026-09-08 16:07:00-07	On Time
+3015	4015	2026-09-09	3	135	15	14	2026-09-09 14:15:00-07	2026-09-09 16:45:00-07	2026-09-09 14:22:00-07	2026-09-09 16:38:00-07	On Time
+3016	4016	2026-09-10	4	136	22	23	2026-09-10 14:32:00-07	2026-09-10 17:15:00-07	2026-09-10 14:40:00-07	2026-09-10 17:09:00-07	On Time
+3017	4017	2026-09-11	5	137	29	1	2026-09-11 14:49:00-07	2026-09-11 17:45:00-07	2026-09-11 14:58:00-07	2026-09-11 17:40:00-07	On Time
+3018	4018	2026-09-12	6	138	6	9	2026-09-12 15:06:00-07	2026-09-12 18:15:00-07	2026-09-12 15:16:00-07	2026-09-12 18:11:00-07	On Time
+3019	4019	2026-09-13	7	139	13	17	2026-09-13 15:23:00-07	2026-09-13 18:45:00-07	2026-09-13 15:34:00-07	2026-09-13 18:42:00-07	On Time
+3020	4020	2026-09-14	8	140	20	25	2026-09-14 15:40:00-07	2026-09-14 19:15:00-07	2026-09-14 15:52:00-07	2026-09-14 19:13:00-07	On Time
+3021	4021	2026-09-15	9	141	27	3	2026-09-15 15:57:00-07	2026-09-15 19:45:00-07	2026-09-15 16:10:00-07	2026-09-15 19:44:00-07	On Time
+3022	4022	2026-09-16	10	142	4	11	2026-09-16 16:14:00-07	2026-09-16 20:15:00-07	2026-09-16 16:28:00-07	2026-09-16 20:15:00-07	On Time
+3023	4023	2026-09-17	11	143	11	19	2026-09-17 16:31:00-07	2026-09-17 20:45:00-07	2026-09-17 16:46:00-07	2026-09-17 20:46:00-07	On Time
+3024	4024	2026-09-18	12	144	18	27	2026-09-18 16:48:00-07	2026-09-18 21:15:00-07	2026-09-18 16:43:00-07	2026-09-18 21:17:00-07	On Time
+3025	4025	2026-09-19	1	145	25	5	2026-09-19 17:05:00-07	2026-09-19 21:45:00-07	\N	\N	Cancelled
+3026	4026	2026-09-20	2	146	2	13	2026-09-20 17:22:00-07	2026-09-20 22:15:00-07	2026-09-20 17:19:00-07	2026-09-20 22:19:00-07	On Time
+3027	4027	2026-09-21	3	147	9	21	2026-09-21 17:39:00-07	2026-09-21 22:45:00-07	2026-09-21 17:37:00-07	2026-09-21 22:50:00-07	On Time
+3028	4028	2026-09-22	4	148	16	29	2026-09-22 17:56:00-07	2026-09-22 19:15:00-07	2026-09-22 17:55:00-07	2026-09-22 19:21:00-07	On Time
+3029	4029	2026-09-23	5	149	23	7	2026-09-23 18:13:00-07	2026-09-23 19:45:00-07	2026-09-23 18:13:00-07	2026-09-23 19:52:00-07	On Time
+3030	4030	2026-09-24	6	150	30	15	2026-09-24 18:30:00-07	2026-09-24 20:15:00-07	2026-09-24 18:31:00-07	2026-09-24 20:23:00-07	On Time
+3031	4031	2026-09-25	7	151	7	23	2026-09-25 18:47:00-07	2026-09-25 20:45:00-07	2026-09-25 18:49:00-07	2026-09-25 20:54:00-07	On Time
+3032	4032	2026-09-26	8	152	14	1	2026-09-26 19:04:00-07	2026-09-26 21:15:00-07	2026-09-26 19:07:00-07	2026-09-26 21:25:00-07	On Time
+3033	4033	2026-09-27	9	153	21	9	2026-09-27 19:21:00-07	2026-09-27 21:45:00-07	2026-09-27 19:25:00-07	2026-09-27 21:56:00-07	On Time
+3034	4034	2026-09-28	10	154	28	17	2026-09-28 19:38:00-07	2026-09-28 22:15:00-07	2026-09-28 19:43:00-07	2026-09-28 22:27:00-07	On Time
+3035	4035	2026-09-29	11	155	5	25	2026-09-29 19:55:00-07	2026-09-29 22:45:00-07	2026-09-29 20:01:00-07	2026-09-29 22:58:00-07	On Time
+3036	4036	2026-09-30	12	156	12	3	2026-09-30 20:12:00-07	2026-09-30 23:15:00-07	2026-09-30 20:19:00-07	2026-09-30 23:29:00-07	On Time
+3037	4037	2026-07-01	1	157	19	11	2026-07-01 20:29:00-07	2026-07-01 23:45:00-07	2026-07-01 20:37:00-07	2026-07-02 00:00:00-07	On Time
+3038	4038	2026-07-02	2	158	26	19	2026-07-02 20:46:00-07	2026-07-03 00:15:00-07	2026-07-02 20:55:00-07	2026-07-03 00:00:00-07	On Time
+3039	4039	2026-07-03	3	159	3	27	2026-07-03 21:03:00-07	2026-07-04 00:45:00-07	2026-07-03 21:13:00-07	2026-07-04 00:31:00-07	On Time
+3040	4040	2026-07-04	4	160	10	5	2026-07-04 21:20:00-07	2026-07-05 01:15:00-07	2026-07-04 21:31:00-07	2026-07-05 01:02:00-07	On Time
+3041	4041	2026-07-05	5	161	17	13	2026-07-05 21:37:00-07	2026-07-06 01:45:00-07	2026-07-05 21:49:00-07	2026-07-06 01:33:00-07	On Time
+3042	4042	2026-07-06	6	162	24	21	2026-07-06 21:54:00-07	2026-07-07 02:15:00-07	2026-07-06 22:07:00-07	2026-07-07 02:04:00-07	On Time
+3043	4043	2026-07-07	7	163	1	29	2026-07-07 22:11:00-07	2026-07-08 02:45:00-07	2026-07-07 22:25:00-07	2026-07-08 02:35:00-07	On Time
+3044	4044	2026-07-08	8	164	8	7	2026-07-08 22:28:00-07	2026-07-09 03:15:00-07	2026-07-08 22:43:00-07	2026-07-09 03:06:00-07	On Time
+3045	4045	2026-07-09	9	165	15	16	2026-07-09 22:45:00-07	2026-07-10 03:45:00-07	2026-07-09 22:40:00-07	2026-07-10 03:37:00-07	On Time
+3046	4046	2026-07-10	10	166	22	24	2026-07-10 23:02:00-07	2026-07-11 04:15:00-07	2026-07-10 22:58:00-07	2026-07-11 04:08:00-07	On Time
+3047	4047	2026-07-11	11	167	29	2	2026-07-11 23:19:00-07	2026-07-12 00:45:00-07	2026-07-11 23:16:00-07	2026-07-12 00:39:00-07	On Time
+3048	4048	2026-07-12	12	168	6	10	2026-07-12 23:36:00-07	2026-07-13 01:15:00-07	2026-07-12 23:34:00-07	2026-07-13 01:10:00-07	On Time
+3049	4049	2026-07-13	1	169	13	18	2026-07-13 23:53:00-07	2026-07-14 01:45:00-07	2026-07-13 23:52:00-07	2026-07-14 01:41:00-07	On Time
+3050	4050	2026-07-14	2	170	20	26	2026-07-14 06:10:00-07	2026-07-14 08:15:00-07	\N	\N	Cancelled
+3051	4051	2026-07-15	3	171	27	4	2026-07-15 06:27:00-07	2026-07-15 08:45:00-07	2026-07-15 06:28:00-07	2026-07-15 08:43:00-07	On Time
+3052	4052	2026-07-16	4	172	4	12	2026-07-16 06:44:00-07	2026-07-16 09:15:00-07	2026-07-16 06:46:00-07	2026-07-16 09:14:00-07	On Time
+3053	4053	2026-07-17	5	173	11	20	2026-07-17 07:01:00-07	2026-07-17 09:45:00-07	2026-07-17 07:04:00-07	2026-07-17 09:45:00-07	On Time
+3054	4054	2026-07-18	6	174	18	28	2026-07-18 07:18:00-07	2026-07-18 10:15:00-07	2026-07-18 07:22:00-07	2026-07-18 10:16:00-07	On Time
+3055	4055	2026-07-19	7	175	25	6	2026-07-19 07:35:00-07	2026-07-19 10:45:00-07	2026-07-19 07:40:00-07	2026-07-19 10:47:00-07	On Time
+3056	4056	2026-07-20	8	176	2	14	2026-07-20 07:52:00-07	2026-07-20 11:15:00-07	2026-07-20 07:58:00-07	2026-07-20 11:18:00-07	On Time
+3057	4057	2026-07-21	9	177	9	22	2026-07-21 08:09:00-07	2026-07-21 11:45:00-07	2026-07-21 08:16:00-07	2026-07-21 11:49:00-07	On Time
+3058	4058	2026-07-22	10	178	16	30	2026-07-22 08:26:00-07	2026-07-22 12:15:00-07	2026-07-22 08:34:00-07	2026-07-22 12:20:00-07	On Time
+3059	4059	2026-07-23	11	179	23	8	2026-07-23 08:43:00-07	2026-07-23 12:45:00-07	2026-07-23 08:52:00-07	2026-07-23 12:51:00-07	On Time
+3060	4060	2026-07-24	12	180	30	16	2026-07-24 09:00:00-07	2026-07-24 13:15:00-07	2026-07-24 09:10:00-07	2026-07-24 13:22:00-07	On Time
+3061	4061	2026-07-25	1	181	7	24	2026-07-25 09:17:00-07	2026-07-25 13:45:00-07	2026-07-25 09:28:00-07	2026-07-25 13:53:00-07	On Time
+3062	4062	2026-07-26	2	182	14	2	2026-07-26 09:34:00-07	2026-07-26 14:15:00-07	2026-07-26 09:46:00-07	2026-07-26 14:24:00-07	On Time
+3063	4063	2026-07-27	3	183	21	10	2026-07-27 09:51:00-07	2026-07-27 14:45:00-07	2026-07-27 10:04:00-07	2026-07-27 14:55:00-07	On Time
+3064	4064	2026-07-28	4	184	28	18	2026-07-28 10:08:00-07	2026-07-28 15:15:00-07	2026-07-28 10:22:00-07	2026-07-28 15:26:00-07	On Time
+3065	4065	2026-07-29	5	185	5	26	2026-07-29 10:25:00-07	2026-07-29 11:45:00-07	2026-07-29 10:40:00-07	2026-07-29 11:57:00-07	On Time
+3066	4066	2026-07-30	6	186	12	4	2026-07-30 10:42:00-07	2026-07-30 12:15:00-07	2026-07-30 10:37:00-07	2026-07-30 12:28:00-07	On Time
+3067	4067	2026-07-31	7	187	19	12	2026-07-31 10:59:00-07	2026-07-31 12:45:00-07	2026-07-31 10:55:00-07	2026-07-31 12:59:00-07	On Time
+3068	4068	2026-08-01	8	188	26	20	2026-08-01 11:16:00-07	2026-08-01 13:15:00-07	2026-08-01 11:13:00-07	2026-08-01 13:30:00-07	On Time
+3069	4069	2026-08-02	9	189	3	28	2026-08-02 11:33:00-07	2026-08-02 13:45:00-07	2026-08-02 11:31:00-07	2026-08-02 13:30:00-07	On Time
+3070	4070	2026-08-03	10	190	10	6	2026-08-03 11:50:00-07	2026-08-03 14:15:00-07	2026-08-03 11:49:00-07	2026-08-03 14:01:00-07	On Time
+3071	4071	2026-08-04	11	191	17	14	2026-08-04 12:07:00-07	2026-08-04 14:45:00-07	2026-08-04 12:07:00-07	2026-08-04 14:32:00-07	On Time
+3072	4072	2026-08-05	12	192	24	22	2026-08-05 12:24:00-07	2026-08-05 15:15:00-07	2026-08-05 12:25:00-07	2026-08-05 15:03:00-07	On Time
+3073	4073	2026-08-06	1	193	1	30	2026-08-06 12:41:00-07	2026-08-06 15:45:00-07	2026-08-06 12:43:00-07	2026-08-06 15:34:00-07	On Time
+3074	4074	2026-08-07	2	194	8	9	2026-08-07 12:58:00-07	2026-08-07 16:15:00-07	2026-08-07 13:01:00-07	2026-08-07 16:05:00-07	On Time
+3075	4075	2026-08-08	3	195	15	17	2026-08-08 13:15:00-07	2026-08-08 16:45:00-07	\N	\N	Cancelled
+3076	4076	2026-08-09	4	196	22	25	2026-08-09 13:32:00-07	2026-08-09 17:15:00-07	2026-08-09 13:37:00-07	2026-08-09 17:07:00-07	On Time
+3077	4077	2026-08-10	5	197	29	3	2026-08-10 13:49:00-07	2026-08-10 17:45:00-07	2026-08-10 13:55:00-07	2026-08-10 17:38:00-07	On Time
+3078	4078	2026-08-11	6	198	6	11	2026-08-11 14:06:00-07	2026-08-11 18:15:00-07	2026-08-11 14:13:00-07	2026-08-11 18:09:00-07	On Time
+3079	4079	2026-08-12	7	199	13	19	2026-08-12 14:23:00-07	2026-08-12 18:45:00-07	2026-08-12 14:31:00-07	2026-08-12 18:40:00-07	On Time
+3080	4080	2026-08-13	8	200	20	27	2026-08-13 14:40:00-07	2026-08-13 19:15:00-07	2026-08-13 14:49:00-07	2026-08-13 19:11:00-07	On Time
+3081	4081	2026-08-14	9	201	27	5	2026-08-14 14:57:00-07	2026-08-14 19:45:00-07	2026-08-14 15:07:00-07	2026-08-14 19:42:00-07	On Time
+3082	4082	2026-08-15	10	202	4	13	2026-08-15 15:14:00-07	2026-08-15 20:15:00-07	2026-08-15 15:25:00-07	2026-08-15 20:13:00-07	On Time
+3083	4083	2026-08-16	11	203	11	21	2026-08-16 15:31:00-07	2026-08-16 20:45:00-07	2026-08-16 15:43:00-07	2026-08-16 20:44:00-07	On Time
+3084	4084	2026-08-17	12	204	18	29	2026-08-17 15:48:00-07	2026-08-17 17:15:00-07	2026-08-17 16:01:00-07	2026-08-17 17:15:00-07	On Time
+3085	4085	2026-08-18	1	205	25	7	2026-08-18 16:05:00-07	2026-08-18 17:45:00-07	2026-08-18 16:19:00-07	2026-08-18 17:46:00-07	On Time
+3086	4086	2026-08-19	2	206	2	15	2026-08-19 16:22:00-07	2026-08-19 18:15:00-07	2026-08-19 16:37:00-07	2026-08-19 18:17:00-07	On Time
+3087	4087	2026-08-20	3	207	9	23	2026-08-20 16:39:00-07	2026-08-20 18:45:00-07	2026-08-20 16:34:00-07	2026-08-20 18:48:00-07	On Time
+3088	4088	2026-08-21	4	208	16	1	2026-08-21 16:56:00-07	2026-08-21 19:15:00-07	2026-08-21 16:52:00-07	2026-08-21 19:19:00-07	On Time
+3089	4089	2026-08-22	5	209	23	9	2026-08-22 17:13:00-07	2026-08-22 19:45:00-07	2026-08-22 17:10:00-07	2026-08-22 19:50:00-07	On Time
+3090	4090	2026-08-23	6	210	30	17	2026-08-23 17:30:00-07	2026-08-23 20:15:00-07	2026-08-23 17:28:00-07	2026-08-23 20:21:00-07	On Time
+3091	4091	2026-08-24	7	211	7	25	2026-08-24 17:47:00-07	2026-08-24 20:45:00-07	2026-08-24 17:46:00-07	2026-08-24 20:52:00-07	On Time
+3092	4092	2026-08-25	8	212	14	3	2026-08-25 18:04:00-07	2026-08-25 21:15:00-07	2026-08-25 18:04:00-07	2026-08-25 21:23:00-07	On Time
+3093	4093	2026-08-26	9	213	21	11	2026-08-26 18:21:00-07	2026-08-26 21:45:00-07	2026-08-26 18:22:00-07	2026-08-26 21:54:00-07	On Time
+3094	4094	2026-08-27	10	214	28	19	2026-08-27 18:38:00-07	2026-08-27 22:15:00-07	2026-08-27 18:40:00-07	2026-08-27 22:25:00-07	On Time
+3095	4095	2026-08-28	11	215	5	27	2026-08-28 18:55:00-07	2026-08-28 22:45:00-07	2026-08-28 18:58:00-07	2026-08-28 22:56:00-07	On Time
+3096	4096	2026-08-29	12	216	12	5	2026-08-29 19:12:00-07	2026-08-29 23:15:00-07	2026-08-29 19:16:00-07	2026-08-29 23:27:00-07	On Time
+3097	4097	2026-08-30	1	217	19	13	2026-08-30 19:29:00-07	2026-08-30 23:45:00-07	2026-08-30 19:34:00-07	2026-08-30 23:58:00-07	On Time
+3098	4098	2026-08-31	2	218	26	21	2026-08-31 19:46:00-07	2026-09-01 00:15:00-07	2026-08-31 19:52:00-07	2026-09-01 00:29:00-07	On Time
+3099	4099	2026-09-01	3	219	3	29	2026-09-01 20:03:00-07	2026-09-02 00:45:00-07	2026-09-01 20:10:00-07	2026-09-02 01:00:00-07	On Time
+3100	4100	2026-09-02	4	220	10	7	2026-09-02 20:20:00-07	2026-09-03 01:15:00-07	\N	\N	Cancelled
+3101	4101	2026-09-03	5	221	17	15	2026-09-03 20:37:00-07	2026-09-04 01:45:00-07	2026-09-03 20:46:00-07	2026-09-04 01:31:00-07	On Time
+3102	4102	2026-09-04	6	222	24	23	2026-09-04 20:54:00-07	2026-09-04 22:15:00-07	2026-09-04 21:04:00-07	2026-09-04 22:02:00-07	On Time
+3103	4103	2026-09-05	7	223	1	2	2026-09-05 21:11:00-07	2026-09-05 22:45:00-07	2026-09-05 21:22:00-07	2026-09-05 22:33:00-07	On Time
+3104	4104	2026-09-06	8	224	8	10	2026-09-06 21:28:00-07	2026-09-06 23:15:00-07	2026-09-06 21:40:00-07	2026-09-06 23:04:00-07	On Time
+3105	4105	2026-09-07	9	225	15	18	2026-09-07 21:45:00-07	2026-09-07 23:45:00-07	2026-09-07 21:58:00-07	2026-09-07 23:35:00-07	On Time
+3106	4106	2026-09-08	10	226	22	26	2026-09-08 22:02:00-07	2026-09-09 00:15:00-07	2026-09-08 22:16:00-07	2026-09-09 00:06:00-07	On Time
+3107	4107	2026-09-09	11	227	29	4	2026-09-09 22:19:00-07	2026-09-10 00:45:00-07	2026-09-09 22:34:00-07	2026-09-10 00:37:00-07	On Time
+3108	4108	2026-09-10	12	228	6	12	2026-09-10 22:36:00-07	2026-09-11 01:15:00-07	2026-09-10 22:31:00-07	2026-09-11 01:08:00-07	On Time
+3109	4109	2026-09-11	1	229	13	20	2026-09-11 22:53:00-07	2026-09-12 01:45:00-07	2026-09-11 22:49:00-07	2026-09-12 01:39:00-07	On Time
+3110	4110	2026-09-12	2	230	20	28	2026-09-12 23:10:00-07	2026-09-13 02:15:00-07	2026-09-12 23:07:00-07	2026-09-13 02:10:00-07	On Time
+3111	4111	2026-09-13	3	231	27	6	2026-09-13 23:27:00-07	2026-09-14 02:45:00-07	2026-09-13 23:25:00-07	2026-09-14 02:41:00-07	On Time
+3112	4112	2026-09-14	4	232	4	14	2026-09-14 23:44:00-07	2026-09-15 03:15:00-07	2026-09-14 23:43:00-07	2026-09-15 03:12:00-07	On Time
+3113	4113	2026-09-15	5	233	11	22	2026-09-15 06:01:00-07	2026-09-15 09:45:00-07	2026-09-15 06:01:00-07	2026-09-15 09:43:00-07	On Time
+3114	4114	2026-09-16	6	234	18	30	2026-09-16 06:18:00-07	2026-09-16 10:15:00-07	2026-09-16 06:19:00-07	2026-09-16 10:14:00-07	On Time
+3115	4115	2026-09-17	7	235	25	8	2026-09-17 06:35:00-07	2026-09-17 10:45:00-07	2026-09-17 06:37:00-07	2026-09-17 10:45:00-07	On Time
+3116	4116	2026-09-18	8	236	2	16	2026-09-18 06:52:00-07	2026-09-18 11:15:00-07	2026-09-18 06:55:00-07	2026-09-18 11:16:00-07	On Time
+3117	4117	2026-09-19	9	237	9	24	2026-09-19 07:09:00-07	2026-09-19 11:45:00-07	2026-09-19 07:13:00-07	2026-09-19 11:47:00-07	On Time
+3118	4118	2026-09-20	10	238	16	2	2026-09-20 07:26:00-07	2026-09-20 12:15:00-07	2026-09-20 07:31:00-07	2026-09-20 12:18:00-07	On Time
+3119	4119	2026-09-21	11	239	23	10	2026-09-21 07:43:00-07	2026-09-21 12:45:00-07	2026-09-21 07:49:00-07	2026-09-21 12:49:00-07	On Time
+3120	4120	2026-09-22	12	240	30	18	2026-09-22 08:00:00-07	2026-09-22 09:15:00-07	2026-09-22 08:07:00-07	2026-09-22 09:20:00-07	On Time
+3121	4121	2026-09-23	1	1	7	26	2026-09-23 08:17:00-07	2026-09-23 09:45:00-07	2026-09-23 08:25:00-07	2026-09-23 09:51:00-07	On Time
+3122	4122	2026-09-24	2	2	14	4	2026-09-24 08:34:00-07	2026-09-24 10:15:00-07	2026-09-24 08:43:00-07	2026-09-24 10:22:00-07	On Time
+3123	4123	2026-09-25	3	3	21	12	2026-09-25 08:51:00-07	2026-09-25 10:45:00-07	2026-09-25 09:01:00-07	2026-09-25 10:53:00-07	On Time
+3124	4124	2026-09-26	4	4	28	20	2026-09-26 09:08:00-07	2026-09-26 11:15:00-07	2026-09-26 09:19:00-07	2026-09-26 11:24:00-07	On Time
+3125	4125	2026-09-27	5	5	5	28	2026-09-27 09:25:00-07	2026-09-27 11:45:00-07	\N	\N	Cancelled
+3126	4126	2026-09-28	6	6	12	6	2026-09-28 09:42:00-07	2026-09-28 12:15:00-07	2026-09-28 09:55:00-07	2026-09-28 12:26:00-07	On Time
+3127	4127	2026-09-29	7	7	19	14	2026-09-29 09:59:00-07	2026-09-29 12:45:00-07	2026-09-29 10:13:00-07	2026-09-29 12:57:00-07	On Time
+3128	4128	2026-09-30	8	8	26	22	2026-09-30 10:16:00-07	2026-09-30 13:15:00-07	2026-09-30 10:31:00-07	2026-09-30 13:28:00-07	On Time
+3129	4129	2026-07-01	9	9	3	30	2026-07-01 10:33:00-07	2026-07-01 13:45:00-07	2026-07-01 10:28:00-07	2026-07-01 13:59:00-07	On Time
+3130	4130	2026-07-02	10	10	10	8	2026-07-02 10:50:00-07	2026-07-02 14:15:00-07	2026-07-02 10:46:00-07	2026-07-02 14:30:00-07	On Time
+3131	4131	2026-07-03	11	11	17	16	2026-07-03 11:07:00-07	2026-07-03 14:45:00-07	2026-07-03 11:04:00-07	2026-07-03 14:30:00-07	On Time
+3132	4132	2026-07-04	12	12	24	25	2026-07-04 11:24:00-07	2026-07-04 15:15:00-07	2026-07-04 11:22:00-07	2026-07-04 15:01:00-07	On Time
+3133	4133	2026-07-05	1	13	1	3	2026-07-05 11:41:00-07	2026-07-05 15:45:00-07	2026-07-05 11:40:00-07	2026-07-05 15:32:00-07	On Time
+3134	4134	2026-07-06	2	14	8	11	2026-07-06 11:58:00-07	2026-07-06 16:15:00-07	2026-07-06 11:58:00-07	2026-07-06 16:03:00-07	On Time
+3135	4135	2026-07-07	3	15	15	19	2026-07-07 12:15:00-07	2026-07-07 16:45:00-07	2026-07-07 12:16:00-07	2026-07-07 16:34:00-07	On Time
+3136	4136	2026-07-08	4	16	22	27	2026-07-08 12:32:00-07	2026-07-08 17:15:00-07	2026-07-08 12:34:00-07	2026-07-08 17:05:00-07	On Time
+3137	4137	2026-07-09	5	17	29	5	2026-07-09 12:49:00-07	2026-07-09 17:45:00-07	2026-07-09 12:52:00-07	2026-07-09 17:36:00-07	On Time
+3138	4138	2026-07-10	6	18	6	13	2026-07-10 13:06:00-07	2026-07-10 18:15:00-07	2026-07-10 13:10:00-07	2026-07-10 18:07:00-07	On Time
+3139	4139	2026-07-11	7	19	13	21	2026-07-11 13:23:00-07	2026-07-11 14:45:00-07	2026-07-11 13:28:00-07	2026-07-11 14:38:00-07	On Time
+3140	4140	2026-07-12	8	20	20	29	2026-07-12 13:40:00-07	2026-07-12 15:15:00-07	2026-07-12 13:46:00-07	2026-07-12 15:09:00-07	On Time
+3141	4141	2026-07-13	9	21	27	7	2026-07-13 13:57:00-07	2026-07-13 15:45:00-07	2026-07-13 14:04:00-07	2026-07-13 15:40:00-07	On Time
+3142	4142	2026-07-14	10	22	4	15	2026-07-14 14:14:00-07	2026-07-14 16:15:00-07	2026-07-14 14:22:00-07	2026-07-14 16:11:00-07	On Time
+3143	4143	2026-07-15	11	23	11	23	2026-07-15 14:31:00-07	2026-07-15 16:45:00-07	2026-07-15 14:40:00-07	2026-07-15 16:42:00-07	On Time
+3144	4144	2026-07-16	12	24	18	1	2026-07-16 14:48:00-07	2026-07-16 17:15:00-07	2026-07-16 14:58:00-07	2026-07-16 17:13:00-07	On Time
+3145	4145	2026-07-17	1	25	25	9	2026-07-17 15:05:00-07	2026-07-17 17:45:00-07	2026-07-17 15:16:00-07	2026-07-17 17:44:00-07	On Time
+3146	4146	2026-07-18	2	26	2	17	2026-07-18 15:22:00-07	2026-07-18 18:15:00-07	2026-07-18 15:34:00-07	2026-07-18 18:15:00-07	On Time
+3147	4147	2026-07-19	3	27	9	25	2026-07-19 15:39:00-07	2026-07-19 18:45:00-07	2026-07-19 15:52:00-07	2026-07-19 18:46:00-07	On Time
+3148	4148	2026-07-20	4	28	16	3	2026-07-20 15:56:00-07	2026-07-20 19:15:00-07	2026-07-20 16:10:00-07	2026-07-20 19:17:00-07	On Time
+3149	4149	2026-07-21	5	29	23	11	2026-07-21 16:13:00-07	2026-07-21 19:45:00-07	2026-07-21 16:28:00-07	2026-07-21 19:48:00-07	On Time
+3150	4150	2026-07-22	6	30	30	19	2026-07-22 16:30:00-07	2026-07-22 20:15:00-07	\N	\N	Cancelled
+3151	4151	2026-07-23	7	31	7	27	2026-07-23 16:47:00-07	2026-07-23 20:45:00-07	2026-07-23 16:43:00-07	2026-07-23 20:50:00-07	On Time
+3152	4152	2026-07-24	8	32	14	5	2026-07-24 17:04:00-07	2026-07-24 21:15:00-07	2026-07-24 17:01:00-07	2026-07-24 21:21:00-07	On Time
+3153	4153	2026-07-25	9	33	21	13	2026-07-25 17:21:00-07	2026-07-25 21:45:00-07	2026-07-25 17:19:00-07	2026-07-25 21:52:00-07	On Time
+3154	4154	2026-07-26	10	34	28	21	2026-07-26 17:38:00-07	2026-07-26 22:15:00-07	2026-07-26 17:37:00-07	2026-07-26 22:23:00-07	On Time
+3155	4155	2026-07-27	11	35	5	29	2026-07-27 17:55:00-07	2026-07-27 22:45:00-07	2026-07-27 17:55:00-07	2026-07-27 22:54:00-07	On Time
+3156	4156	2026-07-28	12	36	12	7	2026-07-28 18:12:00-07	2026-07-28 23:15:00-07	2026-07-28 18:13:00-07	2026-07-28 23:25:00-07	On Time
+3157	4157	2026-07-29	1	37	19	15	2026-07-29 18:29:00-07	2026-07-29 19:45:00-07	2026-07-29 18:31:00-07	2026-07-29 19:56:00-07	On Time
+3158	4158	2026-07-30	2	38	26	23	2026-07-30 18:46:00-07	2026-07-30 20:15:00-07	2026-07-30 18:49:00-07	2026-07-30 20:27:00-07	On Time
+3159	4159	2026-07-31	3	39	3	1	2026-07-31 19:03:00-07	2026-07-31 20:45:00-07	2026-07-31 19:07:00-07	2026-07-31 20:58:00-07	On Time
+3160	4160	2026-08-01	4	40	10	9	2026-08-01 19:20:00-07	2026-08-01 21:15:00-07	2026-08-01 19:25:00-07	2026-08-01 21:29:00-07	On Time
+3161	4161	2026-08-02	5	41	17	18	2026-08-02 19:37:00-07	2026-08-02 21:45:00-07	2026-08-02 19:43:00-07	2026-08-02 22:00:00-07	On Time
+3162	4162	2026-08-03	6	42	24	26	2026-08-03 19:54:00-07	2026-08-03 22:15:00-07	2026-08-03 20:01:00-07	2026-08-03 22:00:00-07	On Time
+3163	4163	2026-08-04	7	43	1	4	2026-08-04 20:11:00-07	2026-08-04 22:45:00-07	2026-08-04 20:19:00-07	2026-08-04 22:31:00-07	On Time
+3164	4164	2026-08-05	8	44	8	12	2026-08-05 20:28:00-07	2026-08-05 23:15:00-07	2026-08-05 20:37:00-07	2026-08-05 23:02:00-07	On Time
+3165	4165	2026-08-06	9	45	15	20	2026-08-06 20:45:00-07	2026-08-06 23:45:00-07	2026-08-06 20:55:00-07	2026-08-06 23:33:00-07	On Time
+3166	4166	2026-08-07	10	46	22	28	2026-08-07 21:02:00-07	2026-08-08 00:15:00-07	2026-08-07 21:13:00-07	2026-08-08 00:04:00-07	On Time
+3167	4167	2026-08-08	11	47	29	6	2026-08-08 21:19:00-07	2026-08-09 00:45:00-07	2026-08-08 21:31:00-07	2026-08-09 00:35:00-07	On Time
+3168	4168	2026-08-09	12	48	6	14	2026-08-09 21:36:00-07	2026-08-10 01:15:00-07	2026-08-09 21:49:00-07	2026-08-10 01:06:00-07	On Time
+3169	4169	2026-08-10	1	49	13	22	2026-08-10 21:53:00-07	2026-08-11 01:45:00-07	2026-08-10 22:07:00-07	2026-08-11 01:37:00-07	On Time
+3170	4170	2026-08-11	2	50	20	30	2026-08-11 22:10:00-07	2026-08-12 02:15:00-07	2026-08-11 22:25:00-07	2026-08-12 02:08:00-07	On Time
+3171	4171	2026-08-12	3	51	27	8	2026-08-12 22:27:00-07	2026-08-13 02:45:00-07	2026-08-12 22:22:00-07	2026-08-13 02:39:00-07	On Time
+3172	4172	2026-08-13	4	52	4	16	2026-08-13 22:44:00-07	2026-08-14 03:15:00-07	2026-08-13 22:40:00-07	2026-08-14 03:10:00-07	On Time
+3173	4173	2026-08-14	5	53	11	24	2026-08-14 23:01:00-07	2026-08-15 03:45:00-07	2026-08-14 22:58:00-07	2026-08-15 03:41:00-07	On Time
+3174	4174	2026-08-15	6	54	18	2	2026-08-15 23:18:00-07	2026-08-16 04:15:00-07	2026-08-15 23:16:00-07	2026-08-16 04:12:00-07	On Time
+3175	4175	2026-08-16	7	55	25	10	2026-08-16 23:35:00-07	2026-08-17 04:45:00-07	\N	\N	Cancelled
+3176	4176	2026-08-17	8	56	2	18	2026-08-17 23:52:00-07	2026-08-18 01:15:00-07	2026-08-17 23:52:00-07	2026-08-18 01:14:00-07	On Time
+3177	4177	2026-08-18	9	57	9	26	2026-08-18 06:09:00-07	2026-08-18 07:45:00-07	2026-08-18 06:10:00-07	2026-08-18 07:45:00-07	On Time
+3178	4178	2026-08-19	10	58	16	4	2026-08-19 06:26:00-07	2026-08-19 08:15:00-07	2026-08-19 06:28:00-07	2026-08-19 08:16:00-07	On Time
+3179	4179	2026-08-20	11	59	23	12	2026-08-20 06:43:00-07	2026-08-20 08:45:00-07	2026-08-20 06:46:00-07	2026-08-20 08:47:00-07	On Time
+3180	4180	2026-08-21	12	60	30	20	2026-08-21 07:00:00-07	2026-08-21 09:15:00-07	2026-08-21 07:04:00-07	2026-08-21 09:18:00-07	On Time
+3181	4181	2026-08-22	1	61	7	28	2026-08-22 07:17:00-07	2026-08-22 09:45:00-07	2026-08-22 07:22:00-07	2026-08-22 09:49:00-07	On Time
+3182	4182	2026-08-23	2	62	14	6	2026-08-23 07:34:00-07	2026-08-23 10:15:00-07	2026-08-23 07:40:00-07	2026-08-23 10:20:00-07	On Time
+3183	4183	2026-08-24	3	63	21	14	2026-08-24 07:51:00-07	2026-08-24 10:45:00-07	2026-08-24 07:58:00-07	2026-08-24 10:51:00-07	On Time
+3184	4184	2026-08-25	4	64	28	22	2026-08-25 08:08:00-07	2026-08-25 11:15:00-07	2026-08-25 08:16:00-07	2026-08-25 11:22:00-07	On Time
+3185	4185	2026-08-26	5	65	5	30	2026-08-26 08:25:00-07	2026-08-26 11:45:00-07	2026-08-26 08:34:00-07	2026-08-26 11:53:00-07	On Time
+3186	4186	2026-08-27	6	66	12	8	2026-08-27 08:42:00-07	2026-08-27 12:15:00-07	2026-08-27 08:52:00-07	2026-08-27 12:24:00-07	On Time
+3187	4187	2026-08-28	7	67	19	16	2026-08-28 08:59:00-07	2026-08-28 12:45:00-07	2026-08-28 09:10:00-07	2026-08-28 12:55:00-07	On Time
+3188	4188	2026-08-29	8	68	26	24	2026-08-29 09:16:00-07	2026-08-29 13:15:00-07	2026-08-29 09:28:00-07	2026-08-29 13:26:00-07	On Time
+3189	4189	2026-08-30	9	69	3	2	2026-08-30 09:33:00-07	2026-08-30 13:45:00-07	2026-08-30 09:46:00-07	2026-08-30 13:57:00-07	On Time
+3190	4190	2026-08-31	10	70	10	11	2026-08-31 09:50:00-07	2026-08-31 14:15:00-07	2026-08-31 10:04:00-07	2026-08-31 14:28:00-07	On Time
+3191	4191	2026-09-01	11	71	17	19	2026-09-01 10:07:00-07	2026-09-01 14:45:00-07	2026-09-01 10:22:00-07	2026-09-01 14:59:00-07	On Time
+3192	4192	2026-09-02	12	72	24	27	2026-09-02 10:24:00-07	2026-09-02 15:15:00-07	2026-09-02 10:19:00-07	2026-09-02 15:30:00-07	On Time
+3193	4193	2026-09-03	1	73	1	5	2026-09-03 10:41:00-07	2026-09-03 15:45:00-07	2026-09-03 10:37:00-07	2026-09-03 15:30:00-07	On Time
+3194	4194	2026-09-04	2	74	8	13	2026-09-04 10:58:00-07	2026-09-04 12:15:00-07	2026-09-04 10:55:00-07	2026-09-04 12:01:00-07	On Time
+3195	4195	2026-09-05	3	75	15	21	2026-09-05 11:15:00-07	2026-09-05 12:45:00-07	2026-09-05 11:13:00-07	2026-09-05 12:32:00-07	On Time
+3196	4196	2026-09-06	4	76	22	29	2026-09-06 11:32:00-07	2026-09-06 13:15:00-07	2026-09-06 11:31:00-07	2026-09-06 13:03:00-07	On Time
+3197	4197	2026-09-07	5	77	29	7	2026-09-07 11:49:00-07	2026-09-07 13:45:00-07	2026-09-07 11:49:00-07	2026-09-07 13:34:00-07	On Time
+3198	4198	2026-09-08	6	78	6	15	2026-09-08 12:06:00-07	2026-09-08 14:15:00-07	2026-09-08 12:07:00-07	2026-09-08 14:05:00-07	On Time
+3199	4199	2026-09-09	7	79	13	23	2026-09-09 12:23:00-07	2026-09-09 14:45:00-07	2026-09-09 12:25:00-07	2026-09-09 14:36:00-07	On Time
+3200	4200	2026-09-10	8	80	20	1	2026-09-10 12:40:00-07	2026-09-10 15:15:00-07	\N	\N	Cancelled
+3201	4201	2026-09-11	9	81	27	9	2026-09-11 12:57:00-07	2026-09-11 15:45:00-07	2026-09-11 13:01:00-07	2026-09-11 15:38:00-07	On Time
+3202	4202	2026-09-12	10	82	4	17	2026-09-12 13:14:00-07	2026-09-12 16:15:00-07	2026-09-12 13:19:00-07	2026-09-12 16:09:00-07	On Time
+3203	4203	2026-09-13	11	83	11	25	2026-09-13 13:31:00-07	2026-09-13 16:45:00-07	2026-09-13 13:37:00-07	2026-09-13 16:40:00-07	On Time
+3204	4204	2026-09-14	12	84	18	3	2026-09-14 13:48:00-07	2026-09-14 17:15:00-07	2026-09-14 13:55:00-07	2026-09-14 17:11:00-07	On Time
+3205	4205	2026-09-15	1	85	25	11	2026-09-15 14:05:00-07	2026-09-15 17:45:00-07	2026-09-15 14:13:00-07	2026-09-15 17:42:00-07	On Time
+3206	4206	2026-09-16	2	86	2	19	2026-09-16 14:22:00-07	2026-09-16 18:15:00-07	2026-09-16 14:31:00-07	2026-09-16 18:13:00-07	On Time
+3207	4207	2026-09-17	3	87	9	27	2026-09-17 14:39:00-07	2026-09-17 18:45:00-07	2026-09-17 14:49:00-07	2026-09-17 18:44:00-07	On Time
+3208	4208	2026-09-18	4	88	16	5	2026-09-18 14:56:00-07	2026-09-18 19:15:00-07	2026-09-18 15:07:00-07	2026-09-18 19:15:00-07	On Time
+3209	4209	2026-09-19	5	89	23	13	2026-09-19 15:13:00-07	2026-09-19 19:45:00-07	2026-09-19 15:25:00-07	2026-09-19 19:46:00-07	On Time
+3210	4210	2026-09-20	6	90	30	21	2026-09-20 15:30:00-07	2026-09-20 20:15:00-07	2026-09-20 15:43:00-07	2026-09-20 20:17:00-07	On Time
+3211	4211	2026-09-21	7	91	7	29	2026-09-21 15:47:00-07	2026-09-21 20:45:00-07	2026-09-21 16:01:00-07	2026-09-21 20:48:00-07	On Time
+3212	4212	2026-09-22	8	92	14	7	2026-09-22 16:04:00-07	2026-09-22 21:15:00-07	2026-09-22 16:19:00-07	2026-09-22 21:19:00-07	On Time
+3213	4213	2026-09-23	9	93	21	15	2026-09-23 16:21:00-07	2026-09-23 17:45:00-07	2026-09-23 16:16:00-07	2026-09-23 17:50:00-07	On Time
+3214	4214	2026-09-24	10	94	28	23	2026-09-24 16:38:00-07	2026-09-24 18:15:00-07	2026-09-24 16:34:00-07	2026-09-24 18:21:00-07	On Time
+3215	4215	2026-09-25	11	95	5	1	2026-09-25 16:55:00-07	2026-09-25 18:45:00-07	2026-09-25 16:52:00-07	2026-09-25 18:52:00-07	On Time
+3216	4216	2026-09-26	12	96	12	9	2026-09-26 17:12:00-07	2026-09-26 19:15:00-07	2026-09-26 17:10:00-07	2026-09-26 19:23:00-07	On Time
+3217	4217	2026-09-27	1	97	19	17	2026-09-27 17:29:00-07	2026-09-27 19:45:00-07	2026-09-27 17:28:00-07	2026-09-27 19:54:00-07	On Time
+3218	4218	2026-09-28	2	98	26	25	2026-09-28 17:46:00-07	2026-09-28 20:15:00-07	2026-09-28 17:46:00-07	2026-09-28 20:25:00-07	On Time
+3219	4219	2026-09-29	3	99	3	4	2026-09-29 18:03:00-07	2026-09-29 20:45:00-07	2026-09-29 18:04:00-07	2026-09-29 20:56:00-07	On Time
+3220	4220	2026-09-30	4	100	10	12	2026-09-30 18:20:00-07	2026-09-30 21:15:00-07	2026-09-30 18:22:00-07	2026-09-30 21:27:00-07	On Time
+3221	4221	2026-07-01	5	101	17	20	2026-07-01 18:37:00-07	2026-07-01 21:45:00-07	2026-07-01 18:40:00-07	2026-07-01 21:58:00-07	On Time
+3222	4222	2026-07-02	6	102	24	28	2026-07-02 18:54:00-07	2026-07-02 22:15:00-07	2026-07-02 18:58:00-07	2026-07-02 22:29:00-07	On Time
+3223	4223	2026-07-03	7	103	1	6	2026-07-03 19:11:00-07	2026-07-03 22:45:00-07	2026-07-03 19:16:00-07	2026-07-03 23:00:00-07	On Time
+3224	4224	2026-07-04	8	104	8	14	2026-07-04 19:28:00-07	2026-07-04 23:15:00-07	2026-07-04 19:34:00-07	2026-07-04 23:00:00-07	On Time
+3225	4225	2026-07-05	9	105	15	22	2026-07-05 19:45:00-07	2026-07-05 23:45:00-07	\N	\N	Cancelled
+3226	4226	2026-07-06	10	106	22	30	2026-07-06 20:02:00-07	2026-07-07 00:15:00-07	2026-07-06 20:10:00-07	2026-07-07 00:02:00-07	On Time
+3227	4227	2026-07-07	11	107	29	8	2026-07-07 20:19:00-07	2026-07-08 00:45:00-07	2026-07-07 20:28:00-07	2026-07-08 00:33:00-07	On Time
+3228	4228	2026-07-08	12	108	6	16	2026-07-08 20:36:00-07	2026-07-09 01:15:00-07	2026-07-08 20:46:00-07	2026-07-09 01:04:00-07	On Time
+3229	4229	2026-07-09	1	109	13	24	2026-07-09 20:53:00-07	2026-07-10 01:45:00-07	2026-07-09 21:04:00-07	2026-07-10 01:35:00-07	On Time
+3230	4230	2026-07-10	2	110	20	2	2026-07-10 21:10:00-07	2026-07-11 02:15:00-07	2026-07-10 21:22:00-07	2026-07-11 02:06:00-07	On Time
+3231	4231	2026-07-11	3	111	27	10	2026-07-11 21:27:00-07	2026-07-11 22:45:00-07	2026-07-11 21:40:00-07	2026-07-11 22:37:00-07	On Time
+3232	4232	2026-07-12	4	112	4	18	2026-07-12 21:44:00-07	2026-07-12 23:15:00-07	2026-07-12 21:58:00-07	2026-07-12 23:08:00-07	On Time
+3233	4233	2026-07-13	5	113	11	26	2026-07-13 22:01:00-07	2026-07-13 23:45:00-07	2026-07-13 22:16:00-07	2026-07-13 23:39:00-07	On Time
+3234	4234	2026-07-14	6	114	18	4	2026-07-14 22:18:00-07	2026-07-15 00:15:00-07	2026-07-14 22:13:00-07	2026-07-15 00:10:00-07	On Time
+3235	4235	2026-07-15	7	115	25	12	2026-07-15 22:35:00-07	2026-07-16 00:45:00-07	2026-07-15 22:31:00-07	2026-07-16 00:41:00-07	On Time
+3236	4236	2026-07-16	8	116	2	20	2026-07-16 22:52:00-07	2026-07-17 01:15:00-07	2026-07-16 22:49:00-07	2026-07-17 01:12:00-07	On Time
+3237	4237	2026-07-17	9	117	9	28	2026-07-17 23:09:00-07	2026-07-18 01:45:00-07	2026-07-17 23:07:00-07	2026-07-18 01:43:00-07	On Time
+3238	4238	2026-07-18	10	118	16	6	2026-07-18 23:26:00-07	2026-07-19 02:15:00-07	2026-07-18 23:25:00-07	2026-07-19 02:14:00-07	On Time
+3239	4239	2026-07-19	11	119	23	14	2026-07-19 23:43:00-07	2026-07-20 02:45:00-07	2026-07-19 23:43:00-07	2026-07-20 02:45:00-07	On Time
+3240	4240	2026-07-20	12	120	30	22	2026-07-20 06:00:00-07	2026-07-20 09:15:00-07	2026-07-20 06:01:00-07	2026-07-20 09:16:00-07	On Time
+3241	4241	2026-07-21	1	121	7	30	2026-07-21 06:17:00-07	2026-07-21 09:45:00-07	2026-07-21 06:19:00-07	2026-07-21 09:47:00-07	On Time
+3242	4242	2026-07-22	2	122	14	8	2026-07-22 06:34:00-07	2026-07-22 10:15:00-07	2026-07-22 06:37:00-07	2026-07-22 10:18:00-07	On Time
+3243	4243	2026-07-23	3	123	21	16	2026-07-23 06:51:00-07	2026-07-23 10:45:00-07	2026-07-23 06:55:00-07	2026-07-23 10:49:00-07	On Time
+3244	4244	2026-07-24	4	124	28	24	2026-07-24 07:08:00-07	2026-07-24 11:15:00-07	2026-07-24 07:13:00-07	2026-07-24 11:20:00-07	On Time
+3245	4245	2026-07-25	5	125	5	2	2026-07-25 07:25:00-07	2026-07-25 11:45:00-07	2026-07-25 07:31:00-07	2026-07-25 11:51:00-07	On Time
+3246	4246	2026-07-26	6	126	12	10	2026-07-26 07:42:00-07	2026-07-26 12:15:00-07	2026-07-26 07:49:00-07	2026-07-26 12:22:00-07	On Time
+3247	4247	2026-07-27	7	127	19	18	2026-07-27 07:59:00-07	2026-07-27 12:45:00-07	2026-07-27 08:07:00-07	2026-07-27 12:53:00-07	On Time
+3248	4248	2026-07-28	8	128	26	27	2026-07-28 08:16:00-07	2026-07-28 13:15:00-07	2026-07-28 08:25:00-07	2026-07-28 13:24:00-07	On Time
+3249	4249	2026-07-29	9	129	3	5	2026-07-29 08:33:00-07	2026-07-29 13:45:00-07	2026-07-29 08:43:00-07	2026-07-29 13:55:00-07	On Time
+3250	4250	2026-07-30	10	130	10	13	2026-07-30 08:50:00-07	2026-07-30 10:15:00-07	\N	\N	Cancelled
+3251	4251	2026-07-31	11	131	17	21	2026-07-31 09:07:00-07	2026-07-31 10:45:00-07	2026-07-31 09:19:00-07	2026-07-31 10:57:00-07	On Time
+3252	4252	2026-08-01	12	132	24	29	2026-08-01 09:24:00-07	2026-08-01 11:15:00-07	2026-08-01 09:37:00-07	2026-08-01 11:28:00-07	On Time
+3253	4253	2026-08-02	1	133	1	7	2026-08-02 09:41:00-07	2026-08-02 11:45:00-07	2026-08-02 09:55:00-07	2026-08-02 11:59:00-07	On Time
+3254	4254	2026-08-03	2	134	8	15	2026-08-03 09:58:00-07	2026-08-03 12:15:00-07	2026-08-03 10:13:00-07	2026-08-03 12:30:00-07	On Time
+3255	4255	2026-08-04	3	135	15	23	2026-08-04 10:15:00-07	2026-08-04 12:45:00-07	2026-08-04 10:10:00-07	2026-08-04 12:30:00-07	On Time
+3256	4256	2026-08-05	4	136	22	1	2026-08-05 10:32:00-07	2026-08-05 13:15:00-07	2026-08-05 10:28:00-07	2026-08-05 13:01:00-07	On Time
+3257	4257	2026-08-06	5	137	29	9	2026-08-06 10:49:00-07	2026-08-06 13:45:00-07	2026-08-06 10:46:00-07	2026-08-06 13:32:00-07	On Time
+3258	4258	2026-08-07	6	138	6	17	2026-08-07 11:06:00-07	2026-08-07 14:15:00-07	2026-08-07 11:04:00-07	2026-08-07 14:03:00-07	On Time
+3259	4259	2026-08-08	7	139	13	25	2026-08-08 11:23:00-07	2026-08-08 14:45:00-07	2026-08-08 11:22:00-07	2026-08-08 14:34:00-07	On Time
+3260	4260	2026-08-09	8	140	20	3	2026-08-09 11:40:00-07	2026-08-09 15:15:00-07	2026-08-09 11:40:00-07	2026-08-09 15:05:00-07	On Time
+3261	4261	2026-08-10	9	141	27	11	2026-08-10 11:57:00-07	2026-08-10 15:45:00-07	2026-08-10 11:58:00-07	2026-08-10 15:36:00-07	On Time
+3262	4262	2026-08-11	10	142	4	19	2026-08-11 12:14:00-07	2026-08-11 16:15:00-07	2026-08-11 12:16:00-07	2026-08-11 16:07:00-07	On Time
+3263	4263	2026-08-12	11	143	11	27	2026-08-12 12:31:00-07	2026-08-12 16:45:00-07	2026-08-12 12:34:00-07	2026-08-12 16:38:00-07	On Time
+3264	4264	2026-08-13	12	144	18	5	2026-08-13 12:48:00-07	2026-08-13 17:15:00-07	2026-08-13 12:52:00-07	2026-08-13 17:09:00-07	On Time
+3265	4265	2026-08-14	1	145	25	13	2026-08-14 13:05:00-07	2026-08-14 17:45:00-07	2026-08-14 13:10:00-07	2026-08-14 17:40:00-07	On Time
+3266	4266	2026-08-15	2	146	2	21	2026-08-15 13:22:00-07	2026-08-15 18:15:00-07	2026-08-15 13:28:00-07	2026-08-15 18:11:00-07	On Time
+3267	4267	2026-08-16	3	147	9	29	2026-08-16 13:39:00-07	2026-08-16 18:45:00-07	2026-08-16 13:46:00-07	2026-08-16 18:42:00-07	On Time
+3268	4268	2026-08-17	4	148	16	7	2026-08-17 13:56:00-07	2026-08-17 15:15:00-07	2026-08-17 14:04:00-07	2026-08-17 15:13:00-07	On Time
+3269	4269	2026-08-18	5	149	23	15	2026-08-18 14:13:00-07	2026-08-18 15:45:00-07	2026-08-18 14:22:00-07	2026-08-18 15:44:00-07	On Time
+3270	4270	2026-08-19	6	150	30	23	2026-08-19 14:30:00-07	2026-08-19 16:15:00-07	2026-08-19 14:40:00-07	2026-08-19 16:15:00-07	On Time
+3271	4271	2026-08-20	7	151	7	1	2026-08-20 14:47:00-07	2026-08-20 16:45:00-07	2026-08-20 14:58:00-07	2026-08-20 16:46:00-07	On Time
+3272	4272	2026-08-21	8	152	14	9	2026-08-21 15:04:00-07	2026-08-21 17:15:00-07	2026-08-21 15:16:00-07	2026-08-21 17:17:00-07	On Time
+3273	4273	2026-08-22	9	153	21	17	2026-08-22 15:21:00-07	2026-08-22 17:45:00-07	2026-08-22 15:34:00-07	2026-08-22 17:48:00-07	On Time
+3274	4274	2026-08-23	10	154	28	25	2026-08-23 15:38:00-07	2026-08-23 18:15:00-07	2026-08-23 15:52:00-07	2026-08-23 18:19:00-07	On Time
+3275	4275	2026-08-24	11	155	5	3	2026-08-24 15:55:00-07	2026-08-24 18:45:00-07	\N	\N	Cancelled
+3276	4276	2026-08-25	12	156	12	11	2026-08-25 16:12:00-07	2026-08-25 19:15:00-07	2026-08-25 16:07:00-07	2026-08-25 19:21:00-07	On Time
+3277	4277	2026-08-26	1	157	19	20	2026-08-26 16:29:00-07	2026-08-26 19:45:00-07	2026-08-26 16:25:00-07	2026-08-26 19:52:00-07	On Time
+3278	4278	2026-08-27	2	158	26	28	2026-08-27 16:46:00-07	2026-08-27 20:15:00-07	2026-08-27 16:43:00-07	2026-08-27 20:23:00-07	On Time
+3279	4279	2026-08-28	3	159	3	6	2026-08-28 17:03:00-07	2026-08-28 20:45:00-07	2026-08-28 17:01:00-07	2026-08-28 20:54:00-07	On Time
+3280	4280	2026-08-29	4	160	10	14	2026-08-29 17:20:00-07	2026-08-29 21:15:00-07	2026-08-29 17:19:00-07	2026-08-29 21:25:00-07	On Time
+3281	4281	2026-08-30	5	161	17	22	2026-08-30 17:37:00-07	2026-08-30 21:45:00-07	2026-08-30 17:37:00-07	2026-08-30 21:56:00-07	On Time
+3282	4282	2026-08-31	6	162	24	30	2026-08-31 17:54:00-07	2026-08-31 22:15:00-07	2026-08-31 17:55:00-07	2026-08-31 22:27:00-07	On Time
+3283	4283	2026-09-01	7	163	1	8	2026-09-01 18:11:00-07	2026-09-01 22:45:00-07	2026-09-01 18:13:00-07	2026-09-01 22:58:00-07	On Time
+3284	4284	2026-09-02	8	164	8	16	2026-09-02 18:28:00-07	2026-09-02 23:15:00-07	2026-09-02 18:31:00-07	2026-09-02 23:29:00-07	On Time
+3285	4285	2026-09-03	9	165	15	24	2026-09-03 18:45:00-07	2026-09-03 23:45:00-07	2026-09-03 18:49:00-07	2026-09-04 00:00:00-07	On Time
+3286	4286	2026-09-04	10	166	22	2	2026-09-04 19:02:00-07	2026-09-05 00:15:00-07	2026-09-04 19:07:00-07	2026-09-05 00:00:00-07	On Time
+3287	4287	2026-09-05	11	167	29	10	2026-09-05 19:19:00-07	2026-09-05 20:45:00-07	2026-09-05 19:25:00-07	2026-09-05 20:31:00-07	On Time
+3288	4288	2026-09-06	12	168	6	18	2026-09-06 19:36:00-07	2026-09-06 21:15:00-07	2026-09-06 19:43:00-07	2026-09-06 21:02:00-07	On Time
+3289	4289	2026-09-07	1	169	13	26	2026-09-07 19:53:00-07	2026-09-07 21:45:00-07	2026-09-07 20:01:00-07	2026-09-07 21:33:00-07	On Time
+3290	4290	2026-09-08	2	170	20	4	2026-09-08 20:10:00-07	2026-09-08 22:15:00-07	2026-09-08 20:19:00-07	2026-09-08 22:04:00-07	On Time
+3291	4291	2026-09-09	3	171	27	12	2026-09-09 20:27:00-07	2026-09-09 22:45:00-07	2026-09-09 20:37:00-07	2026-09-09 22:35:00-07	On Time
+3292	4292	2026-09-10	4	172	4	20	2026-09-10 20:44:00-07	2026-09-10 23:15:00-07	2026-09-10 20:55:00-07	2026-09-10 23:06:00-07	On Time
+3293	4293	2026-09-11	5	173	11	28	2026-09-11 21:01:00-07	2026-09-11 23:45:00-07	2026-09-11 21:13:00-07	2026-09-11 23:37:00-07	On Time
+3294	4294	2026-09-12	6	174	18	6	2026-09-12 21:18:00-07	2026-09-13 00:15:00-07	2026-09-12 21:31:00-07	2026-09-13 00:08:00-07	On Time
+3295	4295	2026-09-13	7	175	25	14	2026-09-13 21:35:00-07	2026-09-14 00:45:00-07	2026-09-13 21:49:00-07	2026-09-14 00:39:00-07	On Time
+3296	4296	2026-09-14	8	176	2	22	2026-09-14 21:52:00-07	2026-09-15 01:15:00-07	2026-09-14 22:07:00-07	2026-09-15 01:10:00-07	On Time
+3297	4297	2026-09-15	9	177	9	30	2026-09-15 22:09:00-07	2026-09-16 01:45:00-07	2026-09-15 22:04:00-07	2026-09-16 01:41:00-07	On Time
+3298	4298	2026-09-16	10	178	16	8	2026-09-16 22:26:00-07	2026-09-17 02:15:00-07	2026-09-16 22:22:00-07	2026-09-17 02:12:00-07	On Time
+3299	4299	2026-09-17	11	179	23	16	2026-09-17 22:43:00-07	2026-09-18 02:45:00-07	2026-09-17 22:40:00-07	2026-09-18 02:43:00-07	On Time
+3300	4300	2026-09-18	12	180	30	24	2026-09-18 23:00:00-07	2026-09-19 03:15:00-07	\N	\N	Cancelled
+3301	4301	2026-09-19	1	181	7	2	2026-09-19 23:17:00-07	2026-09-20 03:45:00-07	2026-09-19 23:16:00-07	2026-09-20 03:45:00-07	On Time
+3302	4302	2026-09-20	2	182	14	10	2026-09-20 23:34:00-07	2026-09-21 04:15:00-07	2026-09-20 23:34:00-07	2026-09-21 04:16:00-07	On Time
+3303	4303	2026-09-21	3	183	21	18	2026-09-21 23:51:00-07	2026-09-22 04:45:00-07	2026-09-21 23:52:00-07	2026-09-22 04:47:00-07	On Time
+3304	4304	2026-09-22	4	184	28	26	2026-09-22 06:08:00-07	2026-09-22 11:15:00-07	2026-09-22 06:10:00-07	2026-09-22 11:18:00-07	On Time
+3305	4305	2026-09-23	5	185	5	4	2026-09-23 06:25:00-07	2026-09-23 07:45:00-07	2026-09-23 06:28:00-07	2026-09-23 07:49:00-07	On Time
+3306	4306	2026-09-24	6	186	12	13	2026-09-24 06:42:00-07	2026-09-24 08:15:00-07	2026-09-24 06:46:00-07	2026-09-24 08:20:00-07	On Time
+3307	4307	2026-09-25	7	187	19	21	2026-09-25 06:59:00-07	2026-09-25 08:45:00-07	2026-09-25 07:04:00-07	2026-09-25 08:51:00-07	On Time
+3308	4308	2026-09-26	8	188	26	29	2026-09-26 07:16:00-07	2026-09-26 09:15:00-07	2026-09-26 07:22:00-07	2026-09-26 09:22:00-07	On Time
+3309	4309	2026-09-27	9	189	3	7	2026-09-27 07:33:00-07	2026-09-27 09:45:00-07	2026-09-27 07:40:00-07	2026-09-27 09:53:00-07	On Time
+3310	4310	2026-09-28	10	190	10	15	2026-09-28 07:50:00-07	2026-09-28 10:15:00-07	2026-09-28 07:58:00-07	2026-09-28 10:24:00-07	On Time
+3311	4311	2026-09-29	11	191	17	23	2026-09-29 08:07:00-07	2026-09-29 10:45:00-07	2026-09-29 08:16:00-07	2026-09-29 10:55:00-07	On Time
+3312	4312	2026-09-30	12	192	24	1	2026-09-30 08:24:00-07	2026-09-30 11:15:00-07	2026-09-30 08:34:00-07	2026-09-30 11:26:00-07	On Time
+3313	4313	2026-07-01	1	193	1	9	2026-07-01 08:41:00-07	2026-07-01 11:45:00-07	2026-07-01 08:52:00-07	2026-07-01 11:57:00-07	On Time
+3314	4314	2026-07-02	2	194	8	17	2026-07-02 08:58:00-07	2026-07-02 12:15:00-07	2026-07-02 09:10:00-07	2026-07-02 12:28:00-07	On Time
+3315	4315	2026-07-03	3	195	15	25	2026-07-03 09:15:00-07	2026-07-03 12:45:00-07	2026-07-03 09:28:00-07	2026-07-03 12:59:00-07	On Time
+3316	4316	2026-07-04	4	196	22	3	2026-07-04 09:32:00-07	2026-07-04 13:15:00-07	2026-07-04 09:46:00-07	2026-07-04 13:30:00-07	On Time
+3317	4317	2026-07-05	5	197	29	11	2026-07-05 09:49:00-07	2026-07-05 13:45:00-07	2026-07-05 10:04:00-07	2026-07-05 13:30:00-07	On Time
+3318	4318	2026-07-06	6	198	6	19	2026-07-06 10:06:00-07	2026-07-06 14:15:00-07	2026-07-06 10:01:00-07	2026-07-06 14:01:00-07	On Time
+3319	4319	2026-07-07	7	199	13	27	2026-07-07 10:23:00-07	2026-07-07 14:45:00-07	2026-07-07 10:19:00-07	2026-07-07 14:32:00-07	On Time
+3320	4320	2026-07-08	8	200	20	5	2026-07-08 10:40:00-07	2026-07-08 15:15:00-07	2026-07-08 10:37:00-07	2026-07-08 15:03:00-07	On Time
+3321	4321	2026-07-09	9	201	27	13	2026-07-09 10:57:00-07	2026-07-09 15:45:00-07	2026-07-09 10:55:00-07	2026-07-09 15:34:00-07	On Time
+3322	4322	2026-07-10	10	202	4	21	2026-07-10 11:14:00-07	2026-07-10 16:15:00-07	2026-07-10 11:13:00-07	2026-07-10 16:05:00-07	On Time
+3323	4323	2026-07-11	11	203	11	29	2026-07-11 11:31:00-07	2026-07-11 16:45:00-07	2026-07-11 11:31:00-07	2026-07-11 16:36:00-07	On Time
+3324	4324	2026-07-12	12	204	18	7	2026-07-12 11:48:00-07	2026-07-12 13:15:00-07	2026-07-12 11:49:00-07	2026-07-12 13:07:00-07	On Time
+3325	4325	2026-07-13	1	205	25	15	2026-07-13 12:05:00-07	2026-07-13 13:45:00-07	\N	\N	Cancelled
+3326	4326	2026-07-14	2	206	2	23	2026-07-14 12:22:00-07	2026-07-14 14:15:00-07	2026-07-14 12:25:00-07	2026-07-14 14:09:00-07	On Time
+3327	4327	2026-07-15	3	207	9	1	2026-07-15 12:39:00-07	2026-07-15 14:45:00-07	2026-07-15 12:43:00-07	2026-07-15 14:40:00-07	On Time
+3328	4328	2026-07-16	4	208	16	9	2026-07-16 12:56:00-07	2026-07-16 15:15:00-07	2026-07-16 13:01:00-07	2026-07-16 15:11:00-07	On Time
+3329	4329	2026-07-17	5	209	23	17	2026-07-17 13:13:00-07	2026-07-17 15:45:00-07	2026-07-17 13:19:00-07	2026-07-17 15:42:00-07	On Time
+3330	4330	2026-07-18	6	210	30	25	2026-07-18 13:30:00-07	2026-07-18 16:15:00-07	2026-07-18 13:37:00-07	2026-07-18 16:13:00-07	On Time
+3331	4331	2026-07-19	7	211	7	3	2026-07-19 13:47:00-07	2026-07-19 16:45:00-07	2026-07-19 13:55:00-07	2026-07-19 16:44:00-07	On Time
+3332	4332	2026-07-20	8	212	14	11	2026-07-20 14:04:00-07	2026-07-20 17:15:00-07	2026-07-20 14:13:00-07	2026-07-20 17:15:00-07	On Time
+3333	4333	2026-07-21	9	213	21	19	2026-07-21 14:21:00-07	2026-07-21 17:45:00-07	2026-07-21 14:31:00-07	2026-07-21 17:46:00-07	On Time
+3334	4334	2026-07-22	10	214	28	27	2026-07-22 14:38:00-07	2026-07-22 18:15:00-07	2026-07-22 14:49:00-07	2026-07-22 18:17:00-07	On Time
+3335	4335	2026-07-23	11	215	5	6	2026-07-23 14:55:00-07	2026-07-23 18:45:00-07	2026-07-23 15:07:00-07	2026-07-23 18:48:00-07	On Time
+3336	4336	2026-07-24	12	216	12	14	2026-07-24 15:12:00-07	2026-07-24 19:15:00-07	2026-07-24 15:25:00-07	2026-07-24 19:19:00-07	On Time
+3337	4337	2026-07-25	1	217	19	22	2026-07-25 15:29:00-07	2026-07-25 19:45:00-07	2026-07-25 15:43:00-07	2026-07-25 19:50:00-07	On Time
+3338	4338	2026-07-26	2	218	26	30	2026-07-26 15:46:00-07	2026-07-26 20:15:00-07	2026-07-26 16:01:00-07	2026-07-26 20:21:00-07	On Time
+3339	4339	2026-07-27	3	219	3	8	2026-07-27 16:03:00-07	2026-07-27 20:45:00-07	2026-07-27 15:58:00-07	2026-07-27 20:52:00-07	On Time
+3340	4340	2026-07-28	4	220	10	16	2026-07-28 16:20:00-07	2026-07-28 21:15:00-07	2026-07-28 16:16:00-07	2026-07-28 21:23:00-07	On Time
+3341	4341	2026-07-29	5	221	17	24	2026-07-29 16:37:00-07	2026-07-29 21:45:00-07	2026-07-29 16:34:00-07	2026-07-29 21:54:00-07	On Time
+3342	4342	2026-07-30	6	222	24	2	2026-07-30 16:54:00-07	2026-07-30 18:15:00-07	2026-07-30 16:52:00-07	2026-07-30 18:25:00-07	On Time
+3343	4343	2026-07-31	7	223	1	10	2026-07-31 17:11:00-07	2026-07-31 18:45:00-07	2026-07-31 17:10:00-07	2026-07-31 18:56:00-07	On Time
+3344	4344	2026-08-01	8	224	8	18	2026-08-01 17:28:00-07	2026-08-01 19:15:00-07	2026-08-01 17:28:00-07	2026-08-01 19:27:00-07	On Time
+3345	4345	2026-08-02	9	225	15	26	2026-08-02 17:45:00-07	2026-08-02 19:45:00-07	2026-08-02 17:46:00-07	2026-08-02 19:58:00-07	On Time
+3346	4346	2026-08-03	10	226	22	4	2026-08-03 18:02:00-07	2026-08-03 20:15:00-07	2026-08-03 18:04:00-07	2026-08-03 20:29:00-07	On Time
+3347	4347	2026-08-04	11	227	29	12	2026-08-04 18:19:00-07	2026-08-04 20:45:00-07	2026-08-04 18:22:00-07	2026-08-04 21:00:00-07	On Time
+3348	4348	2026-08-05	12	228	6	20	2026-08-05 18:36:00-07	2026-08-05 21:15:00-07	2026-08-05 18:40:00-07	2026-08-05 21:00:00-07	On Time
+3349	4349	2026-08-06	1	229	13	28	2026-08-06 18:53:00-07	2026-08-06 21:45:00-07	2026-08-06 18:58:00-07	2026-08-06 21:31:00-07	On Time
+3350	4350	2026-08-07	2	230	20	6	2026-08-07 19:10:00-07	2026-08-07 22:15:00-07	\N	\N	Cancelled
+3351	4351	2026-08-08	3	231	27	14	2026-08-08 19:27:00-07	2026-08-08 22:45:00-07	2026-08-08 19:34:00-07	2026-08-08 22:33:00-07	On Time
+3352	4352	2026-08-09	4	232	4	22	2026-08-09 19:44:00-07	2026-08-09 23:15:00-07	2026-08-09 19:52:00-07	2026-08-09 23:04:00-07	On Time
+3353	4353	2026-08-10	5	233	11	30	2026-08-10 20:01:00-07	2026-08-10 23:45:00-07	2026-08-10 20:10:00-07	2026-08-10 23:35:00-07	On Time
+3354	4354	2026-08-11	6	234	18	8	2026-08-11 20:18:00-07	2026-08-12 00:15:00-07	2026-08-11 20:28:00-07	2026-08-12 00:06:00-07	On Time
+3355	4355	2026-08-12	7	235	25	16	2026-08-12 20:35:00-07	2026-08-13 00:45:00-07	2026-08-12 20:46:00-07	2026-08-13 00:37:00-07	On Time
+3356	4356	2026-08-13	8	236	2	24	2026-08-13 20:52:00-07	2026-08-14 01:15:00-07	2026-08-13 21:04:00-07	2026-08-14 01:08:00-07	On Time
+3357	4357	2026-08-14	9	237	9	2	2026-08-14 21:09:00-07	2026-08-15 01:45:00-07	2026-08-14 21:22:00-07	2026-08-15 01:39:00-07	On Time
+3358	4358	2026-08-15	10	238	16	10	2026-08-15 21:26:00-07	2026-08-16 02:15:00-07	2026-08-15 21:40:00-07	2026-08-16 02:10:00-07	On Time
+3359	4359	2026-08-16	11	239	23	18	2026-08-16 21:43:00-07	2026-08-17 02:45:00-07	2026-08-16 21:58:00-07	2026-08-17 02:41:00-07	On Time
+3360	4360	2026-08-17	12	240	30	26	2026-08-17 22:00:00-07	2026-08-17 23:15:00-07	2026-08-17 21:55:00-07	2026-08-17 23:12:00-07	On Time
+3361	4361	2026-08-18	1	1	7	4	2026-08-18 22:17:00-07	2026-08-18 23:45:00-07	2026-08-18 22:13:00-07	2026-08-18 23:43:00-07	On Time
+3362	4362	2026-08-19	2	2	14	12	2026-08-19 22:34:00-07	2026-08-20 00:15:00-07	2026-08-19 22:31:00-07	2026-08-20 00:14:00-07	On Time
+3363	4363	2026-08-20	3	3	21	20	2026-08-20 22:51:00-07	2026-08-21 00:45:00-07	2026-08-20 22:49:00-07	2026-08-21 00:45:00-07	On Time
+3364	4364	2026-08-21	4	4	28	29	2026-08-21 23:08:00-07	2026-08-22 01:15:00-07	2026-08-21 23:07:00-07	2026-08-22 01:16:00-07	On Time
+3365	4365	2026-08-22	5	5	5	7	2026-08-22 23:25:00-07	2026-08-23 01:45:00-07	2026-08-22 23:25:00-07	2026-08-23 01:47:00-07	On Time
+3366	4366	2026-08-23	6	6	12	15	2026-08-23 23:42:00-07	2026-08-24 02:15:00-07	2026-08-23 23:43:00-07	2026-08-24 02:18:00-07	On Time
+3367	4367	2026-08-24	7	7	19	23	2026-08-24 23:59:00-07	2026-08-25 02:45:00-07	2026-08-25 00:01:00-07	2026-08-25 02:49:00-07	On Time
+3368	4368	2026-08-25	8	8	26	1	2026-08-25 06:16:00-07	2026-08-25 09:15:00-07	2026-08-25 06:19:00-07	2026-08-25 09:20:00-07	On Time
+3369	4369	2026-08-26	9	9	3	9	2026-08-26 06:33:00-07	2026-08-26 09:45:00-07	2026-08-26 06:37:00-07	2026-08-26 09:51:00-07	On Time
+3370	4370	2026-08-27	10	10	10	17	2026-08-27 06:50:00-07	2026-08-27 10:15:00-07	2026-08-27 06:55:00-07	2026-08-27 10:22:00-07	On Time
+3371	4371	2026-08-28	11	11	17	25	2026-08-28 07:07:00-07	2026-08-28 10:45:00-07	2026-08-28 07:13:00-07	2026-08-28 10:53:00-07	On Time
+3372	4372	2026-08-29	12	12	24	3	2026-08-29 07:24:00-07	2026-08-29 11:15:00-07	2026-08-29 07:31:00-07	2026-08-29 11:24:00-07	On Time
+3373	4373	2026-08-30	1	13	1	11	2026-08-30 07:41:00-07	2026-08-30 11:45:00-07	2026-08-30 07:49:00-07	2026-08-30 11:55:00-07	On Time
+3374	4374	2026-08-31	2	14	8	19	2026-08-31 07:58:00-07	2026-08-31 12:15:00-07	2026-08-31 08:07:00-07	2026-08-31 12:26:00-07	On Time
+3375	4375	2026-09-01	3	15	15	27	2026-09-01 08:15:00-07	2026-09-01 12:45:00-07	\N	\N	Cancelled
+3376	4376	2026-09-02	4	16	22	5	2026-09-02 08:32:00-07	2026-09-02 13:15:00-07	2026-09-02 08:43:00-07	2026-09-02 13:28:00-07	On Time
+3377	4377	2026-09-03	5	17	29	13	2026-09-03 08:49:00-07	2026-09-03 13:45:00-07	2026-09-03 09:01:00-07	2026-09-03 13:59:00-07	On Time
+3378	4378	2026-09-04	6	18	6	21	2026-09-04 09:06:00-07	2026-09-04 14:15:00-07	2026-09-04 09:19:00-07	2026-09-04 14:30:00-07	On Time
+3379	4379	2026-09-05	7	19	13	29	2026-09-05 09:23:00-07	2026-09-05 10:45:00-07	2026-09-05 09:37:00-07	2026-09-05 10:30:00-07	On Time
+3380	4380	2026-09-06	8	20	20	7	2026-09-06 09:40:00-07	2026-09-06 11:15:00-07	2026-09-06 09:55:00-07	2026-09-06 11:01:00-07	On Time
+3381	4381	2026-09-07	9	21	27	15	2026-09-07 09:57:00-07	2026-09-07 11:45:00-07	2026-09-07 09:52:00-07	2026-09-07 11:32:00-07	On Time
+3382	4382	2026-09-08	10	22	4	23	2026-09-08 10:14:00-07	2026-09-08 12:15:00-07	2026-09-08 10:10:00-07	2026-09-08 12:03:00-07	On Time
+3383	4383	2026-09-09	11	23	11	1	2026-09-09 10:31:00-07	2026-09-09 12:45:00-07	2026-09-09 10:28:00-07	2026-09-09 12:34:00-07	On Time
+3384	4384	2026-09-10	12	24	18	9	2026-09-10 10:48:00-07	2026-09-10 13:15:00-07	2026-09-10 10:46:00-07	2026-09-10 13:05:00-07	On Time
+3385	4385	2026-09-11	1	25	25	17	2026-09-11 11:05:00-07	2026-09-11 13:45:00-07	2026-09-11 11:04:00-07	2026-09-11 13:36:00-07	On Time
+3386	4386	2026-09-12	2	26	2	25	2026-09-12 11:22:00-07	2026-09-12 14:15:00-07	2026-09-12 11:22:00-07	2026-09-12 14:07:00-07	On Time
+3387	4387	2026-09-13	3	27	9	3	2026-09-13 11:39:00-07	2026-09-13 14:45:00-07	2026-09-13 11:40:00-07	2026-09-13 14:38:00-07	On Time
+3388	4388	2026-09-14	4	28	16	11	2026-09-14 11:56:00-07	2026-09-14 15:15:00-07	2026-09-14 11:58:00-07	2026-09-14 15:09:00-07	On Time
+3389	4389	2026-09-15	5	29	23	19	2026-09-15 12:13:00-07	2026-09-15 15:45:00-07	2026-09-15 12:16:00-07	2026-09-15 15:40:00-07	On Time
+3390	4390	2026-09-16	6	30	30	27	2026-09-16 12:30:00-07	2026-09-16 16:15:00-07	2026-09-16 12:34:00-07	2026-09-16 16:11:00-07	On Time
+3391	4391	2026-09-17	7	31	7	5	2026-09-17 12:47:00-07	2026-09-17 16:45:00-07	2026-09-17 12:52:00-07	2026-09-17 16:42:00-07	On Time
+3392	4392	2026-09-18	8	32	14	13	2026-09-18 13:04:00-07	2026-09-18 17:15:00-07	2026-09-18 13:10:00-07	2026-09-18 17:13:00-07	On Time
+3393	4393	2026-09-19	9	33	21	22	2026-09-19 13:21:00-07	2026-09-19 17:45:00-07	2026-09-19 13:28:00-07	2026-09-19 17:44:00-07	On Time
+3394	4394	2026-09-20	10	34	28	30	2026-09-20 13:38:00-07	2026-09-20 18:15:00-07	2026-09-20 13:46:00-07	2026-09-20 18:15:00-07	On Time
+3395	4395	2026-09-21	11	35	5	8	2026-09-21 13:55:00-07	2026-09-21 18:45:00-07	2026-09-21 14:04:00-07	2026-09-21 18:46:00-07	On Time
+3396	4396	2026-09-22	12	36	12	16	2026-09-22 14:12:00-07	2026-09-22 19:15:00-07	2026-09-22 14:22:00-07	2026-09-22 19:17:00-07	On Time
+3397	4397	2026-09-23	1	37	19	24	2026-09-23 14:29:00-07	2026-09-23 15:45:00-07	2026-09-23 14:40:00-07	2026-09-23 15:48:00-07	On Time
+3398	4398	2026-09-24	2	38	26	2	2026-09-24 14:46:00-07	2026-09-24 16:15:00-07	2026-09-24 14:58:00-07	2026-09-24 16:19:00-07	On Time
+3399	4399	2026-09-25	3	39	3	10	2026-09-25 15:03:00-07	2026-09-25 16:45:00-07	2026-09-25 15:16:00-07	2026-09-25 16:50:00-07	On Time
+3400	4400	2026-09-26	4	40	10	18	2026-09-26 15:20:00-07	2026-09-26 17:15:00-07	\N	\N	Cancelled
+3401	4401	2026-09-27	5	41	17	26	2026-09-27 15:37:00-07	2026-09-27 17:45:00-07	2026-09-27 15:52:00-07	2026-09-27 17:52:00-07	On Time
+3402	4402	2026-09-28	6	42	24	4	2026-09-28 15:54:00-07	2026-09-28 18:15:00-07	2026-09-28 15:49:00-07	2026-09-28 18:23:00-07	On Time
+3403	4403	2026-09-29	7	43	1	12	2026-09-29 16:11:00-07	2026-09-29 18:45:00-07	2026-09-29 16:07:00-07	2026-09-29 18:54:00-07	On Time
+3404	4404	2026-09-30	8	44	8	20	2026-09-30 16:28:00-07	2026-09-30 19:15:00-07	2026-09-30 16:25:00-07	2026-09-30 19:25:00-07	On Time
+3405	4405	2026-07-01	9	45	15	28	2026-07-01 16:45:00-07	2026-07-01 19:45:00-07	2026-07-01 16:43:00-07	2026-07-01 19:56:00-07	On Time
+3406	4406	2026-07-02	10	46	22	6	2026-07-02 17:02:00-07	2026-07-02 20:15:00-07	2026-07-02 17:01:00-07	2026-07-02 20:27:00-07	On Time
+3407	4407	2026-07-03	11	47	29	14	2026-07-03 17:19:00-07	2026-07-03 20:45:00-07	2026-07-03 17:19:00-07	2026-07-03 20:58:00-07	On Time
+3408	4408	2026-07-04	12	48	6	22	2026-07-04 17:36:00-07	2026-07-04 21:15:00-07	2026-07-04 17:37:00-07	2026-07-04 21:29:00-07	On Time
+3409	4409	2026-07-05	1	49	13	30	2026-07-05 17:53:00-07	2026-07-05 21:45:00-07	2026-07-05 17:55:00-07	2026-07-05 22:00:00-07	On Time
+3410	4410	2026-07-06	2	50	20	8	2026-07-06 18:10:00-07	2026-07-06 22:15:00-07	2026-07-06 18:13:00-07	2026-07-06 22:00:00-07	On Time
+3411	4411	2026-07-07	3	51	27	16	2026-07-07 18:27:00-07	2026-07-07 22:45:00-07	2026-07-07 18:31:00-07	2026-07-07 22:31:00-07	On Time
+3412	4412	2026-07-08	4	52	4	24	2026-07-08 18:44:00-07	2026-07-08 23:15:00-07	2026-07-08 18:49:00-07	2026-07-08 23:02:00-07	On Time
+3413	4413	2026-07-09	5	53	11	2	2026-07-09 19:01:00-07	2026-07-09 23:45:00-07	2026-07-09 19:07:00-07	2026-07-09 23:33:00-07	On Time
+3414	4414	2026-07-10	6	54	18	10	2026-07-10 19:18:00-07	2026-07-11 00:15:00-07	2026-07-10 19:25:00-07	2026-07-11 00:04:00-07	On Time
+3415	4415	2026-07-11	7	55	25	18	2026-07-11 19:35:00-07	2026-07-12 00:45:00-07	2026-07-11 19:43:00-07	2026-07-12 00:35:00-07	On Time
+3416	4416	2026-07-12	8	56	2	26	2026-07-12 19:52:00-07	2026-07-12 21:15:00-07	2026-07-12 20:01:00-07	2026-07-12 21:06:00-07	On Time
+3417	4417	2026-07-13	9	57	9	4	2026-07-13 20:09:00-07	2026-07-13 21:45:00-07	2026-07-13 20:19:00-07	2026-07-13 21:37:00-07	On Time
+3418	4418	2026-07-14	10	58	16	12	2026-07-14 20:26:00-07	2026-07-14 22:15:00-07	2026-07-14 20:37:00-07	2026-07-14 22:08:00-07	On Time
+3419	4419	2026-07-15	11	59	23	20	2026-07-15 20:43:00-07	2026-07-15 22:45:00-07	2026-07-15 20:55:00-07	2026-07-15 22:39:00-07	On Time
+3420	4420	2026-07-16	12	60	30	28	2026-07-16 21:00:00-07	2026-07-16 23:15:00-07	2026-07-16 21:13:00-07	2026-07-16 23:10:00-07	On Time
+3421	4421	2026-07-17	1	61	7	6	2026-07-17 21:17:00-07	2026-07-17 23:45:00-07	2026-07-17 21:31:00-07	2026-07-17 23:41:00-07	On Time
+3422	4422	2026-07-18	2	62	14	15	2026-07-18 21:34:00-07	2026-07-19 00:15:00-07	2026-07-18 21:49:00-07	2026-07-19 00:12:00-07	On Time
+3423	4423	2026-07-19	3	63	21	23	2026-07-19 21:51:00-07	2026-07-20 00:45:00-07	2026-07-19 21:46:00-07	2026-07-20 00:43:00-07	On Time
+3424	4424	2026-07-20	4	64	28	1	2026-07-20 22:08:00-07	2026-07-21 01:15:00-07	2026-07-20 22:04:00-07	2026-07-21 01:14:00-07	On Time
+3425	4425	2026-07-21	5	65	5	9	2026-07-21 22:25:00-07	2026-07-22 01:45:00-07	\N	\N	Cancelled
+3426	4426	2026-07-22	6	66	12	17	2026-07-22 22:42:00-07	2026-07-23 02:15:00-07	2026-07-22 22:40:00-07	2026-07-23 02:16:00-07	On Time
+3427	4427	2026-07-23	7	67	19	25	2026-07-23 22:59:00-07	2026-07-24 02:45:00-07	2026-07-23 22:58:00-07	2026-07-24 02:47:00-07	On Time
+3428	4428	2026-07-24	8	68	26	3	2026-07-24 23:16:00-07	2026-07-25 03:15:00-07	2026-07-24 23:16:00-07	2026-07-25 03:18:00-07	On Time
+3429	4429	2026-07-25	9	69	3	11	2026-07-25 23:33:00-07	2026-07-26 03:45:00-07	2026-07-25 23:34:00-07	2026-07-26 03:49:00-07	On Time
+3430	4430	2026-07-26	10	70	10	19	2026-07-26 23:50:00-07	2026-07-27 04:15:00-07	2026-07-26 23:52:00-07	2026-07-27 04:20:00-07	On Time
+3431	4431	2026-07-27	11	71	17	27	2026-07-27 06:07:00-07	2026-07-27 10:45:00-07	2026-07-27 06:10:00-07	2026-07-27 10:51:00-07	On Time
+3432	4432	2026-07-28	12	72	24	5	2026-07-28 06:24:00-07	2026-07-28 11:15:00-07	2026-07-28 06:28:00-07	2026-07-28 11:22:00-07	On Time
+3433	4433	2026-07-29	1	73	1	13	2026-07-29 06:41:00-07	2026-07-29 11:45:00-07	2026-07-29 06:46:00-07	2026-07-29 11:53:00-07	On Time
+3434	4434	2026-07-30	2	74	8	21	2026-07-30 06:58:00-07	2026-07-30 08:15:00-07	2026-07-30 07:04:00-07	2026-07-30 08:24:00-07	On Time
+3435	4435	2026-07-31	3	75	15	29	2026-07-31 07:15:00-07	2026-07-31 08:45:00-07	2026-07-31 07:22:00-07	2026-07-31 08:55:00-07	On Time
+3436	4436	2026-08-01	4	76	22	7	2026-08-01 07:32:00-07	2026-08-01 09:15:00-07	2026-08-01 07:40:00-07	2026-08-01 09:26:00-07	On Time
+3437	4437	2026-08-02	5	77	29	15	2026-08-02 07:49:00-07	2026-08-02 09:45:00-07	2026-08-02 07:58:00-07	2026-08-02 09:57:00-07	On Time
+3438	4438	2026-08-03	6	78	6	23	2026-08-03 08:06:00-07	2026-08-03 10:15:00-07	2026-08-03 08:16:00-07	2026-08-03 10:28:00-07	On Time
+3439	4439	2026-08-04	7	79	13	1	2026-08-04 08:23:00-07	2026-08-04 10:45:00-07	2026-08-04 08:34:00-07	2026-08-04 10:59:00-07	On Time
+3440	4440	2026-08-05	8	80	20	9	2026-08-05 08:40:00-07	2026-08-05 11:15:00-07	2026-08-05 08:52:00-07	2026-08-05 11:30:00-07	On Time
+3441	4441	2026-08-06	9	81	27	17	2026-08-06 08:57:00-07	2026-08-06 11:45:00-07	2026-08-06 09:10:00-07	2026-08-06 11:30:00-07	On Time
+3442	4442	2026-08-07	10	82	4	25	2026-08-07 09:14:00-07	2026-08-07 12:15:00-07	2026-08-07 09:28:00-07	2026-08-07 12:01:00-07	On Time
+3443	4443	2026-08-08	11	83	11	3	2026-08-08 09:31:00-07	2026-08-08 12:45:00-07	2026-08-08 09:46:00-07	2026-08-08 12:32:00-07	On Time
+3444	4444	2026-08-09	12	84	18	11	2026-08-09 09:48:00-07	2026-08-09 13:15:00-07	2026-08-09 09:43:00-07	2026-08-09 13:03:00-07	On Time
+3445	4445	2026-08-10	1	85	25	19	2026-08-10 10:05:00-07	2026-08-10 13:45:00-07	2026-08-10 10:01:00-07	2026-08-10 13:34:00-07	On Time
+3446	4446	2026-08-11	2	86	2	27	2026-08-11 10:22:00-07	2026-08-11 14:15:00-07	2026-08-11 10:19:00-07	2026-08-11 14:05:00-07	On Time
+3447	4447	2026-08-12	3	87	9	5	2026-08-12 10:39:00-07	2026-08-12 14:45:00-07	2026-08-12 10:37:00-07	2026-08-12 14:36:00-07	On Time
+3448	4448	2026-08-13	4	88	16	13	2026-08-13 10:56:00-07	2026-08-13 15:15:00-07	2026-08-13 10:55:00-07	2026-08-13 15:07:00-07	On Time
+3449	4449	2026-08-14	5	89	23	21	2026-08-14 11:13:00-07	2026-08-14 15:45:00-07	2026-08-14 11:13:00-07	2026-08-14 15:38:00-07	On Time
+3450	4450	2026-08-15	6	90	30	29	2026-08-15 11:30:00-07	2026-08-15 16:15:00-07	\N	\N	Cancelled
+3451	4451	2026-08-16	7	91	7	8	2026-08-16 11:47:00-07	2026-08-16 16:45:00-07	2026-08-16 11:49:00-07	2026-08-16 16:40:00-07	On Time
+3452	4452	2026-08-17	8	92	14	16	2026-08-17 12:04:00-07	2026-08-17 17:15:00-07	2026-08-17 12:07:00-07	2026-08-17 17:11:00-07	On Time
+3453	4453	2026-08-18	9	93	21	24	2026-08-18 12:21:00-07	2026-08-18 13:45:00-07	2026-08-18 12:25:00-07	2026-08-18 13:42:00-07	On Time
+3454	4454	2026-08-19	10	94	28	2	2026-08-19 12:38:00-07	2026-08-19 14:15:00-07	2026-08-19 12:43:00-07	2026-08-19 14:13:00-07	On Time
+3455	4455	2026-08-20	11	95	5	10	2026-08-20 12:55:00-07	2026-08-20 14:45:00-07	2026-08-20 13:01:00-07	2026-08-20 14:44:00-07	On Time
+3456	4456	2026-08-21	12	96	12	18	2026-08-21 13:12:00-07	2026-08-21 15:15:00-07	2026-08-21 13:19:00-07	2026-08-21 15:15:00-07	On Time
+3457	4457	2026-08-22	1	97	19	26	2026-08-22 13:29:00-07	2026-08-22 15:45:00-07	2026-08-22 13:37:00-07	2026-08-22 15:46:00-07	On Time
+3458	4458	2026-08-23	2	98	26	4	2026-08-23 13:46:00-07	2026-08-23 16:15:00-07	2026-08-23 13:55:00-07	2026-08-23 16:17:00-07	On Time
+3459	4459	2026-08-24	3	99	3	12	2026-08-24 14:03:00-07	2026-08-24 16:45:00-07	2026-08-24 14:13:00-07	2026-08-24 16:48:00-07	On Time
+3460	4460	2026-08-25	4	100	10	20	2026-08-25 14:20:00-07	2026-08-25 17:15:00-07	2026-08-25 14:31:00-07	2026-08-25 17:19:00-07	On Time
+3461	4461	2026-08-26	5	101	17	28	2026-08-26 14:37:00-07	2026-08-26 17:45:00-07	2026-08-26 14:49:00-07	2026-08-26 17:50:00-07	On Time
+3462	4462	2026-08-27	6	102	24	6	2026-08-27 14:54:00-07	2026-08-27 18:15:00-07	2026-08-27 15:07:00-07	2026-08-27 18:21:00-07	On Time
+3463	4463	2026-08-28	7	103	1	14	2026-08-28 15:11:00-07	2026-08-28 18:45:00-07	2026-08-28 15:25:00-07	2026-08-28 18:52:00-07	On Time
+3464	4464	2026-08-29	8	104	8	22	2026-08-29 15:28:00-07	2026-08-29 19:15:00-07	2026-08-29 15:43:00-07	2026-08-29 19:23:00-07	On Time
+3465	4465	2026-08-30	9	105	15	30	2026-08-30 15:45:00-07	2026-08-30 19:45:00-07	2026-08-30 15:40:00-07	2026-08-30 19:54:00-07	On Time
+3466	4466	2026-08-31	10	106	22	8	2026-08-31 16:02:00-07	2026-08-31 20:15:00-07	2026-08-31 15:58:00-07	2026-08-31 20:25:00-07	On Time
+3467	4467	2026-09-01	11	107	29	16	2026-09-01 16:19:00-07	2026-09-01 20:45:00-07	2026-09-01 16:16:00-07	2026-09-01 20:56:00-07	On Time
+3468	4468	2026-09-02	12	108	6	24	2026-09-02 16:36:00-07	2026-09-02 21:15:00-07	2026-09-02 16:34:00-07	2026-09-02 21:27:00-07	On Time
+3469	4469	2026-09-03	1	109	13	2	2026-09-03 16:53:00-07	2026-09-03 21:45:00-07	2026-09-03 16:52:00-07	2026-09-03 21:58:00-07	On Time
+3470	4470	2026-09-04	2	110	20	10	2026-09-04 17:10:00-07	2026-09-04 22:15:00-07	2026-09-04 17:10:00-07	2026-09-04 22:29:00-07	On Time
+3471	4471	2026-09-05	3	111	27	18	2026-09-05 17:27:00-07	2026-09-05 18:45:00-07	2026-09-05 17:28:00-07	2026-09-05 19:00:00-07	On Time
+3472	4472	2026-09-06	4	112	4	26	2026-09-06 17:44:00-07	2026-09-06 19:15:00-07	2026-09-06 17:46:00-07	2026-09-06 19:00:00-07	On Time
+3473	4473	2026-09-07	5	113	11	4	2026-09-07 18:01:00-07	2026-09-07 19:45:00-07	2026-09-07 18:04:00-07	2026-09-07 19:31:00-07	On Time
+3474	4474	2026-09-08	6	114	18	12	2026-09-08 18:18:00-07	2026-09-08 20:15:00-07	2026-09-08 18:22:00-07	2026-09-08 20:02:00-07	On Time
+3475	4475	2026-09-09	7	115	25	20	2026-09-09 18:35:00-07	2026-09-09 20:45:00-07	\N	\N	Cancelled
+3476	4476	2026-09-10	8	116	2	28	2026-09-10 18:52:00-07	2026-09-10 21:15:00-07	2026-09-10 18:58:00-07	2026-09-10 21:04:00-07	On Time
+3477	4477	2026-09-11	9	117	9	6	2026-09-11 19:09:00-07	2026-09-11 21:45:00-07	2026-09-11 19:16:00-07	2026-09-11 21:35:00-07	On Time
+3478	4478	2026-09-12	10	118	16	14	2026-09-12 19:26:00-07	2026-09-12 22:15:00-07	2026-09-12 19:34:00-07	2026-09-12 22:06:00-07	On Time
+3479	4479	2026-09-13	11	119	23	22	2026-09-13 19:43:00-07	2026-09-13 22:45:00-07	2026-09-13 19:52:00-07	2026-09-13 22:37:00-07	On Time
+3480	4480	2026-09-14	12	120	30	1	2026-09-14 20:00:00-07	2026-09-14 23:15:00-07	2026-09-14 20:10:00-07	2026-09-14 23:08:00-07	On Time
+3481	4481	2026-09-15	1	121	7	9	2026-09-15 20:17:00-07	2026-09-15 23:45:00-07	2026-09-15 20:28:00-07	2026-09-15 23:39:00-07	On Time
+3482	4482	2026-09-16	2	122	14	17	2026-09-16 20:34:00-07	2026-09-17 00:15:00-07	2026-09-16 20:46:00-07	2026-09-17 00:10:00-07	On Time
+3483	4483	2026-09-17	3	123	21	25	2026-09-17 20:51:00-07	2026-09-18 00:45:00-07	2026-09-17 21:04:00-07	2026-09-18 00:41:00-07	On Time
+3484	4484	2026-09-18	4	124	28	3	2026-09-18 21:08:00-07	2026-09-19 01:15:00-07	2026-09-18 21:22:00-07	2026-09-19 01:12:00-07	On Time
+3485	4485	2026-09-19	5	125	5	11	2026-09-19 21:25:00-07	2026-09-20 01:45:00-07	2026-09-19 21:40:00-07	2026-09-20 01:43:00-07	On Time
+3486	4486	2026-09-20	6	126	12	19	2026-09-20 21:42:00-07	2026-09-21 02:15:00-07	2026-09-20 21:37:00-07	2026-09-21 02:14:00-07	On Time
+3487	4487	2026-09-21	7	127	19	27	2026-09-21 21:59:00-07	2026-09-22 02:45:00-07	2026-09-21 21:55:00-07	2026-09-22 02:45:00-07	On Time
+3488	4488	2026-09-22	8	128	26	5	2026-09-22 22:16:00-07	2026-09-23 03:15:00-07	2026-09-22 22:13:00-07	2026-09-23 03:16:00-07	On Time
+3489	4489	2026-09-23	9	129	3	13	2026-09-23 22:33:00-07	2026-09-24 03:45:00-07	2026-09-23 22:31:00-07	2026-09-24 03:47:00-07	On Time
+3490	4490	2026-09-24	10	130	10	21	2026-09-24 22:50:00-07	2026-09-25 00:15:00-07	2026-09-24 22:49:00-07	2026-09-25 00:18:00-07	On Time
+3491	4491	2026-09-25	11	131	17	29	2026-09-25 23:07:00-07	2026-09-26 00:45:00-07	2026-09-25 23:07:00-07	2026-09-26 00:49:00-07	On Time
+3492	4492	2026-09-26	12	132	24	7	2026-09-26 23:24:00-07	2026-09-27 01:15:00-07	2026-09-26 23:25:00-07	2026-09-27 01:20:00-07	On Time
+3493	4493	2026-09-27	1	133	1	15	2026-09-27 23:41:00-07	2026-09-28 01:45:00-07	2026-09-27 23:43:00-07	2026-09-28 01:51:00-07	On Time
+3494	4494	2026-09-28	2	134	8	23	2026-09-28 23:58:00-07	2026-09-29 02:15:00-07	2026-09-29 00:01:00-07	2026-09-29 02:22:00-07	On Time
+3495	4495	2026-09-29	3	135	15	1	2026-09-29 06:15:00-07	2026-09-29 08:45:00-07	2026-09-29 06:19:00-07	2026-09-29 08:53:00-07	On Time
+3496	4496	2026-09-30	4	136	22	9	2026-09-30 06:32:00-07	2026-09-30 09:15:00-07	2026-09-30 06:37:00-07	2026-09-30 09:24:00-07	On Time
+3497	4497	2026-07-01	5	137	29	17	2026-07-01 06:49:00-07	2026-07-01 09:45:00-07	2026-07-01 06:55:00-07	2026-07-01 09:55:00-07	On Time
+3498	4498	2026-07-02	6	138	6	25	2026-07-02 07:06:00-07	2026-07-02 10:15:00-07	2026-07-02 07:13:00-07	2026-07-02 10:26:00-07	On Time
+3499	4499	2026-07-03	7	139	13	3	2026-07-03 07:23:00-07	2026-07-03 10:45:00-07	2026-07-03 07:31:00-07	2026-07-03 10:57:00-07	On Time
+3500	4500	2026-07-04	8	140	20	11	2026-07-04 07:40:00-07	2026-07-04 11:15:00-07	\N	\N	Cancelled
+3501	4501	2026-07-05	9	141	27	19	2026-07-05 07:57:00-07	2026-07-05 11:45:00-07	2026-07-05 08:07:00-07	2026-07-05 11:59:00-07	On Time
+3502	4502	2026-07-06	10	142	4	27	2026-07-06 08:14:00-07	2026-07-06 12:15:00-07	2026-07-06 08:25:00-07	2026-07-06 12:30:00-07	On Time
+3503	4503	2026-07-07	11	143	11	5	2026-07-07 08:31:00-07	2026-07-07 12:45:00-07	2026-07-07 08:43:00-07	2026-07-07 12:30:00-07	On Time
+3504	4504	2026-07-08	12	144	18	13	2026-07-08 08:48:00-07	2026-07-08 13:15:00-07	2026-07-08 09:01:00-07	2026-07-08 13:01:00-07	On Time
+3505	4505	2026-07-09	1	145	25	21	2026-07-09 09:05:00-07	2026-07-09 13:45:00-07	2026-07-09 09:19:00-07	2026-07-09 13:32:00-07	On Time
+3506	4506	2026-07-10	2	146	2	29	2026-07-10 09:22:00-07	2026-07-10 14:15:00-07	2026-07-10 09:37:00-07	2026-07-10 14:03:00-07	On Time
+3507	4507	2026-07-11	3	147	9	7	2026-07-11 09:39:00-07	2026-07-11 14:45:00-07	2026-07-11 09:34:00-07	2026-07-11 14:34:00-07	On Time
+3508	4508	2026-07-12	4	148	16	15	2026-07-12 09:56:00-07	2026-07-12 11:15:00-07	2026-07-12 09:52:00-07	2026-07-12 11:05:00-07	On Time
+3509	4509	2026-07-13	5	149	23	24	2026-07-13 10:13:00-07	2026-07-13 11:45:00-07	2026-07-13 10:10:00-07	2026-07-13 11:36:00-07	On Time
+3510	4510	2026-07-14	6	150	30	2	2026-07-14 10:30:00-07	2026-07-14 12:15:00-07	2026-07-14 10:28:00-07	2026-07-14 12:07:00-07	On Time
+3511	4511	2026-07-15	7	151	7	10	2026-07-15 10:47:00-07	2026-07-15 12:45:00-07	2026-07-15 10:46:00-07	2026-07-15 12:38:00-07	On Time
+3512	4512	2026-07-16	8	152	14	18	2026-07-16 11:04:00-07	2026-07-16 13:15:00-07	2026-07-16 11:04:00-07	2026-07-16 13:09:00-07	On Time
+3513	4513	2026-07-17	9	153	21	26	2026-07-17 11:21:00-07	2026-07-17 13:45:00-07	2026-07-17 11:22:00-07	2026-07-17 13:40:00-07	On Time
+3514	4514	2026-07-18	10	154	28	4	2026-07-18 11:38:00-07	2026-07-18 14:15:00-07	2026-07-18 11:40:00-07	2026-07-18 14:11:00-07	On Time
+3515	4515	2026-07-19	11	155	5	12	2026-07-19 11:55:00-07	2026-07-19 14:45:00-07	2026-07-19 11:58:00-07	2026-07-19 14:42:00-07	On Time
+3516	4516	2026-07-20	12	156	12	20	2026-07-20 12:12:00-07	2026-07-20 15:15:00-07	2026-07-20 12:16:00-07	2026-07-20 15:13:00-07	On Time
+3517	4517	2026-07-21	1	157	19	28	2026-07-21 12:29:00-07	2026-07-21 15:45:00-07	2026-07-21 12:34:00-07	2026-07-21 15:44:00-07	On Time
+3518	4518	2026-07-22	2	158	26	6	2026-07-22 12:46:00-07	2026-07-22 16:15:00-07	2026-07-22 12:52:00-07	2026-07-22 16:15:00-07	On Time
+3519	4519	2026-07-23	3	159	3	14	2026-07-23 13:03:00-07	2026-07-23 16:45:00-07	2026-07-23 13:10:00-07	2026-07-23 16:46:00-07	On Time
+3520	4520	2026-07-24	4	160	10	22	2026-07-24 13:20:00-07	2026-07-24 17:15:00-07	2026-07-24 13:28:00-07	2026-07-24 17:17:00-07	On Time
+3521	4521	2026-07-25	5	161	17	30	2026-07-25 13:37:00-07	2026-07-25 17:45:00-07	2026-07-25 13:46:00-07	2026-07-25 17:48:00-07	On Time
+3522	4522	2026-07-26	6	162	24	8	2026-07-26 13:54:00-07	2026-07-26 18:15:00-07	2026-07-26 14:04:00-07	2026-07-26 18:19:00-07	On Time
+3523	4523	2026-07-27	7	163	1	16	2026-07-27 14:11:00-07	2026-07-27 18:45:00-07	2026-07-27 14:22:00-07	2026-07-27 18:50:00-07	On Time
+3524	4524	2026-07-28	8	164	8	24	2026-07-28 14:28:00-07	2026-07-28 19:15:00-07	2026-07-28 14:40:00-07	2026-07-28 19:21:00-07	On Time
+3525	4525	2026-07-29	9	165	15	2	2026-07-29 14:45:00-07	2026-07-29 19:45:00-07	\N	\N	Cancelled
+3526	4526	2026-07-30	10	166	22	10	2026-07-30 15:02:00-07	2026-07-30 20:15:00-07	2026-07-30 15:16:00-07	2026-07-30 20:23:00-07	On Time
+3527	4527	2026-07-31	11	167	29	18	2026-07-31 15:19:00-07	2026-07-31 16:45:00-07	2026-07-31 15:34:00-07	2026-07-31 16:54:00-07	On Time
+3528	4528	2026-08-01	12	168	6	26	2026-08-01 15:36:00-07	2026-08-01 17:15:00-07	2026-08-01 15:31:00-07	2026-08-01 17:25:00-07	On Time
+3529	4529	2026-08-02	1	169	13	4	2026-08-02 15:53:00-07	2026-08-02 17:45:00-07	2026-08-02 15:49:00-07	2026-08-02 17:56:00-07	On Time
+3530	4530	2026-08-03	2	170	20	12	2026-08-03 16:10:00-07	2026-08-03 18:15:00-07	2026-08-03 16:07:00-07	2026-08-03 18:27:00-07	On Time
+3531	4531	2026-08-04	3	171	27	20	2026-08-04 16:27:00-07	2026-08-04 18:45:00-07	2026-08-04 16:25:00-07	2026-08-04 18:58:00-07	On Time
+3532	4532	2026-08-05	4	172	4	28	2026-08-05 16:44:00-07	2026-08-05 19:15:00-07	2026-08-05 16:43:00-07	2026-08-05 19:29:00-07	On Time
+3533	4533	2026-08-06	5	173	11	6	2026-08-06 17:01:00-07	2026-08-06 19:45:00-07	2026-08-06 17:01:00-07	2026-08-06 20:00:00-07	On Time
+3534	4534	2026-08-07	6	174	18	14	2026-08-07 17:18:00-07	2026-08-07 20:15:00-07	2026-08-07 17:19:00-07	2026-08-07 20:00:00-07	On Time
+3535	4535	2026-08-08	7	175	25	22	2026-08-08 17:35:00-07	2026-08-08 20:45:00-07	2026-08-08 17:37:00-07	2026-08-08 20:31:00-07	On Time
+3536	4536	2026-08-09	8	176	2	30	2026-08-09 17:52:00-07	2026-08-09 21:15:00-07	2026-08-09 17:55:00-07	2026-08-09 21:02:00-07	On Time
+3537	4537	2026-08-10	9	177	9	8	2026-08-10 18:09:00-07	2026-08-10 21:45:00-07	2026-08-10 18:13:00-07	2026-08-10 21:33:00-07	On Time
+3538	4538	2026-08-11	10	178	16	17	2026-08-11 18:26:00-07	2026-08-11 22:15:00-07	2026-08-11 18:31:00-07	2026-08-11 22:04:00-07	On Time
+3539	4539	2026-08-12	11	179	23	25	2026-08-12 18:43:00-07	2026-08-12 22:45:00-07	2026-08-12 18:49:00-07	2026-08-12 22:35:00-07	On Time
+3540	4540	2026-08-13	12	180	30	3	2026-08-13 19:00:00-07	2026-08-13 23:15:00-07	2026-08-13 19:07:00-07	2026-08-13 23:06:00-07	On Time
+3541	4541	2026-08-14	1	181	7	11	2026-08-14 19:17:00-07	2026-08-14 23:45:00-07	2026-08-14 19:25:00-07	2026-08-14 23:37:00-07	On Time
+3542	4542	2026-08-15	2	182	14	19	2026-08-15 19:34:00-07	2026-08-16 00:15:00-07	2026-08-15 19:43:00-07	2026-08-16 00:08:00-07	On Time
+3543	4543	2026-08-16	3	183	21	27	2026-08-16 19:51:00-07	2026-08-17 00:45:00-07	2026-08-16 20:01:00-07	2026-08-17 00:39:00-07	On Time
+3544	4544	2026-08-17	4	184	28	5	2026-08-17 20:08:00-07	2026-08-18 01:15:00-07	2026-08-17 20:19:00-07	2026-08-18 01:10:00-07	On Time
+3545	4545	2026-08-18	5	185	5	13	2026-08-18 20:25:00-07	2026-08-18 21:45:00-07	2026-08-18 20:37:00-07	2026-08-18 21:41:00-07	On Time
+3546	4546	2026-08-19	6	186	12	21	2026-08-19 20:42:00-07	2026-08-19 22:15:00-07	2026-08-19 20:55:00-07	2026-08-19 22:12:00-07	On Time
+3547	4547	2026-08-20	7	187	19	29	2026-08-20 20:59:00-07	2026-08-20 22:45:00-07	2026-08-20 21:13:00-07	2026-08-20 22:43:00-07	On Time
+3548	4548	2026-08-21	8	188	26	7	2026-08-21 21:16:00-07	2026-08-21 23:15:00-07	2026-08-21 21:31:00-07	2026-08-21 23:14:00-07	On Time
+3549	4549	2026-08-22	9	189	3	15	2026-08-22 21:33:00-07	2026-08-22 23:45:00-07	2026-08-22 21:28:00-07	2026-08-22 23:45:00-07	On Time
+3550	4550	2026-08-23	10	190	10	23	2026-08-23 21:50:00-07	2026-08-24 00:15:00-07	\N	\N	Cancelled
+3551	4551	2026-08-24	11	191	17	1	2026-08-24 22:07:00-07	2026-08-25 00:45:00-07	2026-08-24 22:04:00-07	2026-08-25 00:47:00-07	On Time
+3552	4552	2026-08-25	12	192	24	9	2026-08-25 22:24:00-07	2026-08-26 01:15:00-07	2026-08-25 22:22:00-07	2026-08-26 01:18:00-07	On Time
+3553	4553	2026-08-26	1	193	1	17	2026-08-26 22:41:00-07	2026-08-27 01:45:00-07	2026-08-26 22:40:00-07	2026-08-27 01:49:00-07	On Time
+3554	4554	2026-08-27	2	194	8	25	2026-08-27 22:58:00-07	2026-08-28 02:15:00-07	2026-08-27 22:58:00-07	2026-08-28 02:20:00-07	On Time
+3555	4555	2026-08-28	3	195	15	3	2026-08-28 23:15:00-07	2026-08-29 02:45:00-07	2026-08-28 23:16:00-07	2026-08-29 02:51:00-07	On Time
+3556	4556	2026-08-29	4	196	22	11	2026-08-29 23:32:00-07	2026-08-30 03:15:00-07	2026-08-29 23:34:00-07	2026-08-30 03:22:00-07	On Time
+3557	4557	2026-08-30	5	197	29	19	2026-08-30 23:49:00-07	2026-08-31 03:45:00-07	2026-08-30 23:52:00-07	2026-08-31 03:53:00-07	On Time
+3558	4558	2026-08-31	6	198	6	27	2026-08-31 06:06:00-07	2026-08-31 10:15:00-07	2026-08-31 06:10:00-07	2026-08-31 10:24:00-07	On Time
+3559	4559	2026-09-01	7	199	13	5	2026-09-01 06:23:00-07	2026-09-01 10:45:00-07	2026-09-01 06:28:00-07	2026-09-01 10:55:00-07	On Time
+3560	4560	2026-09-02	8	200	20	13	2026-09-02 06:40:00-07	2026-09-02 11:15:00-07	2026-09-02 06:46:00-07	2026-09-02 11:26:00-07	On Time
+3561	4561	2026-09-03	9	201	27	21	2026-09-03 06:57:00-07	2026-09-03 11:45:00-07	2026-09-03 07:04:00-07	2026-09-03 11:57:00-07	On Time
+3562	4562	2026-09-04	10	202	4	29	2026-09-04 07:14:00-07	2026-09-04 12:15:00-07	2026-09-04 07:22:00-07	2026-09-04 12:28:00-07	On Time
+3563	4563	2026-09-05	11	203	11	7	2026-09-05 07:31:00-07	2026-09-05 12:45:00-07	2026-09-05 07:40:00-07	2026-09-05 12:59:00-07	On Time
+3564	4564	2026-09-06	12	204	18	15	2026-09-06 07:48:00-07	2026-09-06 09:15:00-07	2026-09-06 07:58:00-07	2026-09-06 09:30:00-07	On Time
+3565	4565	2026-09-07	1	205	25	23	2026-09-07 08:05:00-07	2026-09-07 09:45:00-07	2026-09-07 08:16:00-07	2026-09-07 09:30:00-07	On Time
+3566	4566	2026-09-08	2	206	2	1	2026-09-08 08:22:00-07	2026-09-08 10:15:00-07	2026-09-08 08:34:00-07	2026-09-08 10:01:00-07	On Time
+3567	4567	2026-09-09	3	207	9	10	2026-09-09 08:39:00-07	2026-09-09 10:45:00-07	2026-09-09 08:52:00-07	2026-09-09 10:32:00-07	On Time
+3568	4568	2026-09-10	4	208	16	18	2026-09-10 08:56:00-07	2026-09-10 11:15:00-07	2026-09-10 09:10:00-07	2026-09-10 11:03:00-07	On Time
+3569	4569	2026-09-11	5	209	23	26	2026-09-11 09:13:00-07	2026-09-11 11:45:00-07	2026-09-11 09:28:00-07	2026-09-11 11:34:00-07	On Time
+3570	4570	2026-09-12	6	210	30	4	2026-09-12 09:30:00-07	2026-09-12 12:15:00-07	2026-09-12 09:25:00-07	2026-09-12 12:05:00-07	On Time
+3571	4571	2026-09-13	7	211	7	12	2026-09-13 09:47:00-07	2026-09-13 12:45:00-07	2026-09-13 09:43:00-07	2026-09-13 12:36:00-07	On Time
+3572	4572	2026-09-14	8	212	14	20	2026-09-14 10:04:00-07	2026-09-14 13:15:00-07	2026-09-14 10:01:00-07	2026-09-14 13:07:00-07	On Time
+3573	4573	2026-09-15	9	213	21	28	2026-09-15 10:21:00-07	2026-09-15 13:45:00-07	2026-09-15 10:19:00-07	2026-09-15 13:38:00-07	On Time
+3574	4574	2026-09-16	10	214	28	6	2026-09-16 10:38:00-07	2026-09-16 14:15:00-07	2026-09-16 10:37:00-07	2026-09-16 14:09:00-07	On Time
+3575	4575	2026-09-17	11	215	5	14	2026-09-17 10:55:00-07	2026-09-17 14:45:00-07	\N	\N	Cancelled
+3576	4576	2026-09-18	12	216	12	22	2026-09-18 11:12:00-07	2026-09-18 15:15:00-07	2026-09-18 11:13:00-07	2026-09-18 15:11:00-07	On Time
+3577	4577	2026-09-19	1	217	19	30	2026-09-19 11:29:00-07	2026-09-19 15:45:00-07	2026-09-19 11:31:00-07	2026-09-19 15:42:00-07	On Time
+3578	4578	2026-09-20	2	218	26	8	2026-09-20 11:46:00-07	2026-09-20 16:15:00-07	2026-09-20 11:49:00-07	2026-09-20 16:13:00-07	On Time
+3579	4579	2026-09-21	3	219	3	16	2026-09-21 12:03:00-07	2026-09-21 16:45:00-07	2026-09-21 12:07:00-07	2026-09-21 16:44:00-07	On Time
+3580	4580	2026-09-22	4	220	10	24	2026-09-22 12:20:00-07	2026-09-22 17:15:00-07	2026-09-22 12:25:00-07	2026-09-22 17:15:00-07	On Time
+3581	4581	2026-09-23	5	221	17	2	2026-09-23 12:37:00-07	2026-09-23 17:45:00-07	2026-09-23 12:43:00-07	2026-09-23 17:46:00-07	On Time
+3582	4582	2026-09-24	6	222	24	10	2026-09-24 12:54:00-07	2026-09-24 14:15:00-07	2026-09-24 13:01:00-07	2026-09-24 14:17:00-07	On Time
+3583	4583	2026-09-25	7	223	1	18	2026-09-25 13:11:00-07	2026-09-25 14:45:00-07	2026-09-25 13:19:00-07	2026-09-25 14:48:00-07	On Time
+3584	4584	2026-09-26	8	224	8	26	2026-09-26 13:28:00-07	2026-09-26 15:15:00-07	2026-09-26 13:37:00-07	2026-09-26 15:19:00-07	On Time
+3585	4585	2026-09-27	9	225	15	4	2026-09-27 13:45:00-07	2026-09-27 15:45:00-07	2026-09-27 13:55:00-07	2026-09-27 15:50:00-07	On Time
+3586	4586	2026-09-28	10	226	22	12	2026-09-28 14:02:00-07	2026-09-28 16:15:00-07	2026-09-28 14:13:00-07	2026-09-28 16:21:00-07	On Time
+3587	4587	2026-09-29	11	227	29	20	2026-09-29 14:19:00-07	2026-09-29 16:45:00-07	2026-09-29 14:31:00-07	2026-09-29 16:52:00-07	On Time
+3588	4588	2026-09-30	12	228	6	28	2026-09-30 14:36:00-07	2026-09-30 17:15:00-07	2026-09-30 14:49:00-07	2026-09-30 17:23:00-07	On Time
+3589	4589	2026-07-01	1	229	13	6	2026-07-01 14:53:00-07	2026-07-01 17:45:00-07	2026-07-01 15:07:00-07	2026-07-01 17:54:00-07	On Time
+3590	4590	2026-07-02	2	230	20	14	2026-07-02 15:10:00-07	2026-07-02 18:15:00-07	2026-07-02 15:25:00-07	2026-07-02 18:25:00-07	On Time
+3591	4591	2026-07-03	3	231	27	22	2026-07-03 15:27:00-07	2026-07-03 18:45:00-07	2026-07-03 15:22:00-07	2026-07-03 18:56:00-07	On Time
+3592	4592	2026-07-04	4	232	4	30	2026-07-04 15:44:00-07	2026-07-04 19:15:00-07	2026-07-04 15:40:00-07	2026-07-04 19:27:00-07	On Time
+3593	4593	2026-07-05	5	233	11	8	2026-07-05 16:01:00-07	2026-07-05 19:45:00-07	2026-07-05 15:58:00-07	2026-07-05 19:58:00-07	On Time
+3594	4594	2026-07-06	6	234	18	16	2026-07-06 16:18:00-07	2026-07-06 20:15:00-07	2026-07-06 16:16:00-07	2026-07-06 20:29:00-07	On Time
+3595	4595	2026-07-07	7	235	25	24	2026-07-07 16:35:00-07	2026-07-07 20:45:00-07	2026-07-07 16:34:00-07	2026-07-07 21:00:00-07	On Time
+3596	4596	2026-07-08	8	236	2	3	2026-07-08 16:52:00-07	2026-07-08 21:15:00-07	2026-07-08 16:52:00-07	2026-07-08 21:00:00-07	On Time
+3597	4597	2026-07-09	9	237	9	11	2026-07-09 17:09:00-07	2026-07-09 21:45:00-07	2026-07-09 17:10:00-07	2026-07-09 21:31:00-07	On Time
+3598	4598	2026-07-10	10	238	16	19	2026-07-10 17:26:00-07	2026-07-10 22:15:00-07	2026-07-10 17:28:00-07	2026-07-10 22:02:00-07	On Time
+3599	4599	2026-07-11	11	239	23	27	2026-07-11 17:43:00-07	2026-07-11 22:45:00-07	2026-07-11 17:46:00-07	2026-07-11 22:33:00-07	On Time
+3600	4600	2026-07-12	12	240	30	5	2026-07-12 18:00:00-07	2026-07-12 19:15:00-07	\N	\N	Cancelled
+3601	4601	2026-07-13	1	1	7	13	2026-07-13 18:17:00-07	2026-07-13 19:45:00-07	2026-07-13 18:22:00-07	2026-07-13 19:35:00-07	On Time
+3602	4602	2026-07-14	2	2	14	21	2026-07-14 18:34:00-07	2026-07-14 20:15:00-07	2026-07-14 18:40:00-07	2026-07-14 20:06:00-07	On Time
+3603	4603	2026-07-15	3	3	21	29	2026-07-15 18:51:00-07	2026-07-15 20:45:00-07	2026-07-15 18:58:00-07	2026-07-15 20:37:00-07	On Time
+3604	4604	2026-07-16	4	4	28	7	2026-07-16 19:08:00-07	2026-07-16 21:15:00-07	2026-07-16 19:16:00-07	2026-07-16 21:08:00-07	On Time
+3605	4605	2026-07-17	5	5	5	15	2026-07-17 19:25:00-07	2026-07-17 21:45:00-07	2026-07-17 19:34:00-07	2026-07-17 21:39:00-07	On Time
+3606	4606	2026-07-18	6	6	12	23	2026-07-18 19:42:00-07	2026-07-18 22:15:00-07	2026-07-18 19:52:00-07	2026-07-18 22:10:00-07	On Time
+3607	4607	2026-07-19	7	7	19	1	2026-07-19 19:59:00-07	2026-07-19 22:45:00-07	2026-07-19 20:10:00-07	2026-07-19 22:41:00-07	On Time
+3608	4608	2026-07-20	8	8	26	9	2026-07-20 20:16:00-07	2026-07-20 23:15:00-07	2026-07-20 20:28:00-07	2026-07-20 23:12:00-07	On Time
+3609	4609	2026-07-21	9	9	3	17	2026-07-21 20:33:00-07	2026-07-21 23:45:00-07	2026-07-21 20:46:00-07	2026-07-21 23:43:00-07	On Time
+3610	4610	2026-07-22	10	10	10	25	2026-07-22 20:50:00-07	2026-07-23 00:15:00-07	2026-07-22 21:04:00-07	2026-07-23 00:14:00-07	On Time
+3611	4611	2026-07-23	11	11	17	3	2026-07-23 21:07:00-07	2026-07-24 00:45:00-07	2026-07-23 21:22:00-07	2026-07-24 00:45:00-07	On Time
+3612	4612	2026-07-24	12	12	24	11	2026-07-24 21:24:00-07	2026-07-25 01:15:00-07	2026-07-24 21:19:00-07	2026-07-25 01:16:00-07	On Time
+3613	4613	2026-07-25	1	13	1	19	2026-07-25 21:41:00-07	2026-07-26 01:45:00-07	2026-07-25 21:37:00-07	2026-07-26 01:47:00-07	On Time
+3614	4614	2026-07-26	2	14	8	27	2026-07-26 21:58:00-07	2026-07-27 02:15:00-07	2026-07-26 21:55:00-07	2026-07-27 02:18:00-07	On Time
+3615	4615	2026-07-27	3	15	15	5	2026-07-27 22:15:00-07	2026-07-28 02:45:00-07	2026-07-27 22:13:00-07	2026-07-28 02:49:00-07	On Time
+3616	4616	2026-07-28	4	16	22	13	2026-07-28 22:32:00-07	2026-07-29 03:15:00-07	2026-07-28 22:31:00-07	2026-07-29 03:20:00-07	On Time
+3617	4617	2026-07-29	5	17	29	21	2026-07-29 22:49:00-07	2026-07-30 03:45:00-07	2026-07-29 22:49:00-07	2026-07-30 03:51:00-07	On Time
+3618	4618	2026-07-30	6	18	6	29	2026-07-30 23:06:00-07	2026-07-31 04:15:00-07	2026-07-30 23:07:00-07	2026-07-31 04:22:00-07	On Time
+3619	4619	2026-07-31	7	19	13	7	2026-07-31 23:23:00-07	2026-08-01 00:45:00-07	2026-07-31 23:25:00-07	2026-08-01 00:53:00-07	On Time
+3620	4620	2026-08-01	8	20	20	15	2026-08-01 23:40:00-07	2026-08-02 01:15:00-07	2026-08-01 23:43:00-07	2026-08-02 01:24:00-07	On Time
+3621	4621	2026-08-02	9	21	27	23	2026-08-02 23:57:00-07	2026-08-03 01:45:00-07	2026-08-03 00:01:00-07	2026-08-03 01:55:00-07	On Time
+3622	4622	2026-08-03	10	22	4	1	2026-08-03 06:14:00-07	2026-08-03 08:15:00-07	2026-08-03 06:19:00-07	2026-08-03 08:26:00-07	On Time
+3623	4623	2026-08-04	11	23	11	9	2026-08-04 06:31:00-07	2026-08-04 08:45:00-07	2026-08-04 06:37:00-07	2026-08-04 08:57:00-07	On Time
+3624	4624	2026-08-05	12	24	18	17	2026-08-05 06:48:00-07	2026-08-05 09:15:00-07	2026-08-05 06:55:00-07	2026-08-05 09:28:00-07	On Time
+3625	4625	2026-08-06	1	25	25	26	2026-08-06 07:05:00-07	2026-08-06 09:45:00-07	\N	\N	Cancelled
+3626	4626	2026-08-07	2	26	2	4	2026-08-07 07:22:00-07	2026-08-07 10:15:00-07	2026-08-07 07:31:00-07	2026-08-07 10:30:00-07	On Time
+3627	4627	2026-08-08	3	27	9	12	2026-08-08 07:39:00-07	2026-08-08 10:45:00-07	2026-08-08 07:49:00-07	2026-08-08 10:30:00-07	On Time
+3628	4628	2026-08-09	4	28	16	20	2026-08-09 07:56:00-07	2026-08-09 11:15:00-07	2026-08-09 08:07:00-07	2026-08-09 11:01:00-07	On Time
+3629	4629	2026-08-10	5	29	23	28	2026-08-10 08:13:00-07	2026-08-10 11:45:00-07	2026-08-10 08:25:00-07	2026-08-10 11:32:00-07	On Time
+3630	4630	2026-08-11	6	30	30	6	2026-08-11 08:30:00-07	2026-08-11 12:15:00-07	2026-08-11 08:43:00-07	2026-08-11 12:03:00-07	On Time
+3631	4631	2026-08-12	7	31	7	14	2026-08-12 08:47:00-07	2026-08-12 12:45:00-07	2026-08-12 09:01:00-07	2026-08-12 12:34:00-07	On Time
+3632	4632	2026-08-13	8	32	14	22	2026-08-13 09:04:00-07	2026-08-13 13:15:00-07	2026-08-13 09:19:00-07	2026-08-13 13:05:00-07	On Time
+3633	4633	2026-08-14	9	33	21	30	2026-08-14 09:21:00-07	2026-08-14 13:45:00-07	2026-08-14 09:16:00-07	2026-08-14 13:36:00-07	On Time
+3634	4634	2026-08-15	10	34	28	8	2026-08-15 09:38:00-07	2026-08-15 14:15:00-07	2026-08-15 09:34:00-07	2026-08-15 14:07:00-07	On Time
+3635	4635	2026-08-16	11	35	5	16	2026-08-16 09:55:00-07	2026-08-16 14:45:00-07	2026-08-16 09:52:00-07	2026-08-16 14:38:00-07	On Time
+3636	4636	2026-08-17	12	36	12	24	2026-08-17 10:12:00-07	2026-08-17 15:15:00-07	2026-08-17 10:10:00-07	2026-08-17 15:09:00-07	On Time
+3637	4637	2026-08-18	1	37	19	2	2026-08-18 10:29:00-07	2026-08-18 11:45:00-07	2026-08-18 10:28:00-07	2026-08-18 11:40:00-07	On Time
+3638	4638	2026-08-19	2	38	26	10	2026-08-19 10:46:00-07	2026-08-19 12:15:00-07	2026-08-19 10:46:00-07	2026-08-19 12:11:00-07	On Time
+3639	4639	2026-08-20	3	39	3	18	2026-08-20 11:03:00-07	2026-08-20 12:45:00-07	2026-08-20 11:04:00-07	2026-08-20 12:42:00-07	On Time
+3640	4640	2026-08-21	4	40	10	26	2026-08-21 11:20:00-07	2026-08-21 13:15:00-07	2026-08-21 11:22:00-07	2026-08-21 13:13:00-07	On Time
+3641	4641	2026-08-22	5	41	17	4	2026-08-22 11:37:00-07	2026-08-22 13:45:00-07	2026-08-22 11:40:00-07	2026-08-22 13:44:00-07	On Time
+3642	4642	2026-08-23	6	42	24	12	2026-08-23 11:54:00-07	2026-08-23 14:15:00-07	2026-08-23 11:58:00-07	2026-08-23 14:15:00-07	On Time
+3643	4643	2026-08-24	7	43	1	20	2026-08-24 12:11:00-07	2026-08-24 14:45:00-07	2026-08-24 12:16:00-07	2026-08-24 14:46:00-07	On Time
+3644	4644	2026-08-25	8	44	8	28	2026-08-25 12:28:00-07	2026-08-25 15:15:00-07	2026-08-25 12:34:00-07	2026-08-25 15:17:00-07	On Time
+3645	4645	2026-08-26	9	45	15	6	2026-08-26 12:45:00-07	2026-08-26 15:45:00-07	2026-08-26 12:52:00-07	2026-08-26 15:48:00-07	On Time
+3646	4646	2026-08-27	10	46	22	14	2026-08-27 13:02:00-07	2026-08-27 16:15:00-07	2026-08-27 13:10:00-07	2026-08-27 16:19:00-07	On Time
+3647	4647	2026-08-28	11	47	29	22	2026-08-28 13:19:00-07	2026-08-28 16:45:00-07	2026-08-28 13:28:00-07	2026-08-28 16:50:00-07	On Time
+3648	4648	2026-08-29	12	48	6	30	2026-08-29 13:36:00-07	2026-08-29 17:15:00-07	2026-08-29 13:46:00-07	2026-08-29 17:21:00-07	On Time
+3649	4649	2026-08-30	1	49	13	8	2026-08-30 13:53:00-07	2026-08-30 17:45:00-07	2026-08-30 14:04:00-07	2026-08-30 17:52:00-07	On Time
+3650	4650	2026-08-31	2	50	20	16	2026-08-31 14:10:00-07	2026-08-31 18:15:00-07	\N	\N	Cancelled
+3651	4651	2026-09-01	3	51	27	24	2026-09-01 14:27:00-07	2026-09-01 18:45:00-07	2026-09-01 14:40:00-07	2026-09-01 18:54:00-07	On Time
+3652	4652	2026-09-02	4	52	4	2	2026-09-02 14:44:00-07	2026-09-02 19:15:00-07	2026-09-02 14:58:00-07	2026-09-02 19:25:00-07	On Time
+3653	4653	2026-09-03	5	53	11	10	2026-09-03 15:01:00-07	2026-09-03 19:45:00-07	2026-09-03 15:16:00-07	2026-09-03 19:56:00-07	On Time
+3654	4654	2026-09-04	6	54	18	19	2026-09-04 15:18:00-07	2026-09-04 20:15:00-07	2026-09-04 15:13:00-07	2026-09-04 20:27:00-07	On Time
+3655	4655	2026-09-05	7	55	25	27	2026-09-05 15:35:00-07	2026-09-05 20:45:00-07	2026-09-05 15:31:00-07	2026-09-05 20:58:00-07	On Time
+3656	4656	2026-09-06	8	56	2	5	2026-09-06 15:52:00-07	2026-09-06 17:15:00-07	2026-09-06 15:49:00-07	2026-09-06 17:29:00-07	On Time
+3657	4657	2026-09-07	9	57	9	13	2026-09-07 16:09:00-07	2026-09-07 17:45:00-07	2026-09-07 16:07:00-07	2026-09-07 18:00:00-07	On Time
+3658	4658	2026-09-08	10	58	16	21	2026-09-08 16:26:00-07	2026-09-08 18:15:00-07	2026-09-08 16:25:00-07	2026-09-08 18:00:00-07	On Time
+3659	4659	2026-09-09	11	59	23	29	2026-09-09 16:43:00-07	2026-09-09 18:45:00-07	2026-09-09 16:43:00-07	2026-09-09 18:31:00-07	On Time
+3660	4660	2026-09-10	12	60	30	7	2026-09-10 17:00:00-07	2026-09-10 19:15:00-07	2026-09-10 17:01:00-07	2026-09-10 19:02:00-07	On Time
+3661	4661	2026-09-11	1	61	7	15	2026-09-11 17:17:00-07	2026-09-11 19:45:00-07	2026-09-11 17:19:00-07	2026-09-11 19:33:00-07	On Time
+3662	4662	2026-09-12	2	62	14	23	2026-09-12 17:34:00-07	2026-09-12 20:15:00-07	2026-09-12 17:37:00-07	2026-09-12 20:04:00-07	On Time
+3663	4663	2026-09-13	3	63	21	1	2026-09-13 17:51:00-07	2026-09-13 20:45:00-07	2026-09-13 17:55:00-07	2026-09-13 20:35:00-07	On Time
+3664	4664	2026-09-14	4	64	28	9	2026-09-14 18:08:00-07	2026-09-14 21:15:00-07	2026-09-14 18:13:00-07	2026-09-14 21:06:00-07	On Time
+3665	4665	2026-09-15	5	65	5	17	2026-09-15 18:25:00-07	2026-09-15 21:45:00-07	2026-09-15 18:31:00-07	2026-09-15 21:37:00-07	On Time
+3666	4666	2026-09-16	6	66	12	25	2026-09-16 18:42:00-07	2026-09-16 22:15:00-07	2026-09-16 18:49:00-07	2026-09-16 22:08:00-07	On Time
+3667	4667	2026-09-17	7	67	19	3	2026-09-17 18:59:00-07	2026-09-17 22:45:00-07	2026-09-17 19:07:00-07	2026-09-17 22:39:00-07	On Time
+3668	4668	2026-09-18	8	68	26	11	2026-09-18 19:16:00-07	2026-09-18 23:15:00-07	2026-09-18 19:25:00-07	2026-09-18 23:10:00-07	On Time
+3669	4669	2026-09-19	9	69	3	19	2026-09-19 19:33:00-07	2026-09-19 23:45:00-07	2026-09-19 19:43:00-07	2026-09-19 23:41:00-07	On Time
+3670	4670	2026-09-20	10	70	10	27	2026-09-20 19:50:00-07	2026-09-21 00:15:00-07	2026-09-20 20:01:00-07	2026-09-21 00:12:00-07	On Time
+3671	4671	2026-09-21	11	71	17	5	2026-09-21 20:07:00-07	2026-09-22 00:45:00-07	2026-09-21 20:19:00-07	2026-09-22 00:43:00-07	On Time
+3672	4672	2026-09-22	12	72	24	13	2026-09-22 20:24:00-07	2026-09-23 01:15:00-07	2026-09-22 20:37:00-07	2026-09-23 01:14:00-07	On Time
+3673	4673	2026-09-23	1	73	1	21	2026-09-23 20:41:00-07	2026-09-24 01:45:00-07	2026-09-23 20:55:00-07	2026-09-24 01:45:00-07	On Time
+3674	4674	2026-09-24	2	74	8	29	2026-09-24 20:58:00-07	2026-09-24 22:15:00-07	2026-09-24 21:13:00-07	2026-09-24 22:16:00-07	On Time
+3675	4675	2026-09-25	3	75	15	7	2026-09-25 21:15:00-07	2026-09-25 22:45:00-07	\N	\N	Cancelled
+3676	4676	2026-09-26	4	76	22	15	2026-09-26 21:32:00-07	2026-09-26 23:15:00-07	2026-09-26 21:28:00-07	2026-09-26 23:18:00-07	On Time
+3677	4677	2026-09-27	5	77	29	23	2026-09-27 21:49:00-07	2026-09-27 23:45:00-07	2026-09-27 21:46:00-07	2026-09-27 23:49:00-07	On Time
+3678	4678	2026-09-28	6	78	6	1	2026-09-28 22:06:00-07	2026-09-29 00:15:00-07	2026-09-28 22:04:00-07	2026-09-29 00:20:00-07	On Time
+3679	4679	2026-09-29	7	79	13	9	2026-09-29 22:23:00-07	2026-09-30 00:45:00-07	2026-09-29 22:22:00-07	2026-09-30 00:51:00-07	On Time
+3680	4680	2026-09-30	8	80	20	17	2026-09-30 22:40:00-07	2026-10-01 01:15:00-07	2026-09-30 22:40:00-07	2026-10-01 01:22:00-07	On Time
+3681	4681	2026-07-01	9	81	27	25	2026-07-01 22:57:00-07	2026-07-02 01:45:00-07	2026-07-01 22:58:00-07	2026-07-02 01:53:00-07	On Time
+3682	4682	2026-07-02	10	82	4	3	2026-07-02 23:14:00-07	2026-07-03 02:15:00-07	2026-07-02 23:16:00-07	2026-07-03 02:24:00-07	On Time
+3683	4683	2026-07-03	11	83	11	12	2026-07-03 23:31:00-07	2026-07-04 02:45:00-07	2026-07-03 23:34:00-07	2026-07-04 02:55:00-07	On Time
+3684	4684	2026-07-04	12	84	18	20	2026-07-04 23:48:00-07	2026-07-05 03:15:00-07	2026-07-04 23:52:00-07	2026-07-05 03:26:00-07	On Time
+3685	4685	2026-07-05	1	85	25	28	2026-07-05 06:05:00-07	2026-07-05 09:45:00-07	2026-07-05 06:10:00-07	2026-07-05 09:57:00-07	On Time
+3686	4686	2026-07-06	2	86	2	6	2026-07-06 06:22:00-07	2026-07-06 10:15:00-07	2026-07-06 06:28:00-07	2026-07-06 10:28:00-07	On Time
+3687	4687	2026-07-07	3	87	9	14	2026-07-07 06:39:00-07	2026-07-07 10:45:00-07	2026-07-07 06:46:00-07	2026-07-07 10:59:00-07	On Time
+3688	4688	2026-07-08	4	88	16	22	2026-07-08 06:56:00-07	2026-07-08 11:15:00-07	2026-07-08 07:04:00-07	2026-07-08 11:30:00-07	On Time
+3689	4689	2026-07-09	5	89	23	30	2026-07-09 07:13:00-07	2026-07-09 11:45:00-07	2026-07-09 07:22:00-07	2026-07-09 11:30:00-07	On Time
+3690	4690	2026-07-10	6	90	30	8	2026-07-10 07:30:00-07	2026-07-10 12:15:00-07	2026-07-10 07:40:00-07	2026-07-10 12:01:00-07	On Time
+3691	4691	2026-07-11	7	91	7	16	2026-07-11 07:47:00-07	2026-07-11 12:45:00-07	2026-07-11 07:58:00-07	2026-07-11 12:32:00-07	On Time
+3692	4692	2026-07-12	8	92	14	24	2026-07-12 08:04:00-07	2026-07-12 13:15:00-07	2026-07-12 08:16:00-07	2026-07-12 13:03:00-07	On Time
+3693	4693	2026-07-13	9	93	21	2	2026-07-13 08:21:00-07	2026-07-13 09:45:00-07	2026-07-13 08:34:00-07	2026-07-13 09:34:00-07	On Time
+3694	4694	2026-07-14	10	94	28	10	2026-07-14 08:38:00-07	2026-07-14 10:15:00-07	2026-07-14 08:52:00-07	2026-07-14 10:05:00-07	On Time
+3695	4695	2026-07-15	11	95	5	18	2026-07-15 08:55:00-07	2026-07-15 10:45:00-07	2026-07-15 09:10:00-07	2026-07-15 10:36:00-07	On Time
+3696	4696	2026-07-16	12	96	12	26	2026-07-16 09:12:00-07	2026-07-16 11:15:00-07	2026-07-16 09:07:00-07	2026-07-16 11:07:00-07	On Time
+3697	4697	2026-07-17	1	97	19	4	2026-07-17 09:29:00-07	2026-07-17 11:45:00-07	2026-07-17 09:25:00-07	2026-07-17 11:38:00-07	On Time
+3698	4698	2026-07-18	2	98	26	12	2026-07-18 09:46:00-07	2026-07-18 12:15:00-07	2026-07-18 09:43:00-07	2026-07-18 12:09:00-07	On Time
+3699	4699	2026-07-19	3	99	3	20	2026-07-19 10:03:00-07	2026-07-19 12:45:00-07	2026-07-19 10:01:00-07	2026-07-19 12:40:00-07	On Time
+3700	4700	2026-07-20	4	100	10	28	2026-07-20 10:20:00-07	2026-07-20 13:15:00-07	\N	\N	Cancelled
+3701	4701	2026-07-21	5	101	17	6	2026-07-21 10:37:00-07	2026-07-21 13:45:00-07	2026-07-21 10:37:00-07	2026-07-21 13:42:00-07	On Time
+3702	4702	2026-07-22	6	102	24	14	2026-07-22 10:54:00-07	2026-07-22 14:15:00-07	2026-07-22 10:55:00-07	2026-07-22 14:13:00-07	On Time
+3703	4703	2026-07-23	7	103	1	22	2026-07-23 11:11:00-07	2026-07-23 14:45:00-07	2026-07-23 11:13:00-07	2026-07-23 14:44:00-07	On Time
+3704	4704	2026-07-24	8	104	8	30	2026-07-24 11:28:00-07	2026-07-24 15:15:00-07	2026-07-24 11:31:00-07	2026-07-24 15:15:00-07	On Time
+3705	4705	2026-07-25	9	105	15	8	2026-07-25 11:45:00-07	2026-07-25 15:45:00-07	2026-07-25 11:49:00-07	2026-07-25 15:46:00-07	On Time
+3706	4706	2026-07-26	10	106	22	16	2026-07-26 12:02:00-07	2026-07-26 16:15:00-07	2026-07-26 12:07:00-07	2026-07-26 16:17:00-07	On Time
+3707	4707	2026-07-27	11	107	29	24	2026-07-27 12:19:00-07	2026-07-27 16:45:00-07	2026-07-27 12:25:00-07	2026-07-27 16:48:00-07	On Time
+3708	4708	2026-07-28	12	108	6	2	2026-07-28 12:36:00-07	2026-07-28 17:15:00-07	2026-07-28 12:43:00-07	2026-07-28 17:19:00-07	On Time
+3709	4709	2026-07-29	1	109	13	10	2026-07-29 12:53:00-07	2026-07-29 17:45:00-07	2026-07-29 13:01:00-07	2026-07-29 17:50:00-07	On Time
+3710	4710	2026-07-30	2	110	20	18	2026-07-30 13:10:00-07	2026-07-30 18:15:00-07	2026-07-30 13:19:00-07	2026-07-30 18:21:00-07	On Time
+3711	4711	2026-07-31	3	111	27	26	2026-07-31 13:27:00-07	2026-07-31 14:45:00-07	2026-07-31 13:37:00-07	2026-07-31 14:52:00-07	On Time
+3712	4712	2026-08-01	4	112	4	5	2026-08-01 13:44:00-07	2026-08-01 15:15:00-07	2026-08-01 13:55:00-07	2026-08-01 15:23:00-07	On Time
+3713	4713	2026-08-02	5	113	11	13	2026-08-02 14:01:00-07	2026-08-02 15:45:00-07	2026-08-02 14:13:00-07	2026-08-02 15:54:00-07	On Time
+3714	4714	2026-08-03	6	114	18	21	2026-08-03 14:18:00-07	2026-08-03 16:15:00-07	2026-08-03 14:31:00-07	2026-08-03 16:25:00-07	On Time
+3715	4715	2026-08-04	7	115	25	29	2026-08-04 14:35:00-07	2026-08-04 16:45:00-07	2026-08-04 14:49:00-07	2026-08-04 16:56:00-07	On Time
+3716	4716	2026-08-05	8	116	2	7	2026-08-05 14:52:00-07	2026-08-05 17:15:00-07	2026-08-05 15:07:00-07	2026-08-05 17:27:00-07	On Time
+3717	4717	2026-08-06	9	117	9	15	2026-08-06 15:09:00-07	2026-08-06 17:45:00-07	2026-08-06 15:04:00-07	2026-08-06 17:58:00-07	On Time
+3718	4718	2026-08-07	10	118	16	23	2026-08-07 15:26:00-07	2026-08-07 18:15:00-07	2026-08-07 15:22:00-07	2026-08-07 18:29:00-07	On Time
+3719	4719	2026-08-08	11	119	23	1	2026-08-08 15:43:00-07	2026-08-08 18:45:00-07	2026-08-08 15:40:00-07	2026-08-08 19:00:00-07	On Time
+3720	4720	2026-08-09	12	120	30	9	2026-08-09 16:00:00-07	2026-08-09 19:15:00-07	2026-08-09 15:58:00-07	2026-08-09 19:00:00-07	On Time
+3721	4721	2026-08-10	1	121	7	17	2026-08-10 16:17:00-07	2026-08-10 19:45:00-07	2026-08-10 16:16:00-07	2026-08-10 19:31:00-07	On Time
+3722	4722	2026-08-11	2	122	14	25	2026-08-11 16:34:00-07	2026-08-11 20:15:00-07	2026-08-11 16:34:00-07	2026-08-11 20:02:00-07	On Time
+3723	4723	2026-08-12	3	123	21	3	2026-08-12 16:51:00-07	2026-08-12 20:45:00-07	2026-08-12 16:52:00-07	2026-08-12 20:33:00-07	On Time
+3724	4724	2026-08-13	4	124	28	11	2026-08-13 17:08:00-07	2026-08-13 21:15:00-07	2026-08-13 17:10:00-07	2026-08-13 21:04:00-07	On Time
+3725	4725	2026-08-14	5	125	5	19	2026-08-14 17:25:00-07	2026-08-14 21:45:00-07	\N	\N	Cancelled
+3726	4726	2026-08-15	6	126	12	27	2026-08-15 17:42:00-07	2026-08-15 22:15:00-07	2026-08-15 17:46:00-07	2026-08-15 22:06:00-07	On Time
+3727	4727	2026-08-16	7	127	19	5	2026-08-16 17:59:00-07	2026-08-16 22:45:00-07	2026-08-16 18:04:00-07	2026-08-16 22:37:00-07	On Time
+3728	4728	2026-08-17	8	128	26	13	2026-08-17 18:16:00-07	2026-08-17 23:15:00-07	2026-08-17 18:22:00-07	2026-08-17 23:08:00-07	On Time
+3729	4729	2026-08-18	9	129	3	21	2026-08-18 18:33:00-07	2026-08-18 23:45:00-07	2026-08-18 18:40:00-07	2026-08-18 23:39:00-07	On Time
+3730	4730	2026-08-19	10	130	10	29	2026-08-19 18:50:00-07	2026-08-19 20:15:00-07	2026-08-19 18:58:00-07	2026-08-19 20:10:00-07	On Time
+3731	4731	2026-08-20	11	131	17	7	2026-08-20 19:07:00-07	2026-08-20 20:45:00-07	2026-08-20 19:16:00-07	2026-08-20 20:41:00-07	On Time
+3732	4732	2026-08-21	12	132	24	15	2026-08-21 19:24:00-07	2026-08-21 21:15:00-07	2026-08-21 19:34:00-07	2026-08-21 21:12:00-07	On Time
+3733	4733	2026-08-22	1	133	1	23	2026-08-22 19:41:00-07	2026-08-22 21:45:00-07	2026-08-22 19:52:00-07	2026-08-22 21:43:00-07	On Time
+3734	4734	2026-08-23	2	134	8	1	2026-08-23 19:58:00-07	2026-08-23 22:15:00-07	2026-08-23 20:10:00-07	2026-08-23 22:14:00-07	On Time
+3735	4735	2026-08-24	3	135	15	9	2026-08-24 20:15:00-07	2026-08-24 22:45:00-07	2026-08-24 20:28:00-07	2026-08-24 22:45:00-07	On Time
+3736	4736	2026-08-25	4	136	22	17	2026-08-25 20:32:00-07	2026-08-25 23:15:00-07	2026-08-25 20:46:00-07	2026-08-25 23:16:00-07	On Time
+3737	4737	2026-08-26	5	137	29	25	2026-08-26 20:49:00-07	2026-08-26 23:45:00-07	2026-08-26 21:04:00-07	2026-08-26 23:47:00-07	On Time
+3738	4738	2026-08-27	6	138	6	3	2026-08-27 21:06:00-07	2026-08-28 00:15:00-07	2026-08-27 21:01:00-07	2026-08-28 00:18:00-07	On Time
+3739	4739	2026-08-28	7	139	13	11	2026-08-28 21:23:00-07	2026-08-29 00:45:00-07	2026-08-28 21:19:00-07	2026-08-29 00:49:00-07	On Time
+3740	4740	2026-08-29	8	140	20	19	2026-08-29 21:40:00-07	2026-08-30 01:15:00-07	2026-08-29 21:37:00-07	2026-08-30 01:20:00-07	On Time
+3741	4741	2026-08-30	9	141	27	28	2026-08-30 21:57:00-07	2026-08-31 01:45:00-07	2026-08-30 21:55:00-07	2026-08-31 01:51:00-07	On Time
+3742	4742	2026-08-31	10	142	4	6	2026-08-31 22:14:00-07	2026-09-01 02:15:00-07	2026-08-31 22:13:00-07	2026-09-01 02:22:00-07	On Time
+3743	4743	2026-09-01	11	143	11	14	2026-09-01 22:31:00-07	2026-09-02 02:45:00-07	2026-09-01 22:31:00-07	2026-09-02 02:53:00-07	On Time
+3744	4744	2026-09-02	12	144	18	22	2026-09-02 22:48:00-07	2026-09-03 03:15:00-07	2026-09-02 22:49:00-07	2026-09-03 03:24:00-07	On Time
+3745	4745	2026-09-03	1	145	25	30	2026-09-03 23:05:00-07	2026-09-04 03:45:00-07	2026-09-03 23:07:00-07	2026-09-04 03:55:00-07	On Time
+3746	4746	2026-09-04	2	146	2	8	2026-09-04 23:22:00-07	2026-09-05 04:15:00-07	2026-09-04 23:25:00-07	2026-09-05 04:26:00-07	On Time
+3747	4747	2026-09-05	3	147	9	16	2026-09-05 23:39:00-07	2026-09-06 04:45:00-07	2026-09-05 23:43:00-07	2026-09-06 04:57:00-07	On Time
+3748	4748	2026-09-06	4	148	16	24	2026-09-06 23:56:00-07	2026-09-07 01:15:00-07	2026-09-07 00:01:00-07	2026-09-07 01:28:00-07	On Time
+3749	4749	2026-09-07	5	149	23	2	2026-09-07 06:13:00-07	2026-09-07 07:45:00-07	2026-09-07 06:19:00-07	2026-09-07 07:59:00-07	On Time
+3750	4750	2026-09-08	6	150	30	10	2026-09-08 06:30:00-07	2026-09-08 08:15:00-07	\N	\N	Cancelled
+3751	4751	2026-09-09	7	151	7	18	2026-09-09 06:47:00-07	2026-09-09 08:45:00-07	2026-09-09 06:55:00-07	2026-09-09 08:30:00-07	On Time
+3752	4752	2026-09-10	8	152	14	26	2026-09-10 07:04:00-07	2026-09-10 09:15:00-07	2026-09-10 07:13:00-07	2026-09-10 09:01:00-07	On Time
+3753	4753	2026-09-11	9	153	21	4	2026-09-11 07:21:00-07	2026-09-11 09:45:00-07	2026-09-11 07:31:00-07	2026-09-11 09:32:00-07	On Time
+3754	4754	2026-09-12	10	154	28	12	2026-09-12 07:38:00-07	2026-09-12 10:15:00-07	2026-09-12 07:49:00-07	2026-09-12 10:03:00-07	On Time
+3755	4755	2026-09-13	11	155	5	20	2026-09-13 07:55:00-07	2026-09-13 10:45:00-07	2026-09-13 08:07:00-07	2026-09-13 10:34:00-07	On Time
+3756	4756	2026-09-14	12	156	12	28	2026-09-14 08:12:00-07	2026-09-14 11:15:00-07	2026-09-14 08:25:00-07	2026-09-14 11:05:00-07	On Time
+3757	4757	2026-09-15	1	157	19	6	2026-09-15 08:29:00-07	2026-09-15 11:45:00-07	2026-09-15 08:43:00-07	2026-09-15 11:36:00-07	On Time
+3758	4758	2026-09-16	2	158	26	14	2026-09-16 08:46:00-07	2026-09-16 12:15:00-07	2026-09-16 09:01:00-07	2026-09-16 12:07:00-07	On Time
+3759	4759	2026-09-17	3	159	3	22	2026-09-17 09:03:00-07	2026-09-17 12:45:00-07	2026-09-17 08:58:00-07	2026-09-17 12:38:00-07	On Time
+3760	4760	2026-09-18	4	160	10	30	2026-09-18 09:20:00-07	2026-09-18 13:15:00-07	2026-09-18 09:16:00-07	2026-09-18 13:09:00-07	On Time
+3761	4761	2026-09-19	5	161	17	8	2026-09-19 09:37:00-07	2026-09-19 13:45:00-07	2026-09-19 09:34:00-07	2026-09-19 13:40:00-07	On Time
+3762	4762	2026-09-20	6	162	24	16	2026-09-20 09:54:00-07	2026-09-20 14:15:00-07	2026-09-20 09:52:00-07	2026-09-20 14:11:00-07	On Time
+3763	4763	2026-09-21	7	163	1	24	2026-09-21 10:11:00-07	2026-09-21 14:45:00-07	2026-09-21 10:10:00-07	2026-09-21 14:42:00-07	On Time
+3764	4764	2026-09-22	8	164	8	2	2026-09-22 10:28:00-07	2026-09-22 15:15:00-07	2026-09-22 10:28:00-07	2026-09-22 15:13:00-07	On Time
+3765	4765	2026-09-23	9	165	15	10	2026-09-23 10:45:00-07	2026-09-23 15:45:00-07	2026-09-23 10:46:00-07	2026-09-23 15:44:00-07	On Time
+3766	4766	2026-09-24	10	166	22	18	2026-09-24 11:02:00-07	2026-09-24 16:15:00-07	2026-09-24 11:04:00-07	2026-09-24 16:15:00-07	On Time
+3767	4767	2026-09-25	11	167	29	26	2026-09-25 11:19:00-07	2026-09-25 12:45:00-07	2026-09-25 11:22:00-07	2026-09-25 12:46:00-07	On Time
+3768	4768	2026-09-26	12	168	6	4	2026-09-26 11:36:00-07	2026-09-26 13:15:00-07	2026-09-26 11:40:00-07	2026-09-26 13:17:00-07	On Time
+3769	4769	2026-09-27	1	169	13	12	2026-09-27 11:53:00-07	2026-09-27 13:45:00-07	2026-09-27 11:58:00-07	2026-09-27 13:48:00-07	On Time
+3770	4770	2026-09-28	2	170	20	21	2026-09-28 12:10:00-07	2026-09-28 14:15:00-07	2026-09-28 12:16:00-07	2026-09-28 14:19:00-07	On Time
+3771	4771	2026-09-29	3	171	27	29	2026-09-29 12:27:00-07	2026-09-29 14:45:00-07	2026-09-29 12:34:00-07	2026-09-29 14:50:00-07	On Time
+3772	4772	2026-09-30	4	172	4	7	2026-09-30 12:44:00-07	2026-09-30 15:15:00-07	2026-09-30 12:52:00-07	2026-09-30 15:21:00-07	On Time
+3773	4773	2026-07-01	5	173	11	15	2026-07-01 13:01:00-07	2026-07-01 15:45:00-07	2026-07-01 13:10:00-07	2026-07-01 15:52:00-07	On Time
+3774	4774	2026-07-02	6	174	18	23	2026-07-02 13:18:00-07	2026-07-02 16:15:00-07	2026-07-02 13:28:00-07	2026-07-02 16:23:00-07	On Time
+3775	4775	2026-07-03	7	175	25	1	2026-07-03 13:35:00-07	2026-07-03 16:45:00-07	\N	\N	Cancelled
+3776	4776	2026-07-04	8	176	2	9	2026-07-04 13:52:00-07	2026-07-04 17:15:00-07	2026-07-04 14:04:00-07	2026-07-04 17:25:00-07	On Time
+3777	4777	2026-07-05	9	177	9	17	2026-07-05 14:09:00-07	2026-07-05 17:45:00-07	2026-07-05 14:22:00-07	2026-07-05 17:56:00-07	On Time
+3778	4778	2026-07-06	10	178	16	25	2026-07-06 14:26:00-07	2026-07-06 18:15:00-07	2026-07-06 14:40:00-07	2026-07-06 18:27:00-07	On Time
+3779	4779	2026-07-07	11	179	23	3	2026-07-07 14:43:00-07	2026-07-07 18:45:00-07	2026-07-07 14:58:00-07	2026-07-07 18:58:00-07	On Time
+3780	4780	2026-07-08	12	180	30	11	2026-07-08 15:00:00-07	2026-07-08 19:15:00-07	2026-07-08 14:55:00-07	2026-07-08 19:29:00-07	On Time
+3781	4781	2026-07-09	1	181	7	19	2026-07-09 15:17:00-07	2026-07-09 19:45:00-07	2026-07-09 15:13:00-07	2026-07-09 20:00:00-07	On Time
+3782	4782	2026-07-10	2	182	14	27	2026-07-10 15:34:00-07	2026-07-10 20:15:00-07	2026-07-10 15:31:00-07	2026-07-10 20:00:00-07	On Time
+3783	4783	2026-07-11	3	183	21	5	2026-07-11 15:51:00-07	2026-07-11 20:45:00-07	2026-07-11 15:49:00-07	2026-07-11 20:31:00-07	On Time
+3784	4784	2026-07-12	4	184	28	13	2026-07-12 16:08:00-07	2026-07-12 21:15:00-07	2026-07-12 16:07:00-07	2026-07-12 21:02:00-07	On Time
+3785	4785	2026-07-13	5	185	5	21	2026-07-13 16:25:00-07	2026-07-13 17:45:00-07	2026-07-13 16:25:00-07	2026-07-13 17:33:00-07	On Time
+3786	4786	2026-07-14	6	186	12	29	2026-07-14 16:42:00-07	2026-07-14 18:15:00-07	2026-07-14 16:43:00-07	2026-07-14 18:04:00-07	On Time
+3787	4787	2026-07-15	7	187	19	7	2026-07-15 16:59:00-07	2026-07-15 18:45:00-07	2026-07-15 17:01:00-07	2026-07-15 18:35:00-07	On Time
+3788	4788	2026-07-16	8	188	26	15	2026-07-16 17:16:00-07	2026-07-16 19:15:00-07	2026-07-16 17:19:00-07	2026-07-16 19:06:00-07	On Time
+3789	4789	2026-07-17	9	189	3	23	2026-07-17 17:33:00-07	2026-07-17 19:45:00-07	2026-07-17 17:37:00-07	2026-07-17 19:37:00-07	On Time
+3790	4790	2026-07-18	10	190	10	1	2026-07-18 17:50:00-07	2026-07-18 20:15:00-07	2026-07-18 17:55:00-07	2026-07-18 20:08:00-07	On Time
+3791	4791	2026-07-19	11	191	17	9	2026-07-19 18:07:00-07	2026-07-19 20:45:00-07	2026-07-19 18:13:00-07	2026-07-19 20:39:00-07	On Time
+3792	4792	2026-07-20	12	192	24	17	2026-07-20 18:24:00-07	2026-07-20 21:15:00-07	2026-07-20 18:31:00-07	2026-07-20 21:10:00-07	On Time
+3793	4793	2026-07-21	1	193	1	25	2026-07-21 18:41:00-07	2026-07-21 21:45:00-07	2026-07-21 18:49:00-07	2026-07-21 21:41:00-07	On Time
+3794	4794	2026-07-22	2	194	8	3	2026-07-22 18:58:00-07	2026-07-22 22:15:00-07	2026-07-22 19:07:00-07	2026-07-22 22:12:00-07	On Time
+3795	4795	2026-07-23	3	195	15	11	2026-07-23 19:15:00-07	2026-07-23 22:45:00-07	2026-07-23 19:25:00-07	2026-07-23 22:43:00-07	On Time
+3796	4796	2026-07-24	4	196	22	19	2026-07-24 19:32:00-07	2026-07-24 23:15:00-07	2026-07-24 19:43:00-07	2026-07-24 23:14:00-07	On Time
+3797	4797	2026-07-25	5	197	29	27	2026-07-25 19:49:00-07	2026-07-25 23:45:00-07	2026-07-25 20:01:00-07	2026-07-25 23:45:00-07	On Time
+3798	4798	2026-07-26	6	198	6	5	2026-07-26 20:06:00-07	2026-07-27 00:15:00-07	2026-07-26 20:19:00-07	2026-07-27 00:16:00-07	On Time
+3799	4799	2026-07-27	7	199	13	14	2026-07-27 20:23:00-07	2026-07-28 00:45:00-07	2026-07-27 20:37:00-07	2026-07-28 00:47:00-07	On Time
+3800	4800	2026-07-28	8	200	20	22	2026-07-28 20:40:00-07	2026-07-29 01:15:00-07	\N	\N	Cancelled
+3801	4801	2026-07-29	9	201	27	30	2026-07-29 20:57:00-07	2026-07-30 01:45:00-07	2026-07-29 20:52:00-07	2026-07-30 01:49:00-07	On Time
+3802	4802	2026-07-30	10	202	4	8	2026-07-30 21:14:00-07	2026-07-31 02:15:00-07	2026-07-30 21:10:00-07	2026-07-31 02:20:00-07	On Time
+3803	4803	2026-07-31	11	203	11	16	2026-07-31 21:31:00-07	2026-08-01 02:45:00-07	2026-07-31 21:28:00-07	2026-08-01 02:51:00-07	On Time
+3804	4804	2026-08-01	12	204	18	24	2026-08-01 21:48:00-07	2026-08-01 23:15:00-07	2026-08-01 21:46:00-07	2026-08-01 23:22:00-07	On Time
+3805	4805	2026-08-02	1	205	25	2	2026-08-02 22:05:00-07	2026-08-02 23:45:00-07	2026-08-02 22:04:00-07	2026-08-02 23:53:00-07	On Time
+3806	4806	2026-08-03	2	206	2	10	2026-08-03 22:22:00-07	2026-08-04 00:15:00-07	2026-08-03 22:22:00-07	2026-08-04 00:24:00-07	On Time
+3807	4807	2026-08-04	3	207	9	18	2026-08-04 22:39:00-07	2026-08-05 00:45:00-07	2026-08-04 22:40:00-07	2026-08-05 00:55:00-07	On Time
+3808	4808	2026-08-05	4	208	16	26	2026-08-05 22:56:00-07	2026-08-06 01:15:00-07	2026-08-05 22:58:00-07	2026-08-06 01:26:00-07	On Time
+3809	4809	2026-08-06	5	209	23	4	2026-08-06 23:13:00-07	2026-08-07 01:45:00-07	2026-08-06 23:16:00-07	2026-08-07 01:57:00-07	On Time
+3810	4810	2026-08-07	6	210	30	12	2026-08-07 23:30:00-07	2026-08-08 02:15:00-07	2026-08-07 23:34:00-07	2026-08-08 02:28:00-07	On Time
+3811	4811	2026-08-08	7	211	7	20	2026-08-08 23:47:00-07	2026-08-09 02:45:00-07	2026-08-08 23:52:00-07	2026-08-09 02:59:00-07	On Time
+3812	4812	2026-08-09	8	212	14	28	2026-08-09 06:04:00-07	2026-08-09 09:15:00-07	2026-08-09 06:10:00-07	2026-08-09 09:30:00-07	On Time
+3813	4813	2026-08-10	9	213	21	6	2026-08-10 06:21:00-07	2026-08-10 09:45:00-07	2026-08-10 06:28:00-07	2026-08-10 09:30:00-07	On Time
+3814	4814	2026-08-11	10	214	28	14	2026-08-11 06:38:00-07	2026-08-11 10:15:00-07	2026-08-11 06:46:00-07	2026-08-11 10:01:00-07	On Time
+3815	4815	2026-08-12	11	215	5	22	2026-08-12 06:55:00-07	2026-08-12 10:45:00-07	2026-08-12 07:04:00-07	2026-08-12 10:32:00-07	On Time
+3816	4816	2026-08-13	12	216	12	30	2026-08-13 07:12:00-07	2026-08-13 11:15:00-07	2026-08-13 07:22:00-07	2026-08-13 11:03:00-07	On Time
+3817	4817	2026-08-14	1	217	19	8	2026-08-14 07:29:00-07	2026-08-14 11:45:00-07	2026-08-14 07:40:00-07	2026-08-14 11:34:00-07	On Time
+3818	4818	2026-08-15	2	218	26	16	2026-08-15 07:46:00-07	2026-08-15 12:15:00-07	2026-08-15 07:58:00-07	2026-08-15 12:05:00-07	On Time
+3819	4819	2026-08-16	3	219	3	24	2026-08-16 08:03:00-07	2026-08-16 12:45:00-07	2026-08-16 08:16:00-07	2026-08-16 12:36:00-07	On Time
+3820	4820	2026-08-17	4	220	10	2	2026-08-17 08:20:00-07	2026-08-17 13:15:00-07	2026-08-17 08:34:00-07	2026-08-17 13:07:00-07	On Time
+3821	4821	2026-08-18	5	221	17	10	2026-08-18 08:37:00-07	2026-08-18 13:45:00-07	2026-08-18 08:52:00-07	2026-08-18 13:38:00-07	On Time
+3822	4822	2026-08-19	6	222	24	18	2026-08-19 08:54:00-07	2026-08-19 10:15:00-07	2026-08-19 08:49:00-07	2026-08-19 10:09:00-07	On Time
+3823	4823	2026-08-20	7	223	1	26	2026-08-20 09:11:00-07	2026-08-20 10:45:00-07	2026-08-20 09:07:00-07	2026-08-20 10:40:00-07	On Time
+3824	4824	2026-08-21	8	224	8	4	2026-08-21 09:28:00-07	2026-08-21 11:15:00-07	2026-08-21 09:25:00-07	2026-08-21 11:11:00-07	On Time
+3825	4825	2026-08-22	9	225	15	12	2026-08-22 09:45:00-07	2026-08-22 11:45:00-07	\N	\N	Cancelled
+3826	4826	2026-08-23	10	226	22	20	2026-08-23 10:02:00-07	2026-08-23 12:15:00-07	2026-08-23 10:01:00-07	2026-08-23 12:13:00-07	On Time
+3827	4827	2026-08-24	11	227	29	28	2026-08-24 10:19:00-07	2026-08-24 12:45:00-07	2026-08-24 10:19:00-07	2026-08-24 12:44:00-07	On Time
+3828	4828	2026-08-25	12	228	6	7	2026-08-25 10:36:00-07	2026-08-25 13:15:00-07	2026-08-25 10:37:00-07	2026-08-25 13:15:00-07	On Time
+3829	4829	2026-08-26	1	229	13	15	2026-08-26 10:53:00-07	2026-08-26 13:45:00-07	2026-08-26 10:55:00-07	2026-08-26 13:46:00-07	On Time
+3830	4830	2026-08-27	2	230	20	23	2026-08-27 11:10:00-07	2026-08-27 14:15:00-07	2026-08-27 11:13:00-07	2026-08-27 14:17:00-07	On Time
+3831	4831	2026-08-28	3	231	27	1	2026-08-28 11:27:00-07	2026-08-28 14:45:00-07	2026-08-28 11:31:00-07	2026-08-28 14:48:00-07	On Time
+3832	4832	2026-08-29	4	232	4	9	2026-08-29 11:44:00-07	2026-08-29 15:15:00-07	2026-08-29 11:49:00-07	2026-08-29 15:19:00-07	On Time
+3833	4833	2026-08-30	5	233	11	17	2026-08-30 12:01:00-07	2026-08-30 15:45:00-07	2026-08-30 12:07:00-07	2026-08-30 15:50:00-07	On Time
+3834	4834	2026-08-31	6	234	18	25	2026-08-31 12:18:00-07	2026-08-31 16:15:00-07	2026-08-31 12:25:00-07	2026-08-31 16:21:00-07	On Time
+3835	4835	2026-09-01	7	235	25	3	2026-09-01 12:35:00-07	2026-09-01 16:45:00-07	2026-09-01 12:43:00-07	2026-09-01 16:52:00-07	On Time
+3836	4836	2026-09-02	8	236	2	11	2026-09-02 12:52:00-07	2026-09-02 17:15:00-07	2026-09-02 13:01:00-07	2026-09-02 17:23:00-07	On Time
+3837	4837	2026-09-03	9	237	9	19	2026-09-03 13:09:00-07	2026-09-03 17:45:00-07	2026-09-03 13:19:00-07	2026-09-03 17:54:00-07	On Time
+3838	4838	2026-09-04	10	238	16	27	2026-09-04 13:26:00-07	2026-09-04 18:15:00-07	2026-09-04 13:37:00-07	2026-09-04 18:25:00-07	On Time
+3839	4839	2026-09-05	11	239	23	5	2026-09-05 13:43:00-07	2026-09-05 18:45:00-07	2026-09-05 13:55:00-07	2026-09-05 18:56:00-07	On Time
+3840	4840	2026-09-06	12	240	30	13	2026-09-06 14:00:00-07	2026-09-06 15:15:00-07	2026-09-06 14:13:00-07	2026-09-06 15:27:00-07	On Time
+3841	4841	2026-09-07	1	1	7	21	2026-09-07 14:17:00-07	2026-09-07 15:45:00-07	2026-09-07 14:31:00-07	2026-09-07 15:58:00-07	On Time
+3842	4842	2026-09-08	2	2	14	29	2026-09-08 14:34:00-07	2026-09-08 16:15:00-07	2026-09-08 14:49:00-07	2026-09-08 16:29:00-07	On Time
+3843	4843	2026-09-09	3	3	21	7	2026-09-09 14:51:00-07	2026-09-09 16:45:00-07	2026-09-09 14:46:00-07	2026-09-09 17:00:00-07	On Time
+3844	4844	2026-09-10	4	4	28	15	2026-09-10 15:08:00-07	2026-09-10 17:15:00-07	2026-09-10 15:04:00-07	2026-09-10 17:00:00-07	On Time
+3845	4845	2026-09-11	5	5	5	23	2026-09-11 15:25:00-07	2026-09-11 17:45:00-07	2026-09-11 15:22:00-07	2026-09-11 17:31:00-07	On Time
+3846	4846	2026-09-12	6	6	12	1	2026-09-12 15:42:00-07	2026-09-12 18:15:00-07	2026-09-12 15:40:00-07	2026-09-12 18:02:00-07	On Time
+3847	4847	2026-09-13	7	7	19	9	2026-09-13 15:59:00-07	2026-09-13 18:45:00-07	2026-09-13 15:58:00-07	2026-09-13 18:33:00-07	On Time
+3848	4848	2026-09-14	8	8	26	17	2026-09-14 16:16:00-07	2026-09-14 19:15:00-07	2026-09-14 16:16:00-07	2026-09-14 19:04:00-07	On Time
+3849	4849	2026-09-15	9	9	3	25	2026-09-15 16:33:00-07	2026-09-15 19:45:00-07	2026-09-15 16:34:00-07	2026-09-15 19:35:00-07	On Time
+3850	4850	2026-09-16	10	10	10	3	2026-09-16 16:50:00-07	2026-09-16 20:15:00-07	\N	\N	Cancelled
+3851	4851	2026-09-17	11	11	17	11	2026-09-17 17:07:00-07	2026-09-17 20:45:00-07	2026-09-17 17:10:00-07	2026-09-17 20:37:00-07	On Time
+3852	4852	2026-09-18	12	12	24	19	2026-09-18 17:24:00-07	2026-09-18 21:15:00-07	2026-09-18 17:28:00-07	2026-09-18 21:08:00-07	On Time
+3853	4853	2026-09-19	1	13	1	27	2026-09-19 17:41:00-07	2026-09-19 21:45:00-07	2026-09-19 17:46:00-07	2026-09-19 21:39:00-07	On Time
+3854	4854	2026-09-20	2	14	8	5	2026-09-20 17:58:00-07	2026-09-20 22:15:00-07	2026-09-20 18:04:00-07	2026-09-20 22:10:00-07	On Time
+3855	4855	2026-09-21	3	15	15	13	2026-09-21 18:15:00-07	2026-09-21 22:45:00-07	2026-09-21 18:22:00-07	2026-09-21 22:41:00-07	On Time
+3856	4856	2026-09-22	4	16	22	21	2026-09-22 18:32:00-07	2026-09-22 23:15:00-07	2026-09-22 18:40:00-07	2026-09-22 23:12:00-07	On Time
+3857	4857	2026-09-23	5	17	29	30	2026-09-23 18:49:00-07	2026-09-23 23:45:00-07	2026-09-23 18:58:00-07	2026-09-23 23:43:00-07	On Time
+3858	4858	2026-09-24	6	18	6	8	2026-09-24 19:06:00-07	2026-09-25 00:15:00-07	2026-09-24 19:16:00-07	2026-09-25 00:14:00-07	On Time
+3859	4859	2026-09-25	7	19	13	16	2026-09-25 19:23:00-07	2026-09-25 20:45:00-07	2026-09-25 19:34:00-07	2026-09-25 20:45:00-07	On Time
+3860	4860	2026-09-26	8	20	20	24	2026-09-26 19:40:00-07	2026-09-26 21:15:00-07	2026-09-26 19:52:00-07	2026-09-26 21:16:00-07	On Time
+3861	4861	2026-09-27	9	21	27	2	2026-09-27 19:57:00-07	2026-09-27 21:45:00-07	2026-09-27 20:10:00-07	2026-09-27 21:47:00-07	On Time
+3862	4862	2026-09-28	10	22	4	10	2026-09-28 20:14:00-07	2026-09-28 22:15:00-07	2026-09-28 20:28:00-07	2026-09-28 22:18:00-07	On Time
+3863	4863	2026-09-29	11	23	11	18	2026-09-29 20:31:00-07	2026-09-29 22:45:00-07	2026-09-29 20:46:00-07	2026-09-29 22:49:00-07	On Time
+3864	4864	2026-09-30	12	24	18	26	2026-09-30 20:48:00-07	2026-09-30 23:15:00-07	2026-09-30 20:43:00-07	2026-09-30 23:20:00-07	On Time
+3865	4865	2026-07-01	1	25	25	4	2026-07-01 21:05:00-07	2026-07-01 23:45:00-07	2026-07-01 21:01:00-07	2026-07-01 23:51:00-07	On Time
+3866	4866	2026-07-02	2	26	2	12	2026-07-02 21:22:00-07	2026-07-03 00:15:00-07	2026-07-02 21:19:00-07	2026-07-03 00:22:00-07	On Time
+3867	4867	2026-07-03	3	27	9	20	2026-07-03 21:39:00-07	2026-07-04 00:45:00-07	2026-07-03 21:37:00-07	2026-07-04 00:53:00-07	On Time
+3868	4868	2026-07-04	4	28	16	28	2026-07-04 21:56:00-07	2026-07-05 01:15:00-07	2026-07-04 21:55:00-07	2026-07-05 01:24:00-07	On Time
+3869	4869	2026-07-05	5	29	23	6	2026-07-05 22:13:00-07	2026-07-06 01:45:00-07	2026-07-05 22:13:00-07	2026-07-06 01:55:00-07	On Time
+3870	4870	2026-07-06	6	30	30	14	2026-07-06 22:30:00-07	2026-07-07 02:15:00-07	2026-07-06 22:31:00-07	2026-07-07 02:26:00-07	On Time
+3871	4871	2026-07-07	7	31	7	22	2026-07-07 22:47:00-07	2026-07-08 02:45:00-07	2026-07-07 22:49:00-07	2026-07-08 02:57:00-07	On Time
+3872	4872	2026-07-08	8	32	14	30	2026-07-08 23:04:00-07	2026-07-09 03:15:00-07	2026-07-08 23:07:00-07	2026-07-09 03:28:00-07	On Time
+3873	4873	2026-07-09	9	33	21	8	2026-07-09 23:21:00-07	2026-07-10 03:45:00-07	2026-07-09 23:25:00-07	2026-07-10 03:59:00-07	On Time
+3874	4874	2026-07-10	10	34	28	16	2026-07-10 23:38:00-07	2026-07-11 04:15:00-07	2026-07-10 23:43:00-07	2026-07-11 04:30:00-07	On Time
+3875	4875	2026-07-11	11	35	5	24	2026-07-11 23:55:00-07	2026-07-12 04:45:00-07	\N	\N	Cancelled
+3876	4876	2026-07-12	12	36	12	2	2026-07-12 06:12:00-07	2026-07-12 11:15:00-07	2026-07-12 06:19:00-07	2026-07-12 11:01:00-07	On Time
+3877	4877	2026-07-13	1	37	19	10	2026-07-13 06:29:00-07	2026-07-13 07:45:00-07	2026-07-13 06:37:00-07	2026-07-13 07:32:00-07	On Time
+3878	4878	2026-07-14	2	38	26	18	2026-07-14 06:46:00-07	2026-07-14 08:15:00-07	2026-07-14 06:55:00-07	2026-07-14 08:03:00-07	On Time
+3879	4879	2026-07-15	3	39	3	26	2026-07-15 07:03:00-07	2026-07-15 08:45:00-07	2026-07-15 07:13:00-07	2026-07-15 08:34:00-07	On Time
+3880	4880	2026-07-16	4	40	10	4	2026-07-16 07:20:00-07	2026-07-16 09:15:00-07	2026-07-16 07:31:00-07	2026-07-16 09:05:00-07	On Time
+3881	4881	2026-07-17	5	41	17	12	2026-07-17 07:37:00-07	2026-07-17 09:45:00-07	2026-07-17 07:49:00-07	2026-07-17 09:36:00-07	On Time
+3882	4882	2026-07-18	6	42	24	20	2026-07-18 07:54:00-07	2026-07-18 10:15:00-07	2026-07-18 08:07:00-07	2026-07-18 10:07:00-07	On Time
+3883	4883	2026-07-19	7	43	1	28	2026-07-19 08:11:00-07	2026-07-19 10:45:00-07	2026-07-19 08:25:00-07	2026-07-19 10:38:00-07	On Time
+3884	4884	2026-07-20	8	44	8	6	2026-07-20 08:28:00-07	2026-07-20 11:15:00-07	2026-07-20 08:43:00-07	2026-07-20 11:09:00-07	On Time
+3885	4885	2026-07-21	9	45	15	14	2026-07-21 08:45:00-07	2026-07-21 11:45:00-07	2026-07-21 08:40:00-07	2026-07-21 11:40:00-07	On Time
+3886	4886	2026-07-22	10	46	22	23	2026-07-22 09:02:00-07	2026-07-22 12:15:00-07	2026-07-22 08:58:00-07	2026-07-22 12:11:00-07	On Time
+3887	4887	2026-07-23	11	47	29	1	2026-07-23 09:19:00-07	2026-07-23 12:45:00-07	2026-07-23 09:16:00-07	2026-07-23 12:42:00-07	On Time
+3888	4888	2026-07-24	12	48	6	9	2026-07-24 09:36:00-07	2026-07-24 13:15:00-07	2026-07-24 09:34:00-07	2026-07-24 13:13:00-07	On Time
+3889	4889	2026-07-25	1	49	13	17	2026-07-25 09:53:00-07	2026-07-25 13:45:00-07	2026-07-25 09:52:00-07	2026-07-25 13:44:00-07	On Time
+3890	4890	2026-07-26	2	50	20	25	2026-07-26 10:10:00-07	2026-07-26 14:15:00-07	2026-07-26 10:10:00-07	2026-07-26 14:15:00-07	On Time
+3891	4891	2026-07-27	3	51	27	3	2026-07-27 10:27:00-07	2026-07-27 14:45:00-07	2026-07-27 10:28:00-07	2026-07-27 14:46:00-07	On Time
+3892	4892	2026-07-28	4	52	4	11	2026-07-28 10:44:00-07	2026-07-28 15:15:00-07	2026-07-28 10:46:00-07	2026-07-28 15:17:00-07	On Time
+3893	4893	2026-07-29	5	53	11	19	2026-07-29 11:01:00-07	2026-07-29 15:45:00-07	2026-07-29 11:04:00-07	2026-07-29 15:48:00-07	On Time
+3894	4894	2026-07-30	6	54	18	27	2026-07-30 11:18:00-07	2026-07-30 16:15:00-07	2026-07-30 11:22:00-07	2026-07-30 16:19:00-07	On Time
+3895	4895	2026-07-31	7	55	25	5	2026-07-31 11:35:00-07	2026-07-31 16:45:00-07	2026-07-31 11:40:00-07	2026-07-31 16:50:00-07	On Time
+3896	4896	2026-08-01	8	56	2	13	2026-08-01 11:52:00-07	2026-08-01 13:15:00-07	2026-08-01 11:58:00-07	2026-08-01 13:21:00-07	On Time
+3897	4897	2026-08-02	9	57	9	21	2026-08-02 12:09:00-07	2026-08-02 13:45:00-07	2026-08-02 12:16:00-07	2026-08-02 13:52:00-07	On Time
+3898	4898	2026-08-03	10	58	16	29	2026-08-03 12:26:00-07	2026-08-03 14:15:00-07	2026-08-03 12:34:00-07	2026-08-03 14:23:00-07	On Time
+3899	4899	2026-08-04	11	59	23	7	2026-08-04 12:43:00-07	2026-08-04 14:45:00-07	2026-08-04 12:52:00-07	2026-08-04 14:54:00-07	On Time
+3900	4900	2026-08-05	12	60	30	15	2026-08-05 13:00:00-07	2026-08-05 15:15:00-07	\N	\N	Cancelled
+3901	4901	2026-08-06	1	61	7	23	2026-08-06 13:17:00-07	2026-08-06 15:45:00-07	2026-08-06 13:28:00-07	2026-08-06 15:56:00-07	On Time
+3902	4902	2026-08-07	2	62	14	1	2026-08-07 13:34:00-07	2026-08-07 16:15:00-07	2026-08-07 13:46:00-07	2026-08-07 16:27:00-07	On Time
+3903	4903	2026-08-08	3	63	21	9	2026-08-08 13:51:00-07	2026-08-08 16:45:00-07	2026-08-08 14:04:00-07	2026-08-08 16:58:00-07	On Time
+3904	4904	2026-08-09	4	64	28	17	2026-08-09 14:08:00-07	2026-08-09 17:15:00-07	2026-08-09 14:22:00-07	2026-08-09 17:29:00-07	On Time
+3905	4905	2026-08-10	5	65	5	25	2026-08-10 14:25:00-07	2026-08-10 17:45:00-07	2026-08-10 14:40:00-07	2026-08-10 18:00:00-07	On Time
+3906	4906	2026-08-11	6	66	12	3	2026-08-11 14:42:00-07	2026-08-11 18:15:00-07	2026-08-11 14:37:00-07	2026-08-11 18:00:00-07	On Time
+3907	4907	2026-08-12	7	67	19	11	2026-08-12 14:59:00-07	2026-08-12 18:45:00-07	2026-08-12 14:55:00-07	2026-08-12 18:31:00-07	On Time
+3908	4908	2026-08-13	8	68	26	19	2026-08-13 15:16:00-07	2026-08-13 19:15:00-07	2026-08-13 15:13:00-07	2026-08-13 19:02:00-07	On Time
+3909	4909	2026-08-14	9	69	3	27	2026-08-14 15:33:00-07	2026-08-14 19:45:00-07	2026-08-14 15:31:00-07	2026-08-14 19:33:00-07	On Time
+3910	4910	2026-08-15	10	70	10	5	2026-08-15 15:50:00-07	2026-08-15 20:15:00-07	2026-08-15 15:49:00-07	2026-08-15 20:04:00-07	On Time
+3911	4911	2026-08-16	11	71	17	13	2026-08-16 16:07:00-07	2026-08-16 20:45:00-07	2026-08-16 16:07:00-07	2026-08-16 20:35:00-07	On Time
+3912	4912	2026-08-17	12	72	24	21	2026-08-17 16:24:00-07	2026-08-17 21:15:00-07	2026-08-17 16:25:00-07	2026-08-17 21:06:00-07	On Time
+3913	4913	2026-08-18	1	73	1	29	2026-08-18 16:41:00-07	2026-08-18 21:45:00-07	2026-08-18 16:43:00-07	2026-08-18 21:37:00-07	On Time
+3914	4914	2026-08-19	2	74	8	7	2026-08-19 16:58:00-07	2026-08-19 18:15:00-07	2026-08-19 17:01:00-07	2026-08-19 18:08:00-07	On Time
+3915	4915	2026-08-20	3	75	15	16	2026-08-20 17:15:00-07	2026-08-20 18:45:00-07	2026-08-20 17:19:00-07	2026-08-20 18:39:00-07	On Time
+3916	4916	2026-08-21	4	76	22	24	2026-08-21 17:32:00-07	2026-08-21 19:15:00-07	2026-08-21 17:37:00-07	2026-08-21 19:10:00-07	On Time
+3917	4917	2026-08-22	5	77	29	2	2026-08-22 17:49:00-07	2026-08-22 19:45:00-07	2026-08-22 17:55:00-07	2026-08-22 19:41:00-07	On Time
+3918	4918	2026-08-23	6	78	6	10	2026-08-23 18:06:00-07	2026-08-23 20:15:00-07	2026-08-23 18:13:00-07	2026-08-23 20:12:00-07	On Time
+3919	4919	2026-08-24	7	79	13	18	2026-08-24 18:23:00-07	2026-08-24 20:45:00-07	2026-08-24 18:31:00-07	2026-08-24 20:43:00-07	On Time
+3920	4920	2026-08-25	8	80	20	26	2026-08-25 18:40:00-07	2026-08-25 21:15:00-07	2026-08-25 18:49:00-07	2026-08-25 21:14:00-07	On Time
+3921	4921	2026-08-26	9	81	27	4	2026-08-26 18:57:00-07	2026-08-26 21:45:00-07	2026-08-26 19:07:00-07	2026-08-26 21:45:00-07	On Time
+3922	4922	2026-08-27	10	82	4	12	2026-08-27 19:14:00-07	2026-08-27 22:15:00-07	2026-08-27 19:25:00-07	2026-08-27 22:16:00-07	On Time
+3923	4923	2026-08-28	11	83	11	20	2026-08-28 19:31:00-07	2026-08-28 22:45:00-07	2026-08-28 19:43:00-07	2026-08-28 22:47:00-07	On Time
+3924	4924	2026-08-29	12	84	18	28	2026-08-29 19:48:00-07	2026-08-29 23:15:00-07	2026-08-29 20:01:00-07	2026-08-29 23:18:00-07	On Time
+3925	4925	2026-08-30	1	85	25	6	2026-08-30 20:05:00-07	2026-08-30 23:45:00-07	\N	\N	Cancelled
+3926	4926	2026-08-31	2	86	2	14	2026-08-31 20:22:00-07	2026-09-01 00:15:00-07	2026-08-31 20:37:00-07	2026-09-01 00:20:00-07	On Time
+3927	4927	2026-09-01	3	87	9	22	2026-09-01 20:39:00-07	2026-09-02 00:45:00-07	2026-09-01 20:34:00-07	2026-09-02 00:51:00-07	On Time
+3928	4928	2026-09-02	4	88	16	30	2026-09-02 20:56:00-07	2026-09-03 01:15:00-07	2026-09-02 20:52:00-07	2026-09-03 01:22:00-07	On Time
+3929	4929	2026-09-03	5	89	23	8	2026-09-03 21:13:00-07	2026-09-04 01:45:00-07	2026-09-03 21:10:00-07	2026-09-04 01:53:00-07	On Time
+3930	4930	2026-09-04	6	90	30	16	2026-09-04 21:30:00-07	2026-09-05 02:15:00-07	2026-09-04 21:28:00-07	2026-09-05 02:24:00-07	On Time
+3931	4931	2026-09-05	7	91	7	24	2026-09-05 21:47:00-07	2026-09-06 02:45:00-07	2026-09-05 21:46:00-07	2026-09-06 02:55:00-07	On Time
+3932	4932	2026-09-06	8	92	14	2	2026-09-06 22:04:00-07	2026-09-07 03:15:00-07	2026-09-06 22:04:00-07	2026-09-07 03:26:00-07	On Time
+3933	4933	2026-09-07	9	93	21	10	2026-09-07 22:21:00-07	2026-09-07 23:45:00-07	2026-09-07 22:22:00-07	2026-09-07 23:57:00-07	On Time
+3934	4934	2026-09-08	10	94	28	18	2026-09-08 22:38:00-07	2026-09-09 00:15:00-07	2026-09-08 22:40:00-07	2026-09-09 00:28:00-07	On Time
+3935	4935	2026-09-09	11	95	5	26	2026-09-09 22:55:00-07	2026-09-10 00:45:00-07	2026-09-09 22:58:00-07	2026-09-10 00:59:00-07	On Time
+3936	4936	2026-09-10	12	96	12	4	2026-09-10 23:12:00-07	2026-09-11 01:15:00-07	2026-09-10 23:16:00-07	2026-09-11 01:30:00-07	On Time
+3937	4937	2026-09-11	1	97	19	12	2026-09-11 23:29:00-07	2026-09-12 01:45:00-07	2026-09-11 23:34:00-07	2026-09-12 01:30:00-07	On Time
+3938	4938	2026-09-12	2	98	26	20	2026-09-12 23:46:00-07	2026-09-13 02:15:00-07	2026-09-12 23:52:00-07	2026-09-13 02:01:00-07	On Time
+3939	4939	2026-09-13	3	99	3	28	2026-09-13 06:03:00-07	2026-09-13 08:45:00-07	2026-09-13 06:10:00-07	2026-09-13 08:32:00-07	On Time
+3940	4940	2026-09-14	4	100	10	6	2026-09-14 06:20:00-07	2026-09-14 09:15:00-07	2026-09-14 06:28:00-07	2026-09-14 09:03:00-07	On Time
+3941	4941	2026-09-15	5	101	17	14	2026-09-15 06:37:00-07	2026-09-15 09:45:00-07	2026-09-15 06:46:00-07	2026-09-15 09:34:00-07	On Time
+3942	4942	2026-09-16	6	102	24	22	2026-09-16 06:54:00-07	2026-09-16 10:15:00-07	2026-09-16 07:04:00-07	2026-09-16 10:05:00-07	On Time
+3943	4943	2026-09-17	7	103	1	30	2026-09-17 07:11:00-07	2026-09-17 10:45:00-07	2026-09-17 07:22:00-07	2026-09-17 10:36:00-07	On Time
+3944	4944	2026-09-18	8	104	8	9	2026-09-18 07:28:00-07	2026-09-18 11:15:00-07	2026-09-18 07:40:00-07	2026-09-18 11:07:00-07	On Time
+3945	4945	2026-09-19	9	105	15	17	2026-09-19 07:45:00-07	2026-09-19 11:45:00-07	2026-09-19 07:58:00-07	2026-09-19 11:38:00-07	On Time
+3946	4946	2026-09-20	10	106	22	25	2026-09-20 08:02:00-07	2026-09-20 12:15:00-07	2026-09-20 08:16:00-07	2026-09-20 12:09:00-07	On Time
+3947	4947	2026-09-21	11	107	29	3	2026-09-21 08:19:00-07	2026-09-21 12:45:00-07	2026-09-21 08:34:00-07	2026-09-21 12:40:00-07	On Time
+3948	4948	2026-09-22	12	108	6	11	2026-09-22 08:36:00-07	2026-09-22 13:15:00-07	2026-09-22 08:31:00-07	2026-09-22 13:11:00-07	On Time
+3949	4949	2026-09-23	1	109	13	19	2026-09-23 08:53:00-07	2026-09-23 13:45:00-07	2026-09-23 08:49:00-07	2026-09-23 13:42:00-07	On Time
+3950	4950	2026-09-24	2	110	20	27	2026-09-24 09:10:00-07	2026-09-24 14:15:00-07	\N	\N	Cancelled
+3951	4951	2026-09-25	3	111	27	5	2026-09-25 09:27:00-07	2026-09-25 10:45:00-07	2026-09-25 09:25:00-07	2026-09-25 10:44:00-07	On Time
+3952	4952	2026-09-26	4	112	4	13	2026-09-26 09:44:00-07	2026-09-26 11:15:00-07	2026-09-26 09:43:00-07	2026-09-26 11:15:00-07	On Time
+3953	4953	2026-09-27	5	113	11	21	2026-09-27 10:01:00-07	2026-09-27 11:45:00-07	2026-09-27 10:01:00-07	2026-09-27 11:46:00-07	On Time
+3954	4954	2026-09-28	6	114	18	29	2026-09-28 10:18:00-07	2026-09-28 12:15:00-07	2026-09-28 10:19:00-07	2026-09-28 12:17:00-07	On Time
+3955	4955	2026-09-29	7	115	25	7	2026-09-29 10:35:00-07	2026-09-29 12:45:00-07	2026-09-29 10:37:00-07	2026-09-29 12:48:00-07	On Time
+3956	4956	2026-09-30	8	116	2	15	2026-09-30 10:52:00-07	2026-09-30 13:15:00-07	2026-09-30 10:55:00-07	2026-09-30 13:19:00-07	On Time
+3957	4957	2026-07-01	9	117	9	23	2026-07-01 11:09:00-07	2026-07-01 13:45:00-07	2026-07-01 11:13:00-07	2026-07-01 13:50:00-07	On Time
+3958	4958	2026-07-02	10	118	16	1	2026-07-02 11:26:00-07	2026-07-02 14:15:00-07	2026-07-02 11:31:00-07	2026-07-02 14:21:00-07	On Time
+3959	4959	2026-07-03	11	119	23	9	2026-07-03 11:43:00-07	2026-07-03 14:45:00-07	2026-07-03 11:49:00-07	2026-07-03 14:52:00-07	On Time
+3960	4960	2026-07-04	12	120	30	17	2026-07-04 12:00:00-07	2026-07-04 15:15:00-07	2026-07-04 12:07:00-07	2026-07-04 15:23:00-07	On Time
+3961	4961	2026-07-05	1	121	7	25	2026-07-05 12:17:00-07	2026-07-05 15:45:00-07	2026-07-05 12:25:00-07	2026-07-05 15:54:00-07	On Time
+3962	4962	2026-07-06	2	122	14	3	2026-07-06 12:34:00-07	2026-07-06 16:15:00-07	2026-07-06 12:43:00-07	2026-07-06 16:25:00-07	On Time
+3963	4963	2026-07-07	3	123	21	11	2026-07-07 12:51:00-07	2026-07-07 16:45:00-07	2026-07-07 13:01:00-07	2026-07-07 16:56:00-07	On Time
+3964	4964	2026-07-08	4	124	28	19	2026-07-08 13:08:00-07	2026-07-08 17:15:00-07	2026-07-08 13:19:00-07	2026-07-08 17:27:00-07	On Time
+3965	4965	2026-07-09	5	125	5	27	2026-07-09 13:25:00-07	2026-07-09 17:45:00-07	2026-07-09 13:37:00-07	2026-07-09 17:58:00-07	On Time
+3966	4966	2026-07-10	6	126	12	5	2026-07-10 13:42:00-07	2026-07-10 18:15:00-07	2026-07-10 13:55:00-07	2026-07-10 18:29:00-07	On Time
+3967	4967	2026-07-11	7	127	19	13	2026-07-11 13:59:00-07	2026-07-11 18:45:00-07	2026-07-11 14:13:00-07	2026-07-11 19:00:00-07	On Time
+3968	4968	2026-07-12	8	128	26	21	2026-07-12 14:16:00-07	2026-07-12 19:15:00-07	2026-07-12 14:31:00-07	2026-07-12 19:00:00-07	On Time
+3969	4969	2026-07-13	9	129	3	29	2026-07-13 14:33:00-07	2026-07-13 19:45:00-07	2026-07-13 14:28:00-07	2026-07-13 19:31:00-07	On Time
+3970	4970	2026-07-14	10	130	10	7	2026-07-14 14:50:00-07	2026-07-14 16:15:00-07	2026-07-14 14:46:00-07	2026-07-14 16:02:00-07	On Time
+3971	4971	2026-07-15	11	131	17	15	2026-07-15 15:07:00-07	2026-07-15 16:45:00-07	2026-07-15 15:04:00-07	2026-07-15 16:33:00-07	On Time
+3972	4972	2026-07-16	12	132	24	23	2026-07-16 15:24:00-07	2026-07-16 17:15:00-07	2026-07-16 15:22:00-07	2026-07-16 17:04:00-07	On Time
+3973	4973	2026-07-17	1	133	1	2	2026-07-17 15:41:00-07	2026-07-17 17:45:00-07	2026-07-17 15:40:00-07	2026-07-17 17:35:00-07	On Time
+3974	4974	2026-07-18	2	134	8	10	2026-07-18 15:58:00-07	2026-07-18 18:15:00-07	2026-07-18 15:58:00-07	2026-07-18 18:06:00-07	On Time
+3975	4975	2026-07-19	3	135	15	18	2026-07-19 16:15:00-07	2026-07-19 18:45:00-07	\N	\N	Cancelled
+3976	4976	2026-07-20	4	136	22	26	2026-07-20 16:32:00-07	2026-07-20 19:15:00-07	2026-07-20 16:34:00-07	2026-07-20 19:08:00-07	On Time
+3977	4977	2026-07-21	5	137	29	4	2026-07-21 16:49:00-07	2026-07-21 19:45:00-07	2026-07-21 16:52:00-07	2026-07-21 19:39:00-07	On Time
+3978	4978	2026-07-22	6	138	6	12	2026-07-22 17:06:00-07	2026-07-22 20:15:00-07	2026-07-22 17:10:00-07	2026-07-22 20:10:00-07	On Time
+3979	4979	2026-07-23	7	139	13	20	2026-07-23 17:23:00-07	2026-07-23 20:45:00-07	2026-07-23 17:28:00-07	2026-07-23 20:41:00-07	On Time
+3980	4980	2026-07-24	8	140	20	28	2026-07-24 17:40:00-07	2026-07-24 21:15:00-07	2026-07-24 17:46:00-07	2026-07-24 21:12:00-07	On Time
+3981	4981	2026-07-25	9	141	27	6	2026-07-25 17:57:00-07	2026-07-25 21:45:00-07	2026-07-25 18:04:00-07	2026-07-25 21:43:00-07	On Time
+3982	4982	2026-07-26	10	142	4	14	2026-07-26 18:14:00-07	2026-07-26 22:15:00-07	2026-07-26 18:22:00-07	2026-07-26 22:14:00-07	On Time
+3983	4983	2026-07-27	11	143	11	22	2026-07-27 18:31:00-07	2026-07-27 22:45:00-07	2026-07-27 18:40:00-07	2026-07-27 22:45:00-07	On Time
+3984	4984	2026-07-28	12	144	18	30	2026-07-28 18:48:00-07	2026-07-28 23:15:00-07	2026-07-28 18:58:00-07	2026-07-28 23:16:00-07	On Time
+3985	4985	2026-07-29	1	145	25	8	2026-07-29 19:05:00-07	2026-07-29 23:45:00-07	2026-07-29 19:16:00-07	2026-07-29 23:47:00-07	On Time
+3986	4986	2026-07-30	2	146	2	16	2026-07-30 19:22:00-07	2026-07-31 00:15:00-07	2026-07-30 19:34:00-07	2026-07-31 00:18:00-07	On Time
+3987	4987	2026-07-31	3	147	9	24	2026-07-31 19:39:00-07	2026-08-01 00:45:00-07	2026-07-31 19:52:00-07	2026-08-01 00:49:00-07	On Time
+3988	4988	2026-08-01	4	148	16	2	2026-08-01 19:56:00-07	2026-08-01 21:15:00-07	2026-08-01 20:10:00-07	2026-08-01 21:20:00-07	On Time
+3989	4989	2026-08-02	5	149	23	10	2026-08-02 20:13:00-07	2026-08-02 21:45:00-07	2026-08-02 20:28:00-07	2026-08-02 21:51:00-07	On Time
+3990	4990	2026-08-03	6	150	30	18	2026-08-03 20:30:00-07	2026-08-03 22:15:00-07	2026-08-03 20:25:00-07	2026-08-03 22:22:00-07	On Time
+3991	4991	2026-08-04	7	151	7	26	2026-08-04 20:47:00-07	2026-08-04 22:45:00-07	2026-08-04 20:43:00-07	2026-08-04 22:53:00-07	On Time
+3992	4992	2026-08-05	8	152	14	4	2026-08-05 21:04:00-07	2026-08-05 23:15:00-07	2026-08-05 21:01:00-07	2026-08-05 23:24:00-07	On Time
+3993	4993	2026-08-06	9	153	21	12	2026-08-06 21:21:00-07	2026-08-06 23:45:00-07	2026-08-06 21:19:00-07	2026-08-06 23:55:00-07	On Time
+3994	4994	2026-08-07	10	154	28	20	2026-08-07 21:38:00-07	2026-08-08 00:15:00-07	2026-08-07 21:37:00-07	2026-08-08 00:26:00-07	On Time
+3995	4995	2026-08-08	11	155	5	28	2026-08-08 21:55:00-07	2026-08-09 00:45:00-07	2026-08-08 21:55:00-07	2026-08-09 00:57:00-07	On Time
+3996	4996	2026-08-09	12	156	12	6	2026-08-09 22:12:00-07	2026-08-10 01:15:00-07	2026-08-09 22:13:00-07	2026-08-10 01:28:00-07	On Time
+3997	4997	2026-08-10	1	157	19	14	2026-08-10 22:29:00-07	2026-08-11 01:45:00-07	2026-08-10 22:31:00-07	2026-08-11 01:59:00-07	On Time
+3998	4998	2026-08-11	2	158	26	22	2026-08-11 22:46:00-07	2026-08-12 02:15:00-07	2026-08-11 22:49:00-07	2026-08-12 02:30:00-07	On Time
+3999	4999	2026-08-12	3	159	3	30	2026-08-12 23:03:00-07	2026-08-13 02:45:00-07	2026-08-12 23:07:00-07	2026-08-13 02:30:00-07	On Time
+4000	5000	2026-08-13	4	160	10	8	2026-08-13 23:20:00-07	2026-08-14 03:15:00-07	\N	\N	Cancelled
+4001	5001	2026-08-14	5	161	17	16	2026-08-14 23:37:00-07	2026-08-15 03:45:00-07	2026-08-14 23:43:00-07	2026-08-15 03:32:00-07	On Time
+4002	5002	2026-08-15	6	162	24	25	2026-08-15 23:54:00-07	2026-08-16 04:15:00-07	2026-08-16 00:01:00-07	2026-08-16 04:03:00-07	On Time
+4003	5003	2026-08-16	7	163	1	3	2026-08-16 06:11:00-07	2026-08-16 10:45:00-07	2026-08-16 06:19:00-07	2026-08-16 10:34:00-07	On Time
+4004	5004	2026-08-17	8	164	8	11	2026-08-17 06:28:00-07	2026-08-17 11:15:00-07	2026-08-17 06:37:00-07	2026-08-17 11:05:00-07	On Time
+4005	5005	2026-08-18	9	165	15	19	2026-08-18 06:45:00-07	2026-08-18 11:45:00-07	2026-08-18 06:55:00-07	2026-08-18 11:36:00-07	On Time
+4006	5006	2026-08-19	10	166	22	27	2026-08-19 07:02:00-07	2026-08-19 12:15:00-07	2026-08-19 07:13:00-07	2026-08-19 12:07:00-07	On Time
+4007	5007	2026-08-20	11	167	29	5	2026-08-20 07:19:00-07	2026-08-20 08:45:00-07	2026-08-20 07:31:00-07	2026-08-20 08:38:00-07	On Time
+4008	5008	2026-08-21	12	168	6	13	2026-08-21 07:36:00-07	2026-08-21 09:15:00-07	2026-08-21 07:49:00-07	2026-08-21 09:09:00-07	On Time
+4009	5009	2026-08-22	1	169	13	21	2026-08-22 07:53:00-07	2026-08-22 09:45:00-07	2026-08-22 08:07:00-07	2026-08-22 09:40:00-07	On Time
+4010	5010	2026-08-23	2	170	20	29	2026-08-23 08:10:00-07	2026-08-23 10:15:00-07	2026-08-23 08:25:00-07	2026-08-23 10:11:00-07	On Time
+4011	5011	2026-08-24	3	171	27	7	2026-08-24 08:27:00-07	2026-08-24 10:45:00-07	2026-08-24 08:22:00-07	2026-08-24 10:42:00-07	On Time
+4012	5012	2026-08-25	4	172	4	15	2026-08-25 08:44:00-07	2026-08-25 11:15:00-07	2026-08-25 08:40:00-07	2026-08-25 11:13:00-07	On Time
+4013	5013	2026-08-26	5	173	11	23	2026-08-26 09:01:00-07	2026-08-26 11:45:00-07	2026-08-26 08:58:00-07	2026-08-26 11:44:00-07	On Time
+4014	5014	2026-08-27	6	174	18	1	2026-08-27 09:18:00-07	2026-08-27 12:15:00-07	2026-08-27 09:16:00-07	2026-08-27 12:15:00-07	On Time
+4015	5015	2026-08-28	7	175	25	9	2026-08-28 09:35:00-07	2026-08-28 12:45:00-07	2026-08-28 09:34:00-07	2026-08-28 12:46:00-07	On Time
+4016	5016	2026-08-29	8	176	2	17	2026-08-29 09:52:00-07	2026-08-29 13:15:00-07	2026-08-29 09:52:00-07	2026-08-29 13:17:00-07	On Time
+4017	5017	2026-08-30	9	177	9	25	2026-08-30 10:09:00-07	2026-08-30 13:45:00-07	2026-08-30 10:10:00-07	2026-08-30 13:48:00-07	On Time
+4018	5018	2026-08-31	10	178	16	3	2026-08-31 10:26:00-07	2026-08-31 14:15:00-07	2026-08-31 10:28:00-07	2026-08-31 14:19:00-07	On Time
+4019	5019	2026-09-01	11	179	23	11	2026-09-01 10:43:00-07	2026-09-01 14:45:00-07	2026-09-01 10:46:00-07	2026-09-01 14:50:00-07	On Time
+4020	5020	2026-09-02	12	180	30	19	2026-09-02 11:00:00-07	2026-09-02 15:15:00-07	2026-09-02 11:04:00-07	2026-09-02 15:21:00-07	On Time
+4021	5021	2026-09-03	1	181	7	27	2026-09-03 11:17:00-07	2026-09-03 15:45:00-07	2026-09-03 11:22:00-07	2026-09-03 15:52:00-07	On Time
+4022	5022	2026-09-04	2	182	14	5	2026-09-04 11:34:00-07	2026-09-04 16:15:00-07	2026-09-04 11:40:00-07	2026-09-04 16:23:00-07	On Time
+4023	5023	2026-09-05	3	183	21	13	2026-09-05 11:51:00-07	2026-09-05 16:45:00-07	2026-09-05 11:58:00-07	2026-09-05 16:54:00-07	On Time
+4024	5024	2026-09-06	4	184	28	21	2026-09-06 12:08:00-07	2026-09-06 17:15:00-07	2026-09-06 12:16:00-07	2026-09-06 17:25:00-07	On Time
+4025	5025	2026-09-07	5	185	5	29	2026-09-07 12:25:00-07	2026-09-07 13:45:00-07	\N	\N	Cancelled
+4026	5026	2026-09-08	6	186	12	7	2026-09-08 12:42:00-07	2026-09-08 14:15:00-07	2026-09-08 12:52:00-07	2026-09-08 14:27:00-07	On Time
+4027	5027	2026-09-09	7	187	19	15	2026-09-09 12:59:00-07	2026-09-09 14:45:00-07	2026-09-09 13:10:00-07	2026-09-09 14:58:00-07	On Time
+4028	5028	2026-09-10	8	188	26	23	2026-09-10 13:16:00-07	2026-09-10 15:15:00-07	2026-09-10 13:28:00-07	2026-09-10 15:29:00-07	On Time
+4029	5029	2026-09-11	9	189	3	1	2026-09-11 13:33:00-07	2026-09-11 15:45:00-07	2026-09-11 13:46:00-07	2026-09-11 16:00:00-07	On Time
+4030	5030	2026-09-12	10	190	10	9	2026-09-12 13:50:00-07	2026-09-12 16:15:00-07	2026-09-12 14:04:00-07	2026-09-12 16:00:00-07	On Time
+4031	5031	2026-09-13	11	191	17	18	2026-09-13 14:07:00-07	2026-09-13 16:45:00-07	2026-09-13 14:22:00-07	2026-09-13 16:31:00-07	On Time
+4032	5032	2026-09-14	12	192	24	26	2026-09-14 14:24:00-07	2026-09-14 17:15:00-07	2026-09-14 14:19:00-07	2026-09-14 17:02:00-07	On Time
+4033	5033	2026-09-15	1	193	1	4	2026-09-15 14:41:00-07	2026-09-15 17:45:00-07	2026-09-15 14:37:00-07	2026-09-15 17:33:00-07	On Time
+4034	5034	2026-09-16	2	194	8	12	2026-09-16 14:58:00-07	2026-09-16 18:15:00-07	2026-09-16 14:55:00-07	2026-09-16 18:04:00-07	On Time
+4035	5035	2026-09-17	3	195	15	20	2026-09-17 15:15:00-07	2026-09-17 18:45:00-07	2026-09-17 15:13:00-07	2026-09-17 18:35:00-07	On Time
+4036	5036	2026-09-18	4	196	22	28	2026-09-18 15:32:00-07	2026-09-18 19:15:00-07	2026-09-18 15:31:00-07	2026-09-18 19:06:00-07	On Time
+4037	5037	2026-09-19	5	197	29	6	2026-09-19 15:49:00-07	2026-09-19 19:45:00-07	2026-09-19 15:49:00-07	2026-09-19 19:37:00-07	On Time
+4038	5038	2026-09-20	6	198	6	14	2026-09-20 16:06:00-07	2026-09-20 20:15:00-07	2026-09-20 16:07:00-07	2026-09-20 20:08:00-07	On Time
+4039	5039	2026-09-21	7	199	13	22	2026-09-21 16:23:00-07	2026-09-21 20:45:00-07	2026-09-21 16:25:00-07	2026-09-21 20:39:00-07	On Time
+4040	5040	2026-09-22	8	200	20	30	2026-09-22 16:40:00-07	2026-09-22 21:15:00-07	2026-09-22 16:43:00-07	2026-09-22 21:10:00-07	On Time
+4041	5041	2026-09-23	9	201	27	8	2026-09-23 16:57:00-07	2026-09-23 21:45:00-07	2026-09-23 17:01:00-07	2026-09-23 21:41:00-07	On Time
+4042	5042	2026-09-24	10	202	4	16	2026-09-24 17:14:00-07	2026-09-24 22:15:00-07	2026-09-24 17:19:00-07	2026-09-24 22:12:00-07	On Time
+4043	5043	2026-09-25	11	203	11	24	2026-09-25 17:31:00-07	2026-09-25 22:45:00-07	2026-09-25 17:37:00-07	2026-09-25 22:43:00-07	On Time
+4044	5044	2026-09-26	12	204	18	2	2026-09-26 17:48:00-07	2026-09-26 19:15:00-07	2026-09-26 17:55:00-07	2026-09-26 19:14:00-07	On Time
+4045	5045	2026-09-27	1	205	25	10	2026-09-27 18:05:00-07	2026-09-27 19:45:00-07	2026-09-27 18:13:00-07	2026-09-27 19:45:00-07	On Time
+4046	5046	2026-09-28	2	206	2	18	2026-09-28 18:22:00-07	2026-09-28 20:15:00-07	2026-09-28 18:31:00-07	2026-09-28 20:16:00-07	On Time
+4047	5047	2026-09-29	3	207	9	26	2026-09-29 18:39:00-07	2026-09-29 20:45:00-07	2026-09-29 18:49:00-07	2026-09-29 20:47:00-07	On Time
+4048	5048	2026-09-30	4	208	16	4	2026-09-30 18:56:00-07	2026-09-30 21:15:00-07	2026-09-30 19:07:00-07	2026-09-30 21:18:00-07	On Time
+4049	5049	2026-07-01	5	209	23	12	2026-07-01 19:13:00-07	2026-07-01 21:45:00-07	2026-07-01 19:25:00-07	2026-07-01 21:49:00-07	On Time
+4050	5050	2026-07-02	6	210	30	20	2026-07-02 19:30:00-07	2026-07-02 22:15:00-07	\N	\N	Cancelled
+4051	5051	2026-07-03	7	211	7	28	2026-07-03 19:47:00-07	2026-07-03 22:45:00-07	2026-07-03 20:01:00-07	2026-07-03 22:51:00-07	On Time
+4052	5052	2026-07-04	8	212	14	6	2026-07-04 20:04:00-07	2026-07-04 23:15:00-07	2026-07-04 20:19:00-07	2026-07-04 23:22:00-07	On Time
+4053	5053	2026-07-05	9	213	21	14	2026-07-05 20:21:00-07	2026-07-05 23:45:00-07	2026-07-05 20:16:00-07	2026-07-05 23:53:00-07	On Time
+4054	5054	2026-07-06	10	214	28	22	2026-07-06 20:38:00-07	2026-07-07 00:15:00-07	2026-07-06 20:34:00-07	2026-07-07 00:24:00-07	On Time
+4055	5055	2026-07-07	11	215	5	30	2026-07-07 20:55:00-07	2026-07-08 00:45:00-07	2026-07-07 20:52:00-07	2026-07-08 00:55:00-07	On Time
+4056	5056	2026-07-08	12	216	12	8	2026-07-08 21:12:00-07	2026-07-09 01:15:00-07	2026-07-08 21:10:00-07	2026-07-09 01:26:00-07	On Time
+4057	5057	2026-07-09	1	217	19	16	2026-07-09 21:29:00-07	2026-07-10 01:45:00-07	2026-07-09 21:28:00-07	2026-07-10 01:57:00-07	On Time
+4058	5058	2026-07-10	2	218	26	24	2026-07-10 21:46:00-07	2026-07-11 02:15:00-07	2026-07-10 21:46:00-07	2026-07-11 02:28:00-07	On Time
+4059	5059	2026-07-11	3	219	3	2	2026-07-11 22:03:00-07	2026-07-12 02:45:00-07	2026-07-11 22:04:00-07	2026-07-12 02:59:00-07	On Time
+4060	5060	2026-07-12	4	220	10	11	2026-07-12 22:20:00-07	2026-07-13 03:15:00-07	2026-07-12 22:22:00-07	2026-07-13 03:30:00-07	On Time
+4061	5061	2026-07-13	5	221	17	19	2026-07-13 22:37:00-07	2026-07-14 03:45:00-07	2026-07-13 22:40:00-07	2026-07-14 03:30:00-07	On Time
+4062	5062	2026-07-14	6	222	24	27	2026-07-14 22:54:00-07	2026-07-15 00:15:00-07	2026-07-14 22:58:00-07	2026-07-15 00:01:00-07	On Time
+4063	5063	2026-07-15	7	223	1	5	2026-07-15 23:11:00-07	2026-07-16 00:45:00-07	2026-07-15 23:16:00-07	2026-07-16 00:32:00-07	On Time
+4064	5064	2026-07-16	8	224	8	13	2026-07-16 23:28:00-07	2026-07-17 01:15:00-07	2026-07-16 23:34:00-07	2026-07-17 01:03:00-07	On Time
+4065	5065	2026-07-17	9	225	15	21	2026-07-17 23:45:00-07	2026-07-18 01:45:00-07	2026-07-17 23:52:00-07	2026-07-18 01:34:00-07	On Time
+4066	5066	2026-07-18	10	226	22	29	2026-07-18 06:02:00-07	2026-07-18 08:15:00-07	2026-07-18 06:10:00-07	2026-07-18 08:05:00-07	On Time
+4067	5067	2026-07-19	11	227	29	7	2026-07-19 06:19:00-07	2026-07-19 08:45:00-07	2026-07-19 06:28:00-07	2026-07-19 08:36:00-07	On Time
+4068	5068	2026-07-20	12	228	6	15	2026-07-20 06:36:00-07	2026-07-20 09:15:00-07	2026-07-20 06:46:00-07	2026-07-20 09:07:00-07	On Time
+4069	5069	2026-07-21	1	229	13	23	2026-07-21 06:53:00-07	2026-07-21 09:45:00-07	2026-07-21 07:04:00-07	2026-07-21 09:38:00-07	On Time
+4070	5070	2026-07-22	2	230	20	1	2026-07-22 07:10:00-07	2026-07-22 10:15:00-07	2026-07-22 07:22:00-07	2026-07-22 10:09:00-07	On Time
+4071	5071	2026-07-23	3	231	27	9	2026-07-23 07:27:00-07	2026-07-23 10:45:00-07	2026-07-23 07:40:00-07	2026-07-23 10:40:00-07	On Time
+4072	5072	2026-07-24	4	232	4	17	2026-07-24 07:44:00-07	2026-07-24 11:15:00-07	2026-07-24 07:58:00-07	2026-07-24 11:11:00-07	On Time
+4073	5073	2026-07-25	5	233	11	25	2026-07-25 08:01:00-07	2026-07-25 11:45:00-07	2026-07-25 08:16:00-07	2026-07-25 11:42:00-07	On Time
+4074	5074	2026-07-26	6	234	18	3	2026-07-26 08:18:00-07	2026-07-26 12:15:00-07	2026-07-26 08:13:00-07	2026-07-26 12:13:00-07	On Time
+4075	5075	2026-07-27	7	235	25	11	2026-07-27 08:35:00-07	2026-07-27 12:45:00-07	\N	\N	Cancelled
+4076	5076	2026-07-28	8	236	2	19	2026-07-28 08:52:00-07	2026-07-28 13:15:00-07	2026-07-28 08:49:00-07	2026-07-28 13:15:00-07	On Time
+4077	5077	2026-07-29	9	237	9	27	2026-07-29 09:09:00-07	2026-07-29 13:45:00-07	2026-07-29 09:07:00-07	2026-07-29 13:46:00-07	On Time
+4078	5078	2026-07-30	10	238	16	5	2026-07-30 09:26:00-07	2026-07-30 14:15:00-07	2026-07-30 09:25:00-07	2026-07-30 14:17:00-07	On Time
+4079	5079	2026-07-31	11	239	23	13	2026-07-31 09:43:00-07	2026-07-31 14:45:00-07	2026-07-31 09:43:00-07	2026-07-31 14:48:00-07	On Time
+4080	5080	2026-08-01	12	240	30	21	2026-08-01 10:00:00-07	2026-08-01 11:15:00-07	2026-08-01 10:01:00-07	2026-08-01 11:19:00-07	On Time
+4081	5081	2026-08-02	1	1	7	29	2026-08-02 10:17:00-07	2026-08-02 11:45:00-07	2026-08-02 10:19:00-07	2026-08-02 11:50:00-07	On Time
+4082	5082	2026-08-03	2	2	14	7	2026-08-03 10:34:00-07	2026-08-03 12:15:00-07	2026-08-03 10:37:00-07	2026-08-03 12:21:00-07	On Time
+4083	5083	2026-08-04	3	3	21	15	2026-08-04 10:51:00-07	2026-08-04 12:45:00-07	2026-08-04 10:55:00-07	2026-08-04 12:52:00-07	On Time
+4084	5084	2026-08-05	4	4	28	23	2026-08-05 11:08:00-07	2026-08-05 13:15:00-07	2026-08-05 11:13:00-07	2026-08-05 13:23:00-07	On Time
+4085	5085	2026-08-06	5	5	5	1	2026-08-06 11:25:00-07	2026-08-06 13:45:00-07	2026-08-06 11:31:00-07	2026-08-06 13:54:00-07	On Time
+4086	5086	2026-08-07	6	6	12	9	2026-08-07 11:42:00-07	2026-08-07 14:15:00-07	2026-08-07 11:49:00-07	2026-08-07 14:25:00-07	On Time
+4087	5087	2026-08-08	7	7	19	17	2026-08-08 11:59:00-07	2026-08-08 14:45:00-07	2026-08-08 12:07:00-07	2026-08-08 14:56:00-07	On Time
+4088	5088	2026-08-09	8	8	26	25	2026-08-09 12:16:00-07	2026-08-09 15:15:00-07	2026-08-09 12:25:00-07	2026-08-09 15:27:00-07	On Time
+4089	5089	2026-08-10	9	9	3	4	2026-08-10 12:33:00-07	2026-08-10 15:45:00-07	2026-08-10 12:43:00-07	2026-08-10 15:58:00-07	On Time
+4090	5090	2026-08-11	10	10	10	12	2026-08-11 12:50:00-07	2026-08-11 16:15:00-07	2026-08-11 13:01:00-07	2026-08-11 16:29:00-07	On Time
+4091	5091	2026-08-12	11	11	17	20	2026-08-12 13:07:00-07	2026-08-12 16:45:00-07	2026-08-12 13:19:00-07	2026-08-12 17:00:00-07	On Time
+4092	5092	2026-08-13	12	12	24	28	2026-08-13 13:24:00-07	2026-08-13 17:15:00-07	2026-08-13 13:37:00-07	2026-08-13 17:00:00-07	On Time
+4093	5093	2026-08-14	1	13	1	6	2026-08-14 13:41:00-07	2026-08-14 17:45:00-07	2026-08-14 13:55:00-07	2026-08-14 17:31:00-07	On Time
+4094	5094	2026-08-15	2	14	8	14	2026-08-15 13:58:00-07	2026-08-15 18:15:00-07	2026-08-15 14:13:00-07	2026-08-15 18:02:00-07	On Time
+4095	5095	2026-08-16	3	15	15	22	2026-08-16 14:15:00-07	2026-08-16 18:45:00-07	2026-08-16 14:10:00-07	2026-08-16 18:33:00-07	On Time
+4096	5096	2026-08-17	4	16	22	30	2026-08-17 14:32:00-07	2026-08-17 19:15:00-07	2026-08-17 14:28:00-07	2026-08-17 19:04:00-07	On Time
+4097	5097	2026-08-18	5	17	29	8	2026-08-18 14:49:00-07	2026-08-18 19:45:00-07	2026-08-18 14:46:00-07	2026-08-18 19:35:00-07	On Time
+4098	5098	2026-08-19	6	18	6	16	2026-08-19 15:06:00-07	2026-08-19 20:15:00-07	2026-08-19 15:04:00-07	2026-08-19 20:06:00-07	On Time
+4099	5099	2026-08-20	7	19	13	24	2026-08-20 15:23:00-07	2026-08-20 16:45:00-07	2026-08-20 15:22:00-07	2026-08-20 16:37:00-07	On Time
+4100	5100	2026-08-21	8	20	20	2	2026-08-21 15:40:00-07	2026-08-21 17:15:00-07	\N	\N	Cancelled
+4101	5101	2026-08-22	9	21	27	10	2026-08-22 15:57:00-07	2026-08-22 17:45:00-07	2026-08-22 15:58:00-07	2026-08-22 17:39:00-07	On Time
+4102	5102	2026-08-23	10	22	4	18	2026-08-23 16:14:00-07	2026-08-23 18:15:00-07	2026-08-23 16:16:00-07	2026-08-23 18:10:00-07	On Time
+4103	5103	2026-08-24	11	23	11	26	2026-08-24 16:31:00-07	2026-08-24 18:45:00-07	2026-08-24 16:34:00-07	2026-08-24 18:41:00-07	On Time
+4104	5104	2026-08-25	12	24	18	4	2026-08-25 16:48:00-07	2026-08-25 19:15:00-07	2026-08-25 16:52:00-07	2026-08-25 19:12:00-07	On Time
+4105	5105	2026-08-26	1	25	25	12	2026-08-26 17:05:00-07	2026-08-26 19:45:00-07	2026-08-26 17:10:00-07	2026-08-26 19:43:00-07	On Time
+4106	5106	2026-08-27	2	26	2	20	2026-08-27 17:22:00-07	2026-08-27 20:15:00-07	2026-08-27 17:28:00-07	2026-08-27 20:14:00-07	On Time
+4107	5107	2026-08-28	3	27	9	28	2026-08-28 17:39:00-07	2026-08-28 20:45:00-07	2026-08-28 17:46:00-07	2026-08-28 20:45:00-07	On Time
+4108	5108	2026-08-29	4	28	16	6	2026-08-29 17:56:00-07	2026-08-29 21:15:00-07	2026-08-29 18:04:00-07	2026-08-29 21:16:00-07	On Time
+4109	5109	2026-08-30	5	29	23	14	2026-08-30 18:13:00-07	2026-08-30 21:45:00-07	2026-08-30 18:22:00-07	2026-08-30 21:47:00-07	On Time
+4110	5110	2026-08-31	6	30	30	22	2026-08-31 18:30:00-07	2026-08-31 22:15:00-07	2026-08-31 18:40:00-07	2026-08-31 22:18:00-07	On Time
+4111	5111	2026-09-01	7	31	7	30	2026-09-01 18:47:00-07	2026-09-01 22:45:00-07	2026-09-01 18:58:00-07	2026-09-01 22:49:00-07	On Time
+4112	5112	2026-09-02	8	32	14	8	2026-09-02 19:04:00-07	2026-09-02 23:15:00-07	2026-09-02 19:16:00-07	2026-09-02 23:20:00-07	On Time
+4113	5113	2026-09-03	9	33	21	16	2026-09-03 19:21:00-07	2026-09-03 23:45:00-07	2026-09-03 19:34:00-07	2026-09-03 23:51:00-07	On Time
+4114	5114	2026-09-04	10	34	28	24	2026-09-04 19:38:00-07	2026-09-05 00:15:00-07	2026-09-04 19:52:00-07	2026-09-05 00:22:00-07	On Time
+4115	5115	2026-09-05	11	35	5	2	2026-09-05 19:55:00-07	2026-09-06 00:45:00-07	2026-09-05 20:10:00-07	2026-09-06 00:53:00-07	On Time
+4116	5116	2026-09-06	12	36	12	10	2026-09-06 20:12:00-07	2026-09-07 01:15:00-07	2026-09-06 20:07:00-07	2026-09-07 01:24:00-07	On Time
+4117	5117	2026-09-07	1	37	19	18	2026-09-07 20:29:00-07	2026-09-07 21:45:00-07	2026-09-07 20:25:00-07	2026-09-07 21:55:00-07	On Time
+4118	5118	2026-09-08	2	38	26	27	2026-09-08 20:46:00-07	2026-09-08 22:15:00-07	2026-09-08 20:43:00-07	2026-09-08 22:26:00-07	On Time
+4119	5119	2026-09-09	3	39	3	5	2026-09-09 21:03:00-07	2026-09-09 22:45:00-07	2026-09-09 21:01:00-07	2026-09-09 22:57:00-07	On Time
+4120	5120	2026-09-10	4	40	10	13	2026-09-10 21:20:00-07	2026-09-10 23:15:00-07	2026-09-10 21:19:00-07	2026-09-10 23:28:00-07	On Time
+4121	5121	2026-09-11	5	41	17	21	2026-09-11 21:37:00-07	2026-09-11 23:45:00-07	2026-09-11 21:37:00-07	2026-09-11 23:59:00-07	On Time
+4122	5122	2026-09-12	6	42	24	29	2026-09-12 21:54:00-07	2026-09-13 00:15:00-07	2026-09-12 21:55:00-07	2026-09-13 00:30:00-07	On Time
+4123	5123	2026-09-13	7	43	1	7	2026-09-13 22:11:00-07	2026-09-14 00:45:00-07	2026-09-13 22:13:00-07	2026-09-14 00:30:00-07	On Time
+4124	5124	2026-09-14	8	44	8	15	2026-09-14 22:28:00-07	2026-09-15 01:15:00-07	2026-09-14 22:31:00-07	2026-09-15 01:01:00-07	On Time
+4125	5125	2026-09-15	9	45	15	23	2026-09-15 22:45:00-07	2026-09-16 01:45:00-07	\N	\N	Cancelled
+4126	5126	2026-09-16	10	46	22	1	2026-09-16 23:02:00-07	2026-09-17 02:15:00-07	2026-09-16 23:07:00-07	2026-09-17 02:03:00-07	On Time
+4127	5127	2026-09-17	11	47	29	9	2026-09-17 23:19:00-07	2026-09-18 02:45:00-07	2026-09-17 23:25:00-07	2026-09-18 02:34:00-07	On Time
+4128	5128	2026-09-18	12	48	6	17	2026-09-18 23:36:00-07	2026-09-19 03:15:00-07	2026-09-18 23:43:00-07	2026-09-19 03:05:00-07	On Time
+4129	5129	2026-09-19	1	49	13	25	2026-09-19 23:53:00-07	2026-09-20 03:45:00-07	2026-09-20 00:01:00-07	2026-09-20 03:36:00-07	On Time
+4130	5130	2026-09-20	2	50	20	3	2026-09-20 06:10:00-07	2026-09-20 10:15:00-07	2026-09-20 06:19:00-07	2026-09-20 10:07:00-07	On Time
+4131	5131	2026-09-21	3	51	27	11	2026-09-21 06:27:00-07	2026-09-21 10:45:00-07	2026-09-21 06:37:00-07	2026-09-21 10:38:00-07	On Time
+4132	5132	2026-09-22	4	52	4	19	2026-09-22 06:44:00-07	2026-09-22 11:15:00-07	2026-09-22 06:55:00-07	2026-09-22 11:09:00-07	On Time
+4133	5133	2026-09-23	5	53	11	27	2026-09-23 07:01:00-07	2026-09-23 11:45:00-07	2026-09-23 07:13:00-07	2026-09-23 11:40:00-07	On Time
+4134	5134	2026-09-24	6	54	18	5	2026-09-24 07:18:00-07	2026-09-24 12:15:00-07	2026-09-24 07:31:00-07	2026-09-24 12:11:00-07	On Time
+4135	5135	2026-09-25	7	55	25	13	2026-09-25 07:35:00-07	2026-09-25 12:45:00-07	2026-09-25 07:49:00-07	2026-09-25 12:42:00-07	On Time
+4136	5136	2026-09-26	8	56	2	21	2026-09-26 07:52:00-07	2026-09-26 09:15:00-07	2026-09-26 08:07:00-07	2026-09-26 09:13:00-07	On Time
+4137	5137	2026-09-27	9	57	9	29	2026-09-27 08:09:00-07	2026-09-27 09:45:00-07	2026-09-27 08:04:00-07	2026-09-27 09:44:00-07	On Time
+4138	5138	2026-09-28	10	58	16	7	2026-09-28 08:26:00-07	2026-09-28 10:15:00-07	2026-09-28 08:22:00-07	2026-09-28 10:15:00-07	On Time
+4139	5139	2026-09-29	11	59	23	15	2026-09-29 08:43:00-07	2026-09-29 10:45:00-07	2026-09-29 08:40:00-07	2026-09-29 10:46:00-07	On Time
+4140	5140	2026-09-30	12	60	30	23	2026-09-30 09:00:00-07	2026-09-30 11:15:00-07	2026-09-30 08:58:00-07	2026-09-30 11:17:00-07	On Time
+4141	5141	2026-07-01	1	61	7	1	2026-07-01 09:17:00-07	2026-07-01 11:45:00-07	2026-07-01 09:16:00-07	2026-07-01 11:48:00-07	On Time
+4142	5142	2026-07-02	2	62	14	9	2026-07-02 09:34:00-07	2026-07-02 12:15:00-07	2026-07-02 09:34:00-07	2026-07-02 12:19:00-07	On Time
+4143	5143	2026-07-03	3	63	21	17	2026-07-03 09:51:00-07	2026-07-03 12:45:00-07	2026-07-03 09:52:00-07	2026-07-03 12:50:00-07	On Time
+4144	5144	2026-07-04	4	64	28	25	2026-07-04 10:08:00-07	2026-07-04 13:15:00-07	2026-07-04 10:10:00-07	2026-07-04 13:21:00-07	On Time
+4145	5145	2026-07-05	5	65	5	3	2026-07-05 10:25:00-07	2026-07-05 13:45:00-07	2026-07-05 10:28:00-07	2026-07-05 13:52:00-07	On Time
+4146	5146	2026-07-06	6	66	12	11	2026-07-06 10:42:00-07	2026-07-06 14:15:00-07	2026-07-06 10:46:00-07	2026-07-06 14:23:00-07	On Time
+4147	5147	2026-07-07	7	67	19	20	2026-07-07 10:59:00-07	2026-07-07 14:45:00-07	2026-07-07 11:04:00-07	2026-07-07 14:54:00-07	On Time
+4148	5148	2026-07-08	8	68	26	28	2026-07-08 11:16:00-07	2026-07-08 15:15:00-07	2026-07-08 11:22:00-07	2026-07-08 15:25:00-07	On Time
+4149	5149	2026-07-09	9	69	3	6	2026-07-09 11:33:00-07	2026-07-09 15:45:00-07	2026-07-09 11:40:00-07	2026-07-09 15:56:00-07	On Time
+4150	5150	2026-07-10	10	70	10	14	2026-07-10 11:50:00-07	2026-07-10 16:15:00-07	\N	\N	Cancelled
+4151	5151	2026-07-11	11	71	17	22	2026-07-11 12:07:00-07	2026-07-11 16:45:00-07	2026-07-11 12:16:00-07	2026-07-11 16:58:00-07	On Time
+4152	5152	2026-07-12	12	72	24	30	2026-07-12 12:24:00-07	2026-07-12 17:15:00-07	2026-07-12 12:34:00-07	2026-07-12 17:29:00-07	On Time
+4153	5153	2026-07-13	1	73	1	8	2026-07-13 12:41:00-07	2026-07-13 17:45:00-07	2026-07-13 12:52:00-07	2026-07-13 18:00:00-07	On Time
+4154	5154	2026-07-14	2	74	8	16	2026-07-14 12:58:00-07	2026-07-14 14:15:00-07	2026-07-14 13:10:00-07	2026-07-14 14:00:00-07	On Time
+4155	5155	2026-07-15	3	75	15	24	2026-07-15 13:15:00-07	2026-07-15 14:45:00-07	2026-07-15 13:28:00-07	2026-07-15 14:31:00-07	On Time
+4156	5156	2026-07-16	4	76	22	2	2026-07-16 13:32:00-07	2026-07-16 15:15:00-07	2026-07-16 13:46:00-07	2026-07-16 15:02:00-07	On Time
+4157	5157	2026-07-17	5	77	29	10	2026-07-17 13:49:00-07	2026-07-17 15:45:00-07	2026-07-17 14:04:00-07	2026-07-17 15:33:00-07	On Time
+4158	5158	2026-07-18	6	78	6	18	2026-07-18 14:06:00-07	2026-07-18 16:15:00-07	2026-07-18 14:01:00-07	2026-07-18 16:04:00-07	On Time
+4159	5159	2026-07-19	7	79	13	26	2026-07-19 14:23:00-07	2026-07-19 16:45:00-07	2026-07-19 14:19:00-07	2026-07-19 16:35:00-07	On Time
+4160	5160	2026-07-20	8	80	20	4	2026-07-20 14:40:00-07	2026-07-20 17:15:00-07	2026-07-20 14:37:00-07	2026-07-20 17:06:00-07	On Time
+4161	5161	2026-07-21	9	81	27	12	2026-07-21 14:57:00-07	2026-07-21 17:45:00-07	2026-07-21 14:55:00-07	2026-07-21 17:37:00-07	On Time
+4162	5162	2026-07-22	10	82	4	20	2026-07-22 15:14:00-07	2026-07-22 18:15:00-07	2026-07-22 15:13:00-07	2026-07-22 18:08:00-07	On Time
+4163	5163	2026-07-23	11	83	11	28	2026-07-23 15:31:00-07	2026-07-23 18:45:00-07	2026-07-23 15:31:00-07	2026-07-23 18:39:00-07	On Time
+4164	5164	2026-07-24	12	84	18	6	2026-07-24 15:48:00-07	2026-07-24 19:15:00-07	2026-07-24 15:49:00-07	2026-07-24 19:10:00-07	On Time
+4165	5165	2026-07-25	1	85	25	14	2026-07-25 16:05:00-07	2026-07-25 19:45:00-07	2026-07-25 16:07:00-07	2026-07-25 19:41:00-07	On Time
+4166	5166	2026-07-26	2	86	2	22	2026-07-26 16:22:00-07	2026-07-26 20:15:00-07	2026-07-26 16:25:00-07	2026-07-26 20:12:00-07	On Time
+4167	5167	2026-07-27	3	87	9	30	2026-07-27 16:39:00-07	2026-07-27 20:45:00-07	2026-07-27 16:43:00-07	2026-07-27 20:43:00-07	On Time
+4168	5168	2026-07-28	4	88	16	8	2026-07-28 16:56:00-07	2026-07-28 21:15:00-07	2026-07-28 17:01:00-07	2026-07-28 21:14:00-07	On Time
+4169	5169	2026-07-29	5	89	23	16	2026-07-29 17:13:00-07	2026-07-29 21:45:00-07	2026-07-29 17:19:00-07	2026-07-29 21:45:00-07	On Time
+4170	5170	2026-07-30	6	90	30	24	2026-07-30 17:30:00-07	2026-07-30 22:15:00-07	2026-07-30 17:37:00-07	2026-07-30 22:16:00-07	On Time
+4171	5171	2026-07-31	7	91	7	2	2026-07-31 17:47:00-07	2026-07-31 22:45:00-07	2026-07-31 17:55:00-07	2026-07-31 22:47:00-07	On Time
+4172	5172	2026-08-01	8	92	14	10	2026-08-01 18:04:00-07	2026-08-01 23:15:00-07	2026-08-01 18:13:00-07	2026-08-01 23:18:00-07	On Time
+4173	5173	2026-08-02	9	93	21	18	2026-08-02 18:21:00-07	2026-08-02 19:45:00-07	2026-08-02 18:31:00-07	2026-08-02 19:49:00-07	On Time
+4174	5174	2026-08-03	10	94	28	26	2026-08-03 18:38:00-07	2026-08-03 20:15:00-07	2026-08-03 18:49:00-07	2026-08-03 20:20:00-07	On Time
+4175	5175	2026-08-04	11	95	5	4	2026-08-04 18:55:00-07	2026-08-04 20:45:00-07	\N	\N	Cancelled
+4176	5176	2026-08-05	12	96	12	13	2026-08-05 19:12:00-07	2026-08-05 21:15:00-07	2026-08-05 19:25:00-07	2026-08-05 21:22:00-07	On Time
+4177	5177	2026-08-06	1	97	19	21	2026-08-06 19:29:00-07	2026-08-06 21:45:00-07	2026-08-06 19:43:00-07	2026-08-06 21:53:00-07	On Time
+4178	5178	2026-08-07	2	98	26	29	2026-08-07 19:46:00-07	2026-08-07 22:15:00-07	2026-08-07 20:01:00-07	2026-08-07 22:24:00-07	On Time
+4179	5179	2026-08-08	3	99	3	7	2026-08-08 20:03:00-07	2026-08-08 22:45:00-07	2026-08-08 19:58:00-07	2026-08-08 22:55:00-07	On Time
+4180	5180	2026-08-09	4	100	10	15	2026-08-09 20:20:00-07	2026-08-09 23:15:00-07	2026-08-09 20:16:00-07	2026-08-09 23:26:00-07	On Time
+4181	5181	2026-08-10	5	101	17	23	2026-08-10 20:37:00-07	2026-08-10 23:45:00-07	2026-08-10 20:34:00-07	2026-08-10 23:57:00-07	On Time
+4182	5182	2026-08-11	6	102	24	1	2026-08-11 20:54:00-07	2026-08-12 00:15:00-07	2026-08-11 20:52:00-07	2026-08-12 00:28:00-07	On Time
+4183	5183	2026-08-12	7	103	1	9	2026-08-12 21:11:00-07	2026-08-13 00:45:00-07	2026-08-12 21:10:00-07	2026-08-13 00:59:00-07	On Time
+4184	5184	2026-08-13	8	104	8	17	2026-08-13 21:28:00-07	2026-08-14 01:15:00-07	2026-08-13 21:28:00-07	2026-08-14 01:30:00-07	On Time
+4185	5185	2026-08-14	9	105	15	25	2026-08-14 21:45:00-07	2026-08-15 01:45:00-07	2026-08-14 21:46:00-07	2026-08-15 01:30:00-07	On Time
+4186	5186	2026-08-15	10	106	22	3	2026-08-15 22:02:00-07	2026-08-16 02:15:00-07	2026-08-15 22:04:00-07	2026-08-16 02:01:00-07	On Time
+4187	5187	2026-08-16	11	107	29	11	2026-08-16 22:19:00-07	2026-08-17 02:45:00-07	2026-08-16 22:22:00-07	2026-08-17 02:32:00-07	On Time
+4188	5188	2026-08-17	12	108	6	19	2026-08-17 22:36:00-07	2026-08-18 03:15:00-07	2026-08-17 22:40:00-07	2026-08-18 03:03:00-07	On Time
+4189	5189	2026-08-18	1	109	13	27	2026-08-18 22:53:00-07	2026-08-19 03:45:00-07	2026-08-18 22:58:00-07	2026-08-19 03:34:00-07	On Time
+4190	5190	2026-08-19	2	110	20	5	2026-08-19 23:10:00-07	2026-08-20 04:15:00-07	2026-08-19 23:16:00-07	2026-08-20 04:05:00-07	On Time
+4191	5191	2026-08-20	3	111	27	13	2026-08-20 23:27:00-07	2026-08-21 00:45:00-07	2026-08-20 23:34:00-07	2026-08-21 00:36:00-07	On Time
+4192	5192	2026-08-21	4	112	4	21	2026-08-21 23:44:00-07	2026-08-22 01:15:00-07	2026-08-21 23:52:00-07	2026-08-22 01:07:00-07	On Time
+4193	5193	2026-08-22	5	113	11	29	2026-08-22 06:01:00-07	2026-08-22 07:45:00-07	2026-08-22 06:10:00-07	2026-08-22 07:38:00-07	On Time
+4194	5194	2026-08-23	6	114	18	7	2026-08-23 06:18:00-07	2026-08-23 08:15:00-07	2026-08-23 06:28:00-07	2026-08-23 08:09:00-07	On Time
+4195	5195	2026-08-24	7	115	25	15	2026-08-24 06:35:00-07	2026-08-24 08:45:00-07	2026-08-24 06:46:00-07	2026-08-24 08:40:00-07	On Time
+4196	5196	2026-08-25	8	116	2	23	2026-08-25 06:52:00-07	2026-08-25 09:15:00-07	2026-08-25 07:04:00-07	2026-08-25 09:11:00-07	On Time
+4197	5197	2026-08-26	9	117	9	1	2026-08-26 07:09:00-07	2026-08-26 09:45:00-07	2026-08-26 07:22:00-07	2026-08-26 09:42:00-07	On Time
+4198	5198	2026-08-27	10	118	16	9	2026-08-27 07:26:00-07	2026-08-27 10:15:00-07	2026-08-27 07:40:00-07	2026-08-27 10:13:00-07	On Time
+4199	5199	2026-08-28	11	119	23	17	2026-08-28 07:43:00-07	2026-08-28 10:45:00-07	2026-08-28 07:58:00-07	2026-08-28 10:44:00-07	On Time
+4200	5200	2026-08-29	12	120	30	25	2026-08-29 08:00:00-07	2026-08-29 11:15:00-07	\N	\N	Cancelled
+4201	5201	2026-08-30	1	121	7	3	2026-08-30 08:17:00-07	2026-08-30 11:45:00-07	2026-08-30 08:13:00-07	2026-08-30 11:46:00-07	On Time
+4202	5202	2026-08-31	2	122	14	11	2026-08-31 08:34:00-07	2026-08-31 12:15:00-07	2026-08-31 08:31:00-07	2026-08-31 12:17:00-07	On Time
+4203	5203	2026-09-01	3	123	21	19	2026-09-01 08:51:00-07	2026-09-01 12:45:00-07	2026-09-01 08:49:00-07	2026-09-01 12:48:00-07	On Time
+4204	5204	2026-09-02	4	124	28	27	2026-09-02 09:08:00-07	2026-09-02 13:15:00-07	2026-09-02 09:07:00-07	2026-09-02 13:19:00-07	On Time
+4205	5205	2026-09-03	5	125	5	6	2026-09-03 09:25:00-07	2026-09-03 13:45:00-07	2026-09-03 09:25:00-07	2026-09-03 13:50:00-07	On Time
+4206	5206	2026-09-04	6	126	12	14	2026-09-04 09:42:00-07	2026-09-04 14:15:00-07	2026-09-04 09:43:00-07	2026-09-04 14:21:00-07	On Time
+4207	5207	2026-09-05	7	127	19	22	2026-09-05 09:59:00-07	2026-09-05 14:45:00-07	2026-09-05 10:01:00-07	2026-09-05 14:52:00-07	On Time
+4208	5208	2026-09-06	8	128	26	30	2026-09-06 10:16:00-07	2026-09-06 15:15:00-07	2026-09-06 10:19:00-07	2026-09-06 15:23:00-07	On Time
+4209	5209	2026-09-07	9	129	3	8	2026-09-07 10:33:00-07	2026-09-07 15:45:00-07	2026-09-07 10:37:00-07	2026-09-07 15:54:00-07	On Time
+4210	5210	2026-09-08	10	130	10	16	2026-09-08 10:50:00-07	2026-09-08 12:15:00-07	2026-09-08 10:55:00-07	2026-09-08 12:25:00-07	On Time
+4211	5211	2026-09-09	11	131	17	24	2026-09-09 11:07:00-07	2026-09-09 12:45:00-07	2026-09-09 11:13:00-07	2026-09-09 12:56:00-07	On Time
+4212	5212	2026-09-10	12	132	24	2	2026-09-10 11:24:00-07	2026-09-10 13:15:00-07	2026-09-10 11:31:00-07	2026-09-10 13:27:00-07	On Time
+4213	5213	2026-09-11	1	133	1	10	2026-09-11 11:41:00-07	2026-09-11 13:45:00-07	2026-09-11 11:49:00-07	2026-09-11 13:58:00-07	On Time
+4214	5214	2026-09-12	2	134	8	18	2026-09-12 11:58:00-07	2026-09-12 14:15:00-07	2026-09-12 12:07:00-07	2026-09-12 14:29:00-07	On Time
+4215	5215	2026-09-13	3	135	15	26	2026-09-13 12:15:00-07	2026-09-13 14:45:00-07	2026-09-13 12:25:00-07	2026-09-13 15:00:00-07	On Time
+4216	5216	2026-09-14	4	136	22	4	2026-09-14 12:32:00-07	2026-09-14 15:15:00-07	2026-09-14 12:43:00-07	2026-09-14 15:00:00-07	On Time
+4217	5217	2026-09-15	5	137	29	12	2026-09-15 12:49:00-07	2026-09-15 15:45:00-07	2026-09-15 13:01:00-07	2026-09-15 15:31:00-07	On Time
+4218	5218	2026-09-16	6	138	6	20	2026-09-16 13:06:00-07	2026-09-16 16:15:00-07	2026-09-16 13:19:00-07	2026-09-16 16:02:00-07	On Time
+4219	5219	2026-09-17	7	139	13	28	2026-09-17 13:23:00-07	2026-09-17 16:45:00-07	2026-09-17 13:37:00-07	2026-09-17 16:33:00-07	On Time
+4220	5220	2026-09-18	8	140	20	6	2026-09-18 13:40:00-07	2026-09-18 17:15:00-07	2026-09-18 13:55:00-07	2026-09-18 17:04:00-07	On Time
+4221	5221	2026-09-19	9	141	27	14	2026-09-19 13:57:00-07	2026-09-19 17:45:00-07	2026-09-19 13:52:00-07	2026-09-19 17:35:00-07	On Time
+4222	5222	2026-09-20	10	142	4	22	2026-09-20 14:14:00-07	2026-09-20 18:15:00-07	2026-09-20 14:10:00-07	2026-09-20 18:06:00-07	On Time
+4223	5223	2026-09-21	11	143	11	30	2026-09-21 14:31:00-07	2026-09-21 18:45:00-07	2026-09-21 14:28:00-07	2026-09-21 18:37:00-07	On Time
+4224	5224	2026-09-22	12	144	18	8	2026-09-22 14:48:00-07	2026-09-22 19:15:00-07	2026-09-22 14:46:00-07	2026-09-22 19:08:00-07	On Time
+4225	5225	2026-09-23	1	145	25	16	2026-09-23 15:05:00-07	2026-09-23 19:45:00-07	\N	\N	Cancelled
+4226	5226	2026-09-24	2	146	2	24	2026-09-24 15:22:00-07	2026-09-24 20:15:00-07	2026-09-24 15:22:00-07	2026-09-24 20:10:00-07	On Time
+4227	5227	2026-09-25	3	147	9	2	2026-09-25 15:39:00-07	2026-09-25 20:45:00-07	2026-09-25 15:40:00-07	2026-09-25 20:41:00-07	On Time
+4228	5228	2026-09-26	4	148	16	10	2026-09-26 15:56:00-07	2026-09-26 17:15:00-07	2026-09-26 15:58:00-07	2026-09-26 17:12:00-07	On Time
+4229	5229	2026-09-27	5	149	23	18	2026-09-27 16:13:00-07	2026-09-27 17:45:00-07	2026-09-27 16:16:00-07	2026-09-27 17:43:00-07	On Time
+4230	5230	2026-09-28	6	150	30	26	2026-09-28 16:30:00-07	2026-09-28 18:15:00-07	2026-09-28 16:34:00-07	2026-09-28 18:14:00-07	On Time
+4231	5231	2026-09-29	7	151	7	4	2026-09-29 16:47:00-07	2026-09-29 18:45:00-07	2026-09-29 16:52:00-07	2026-09-29 18:45:00-07	On Time
+4232	5232	2026-09-30	8	152	14	12	2026-09-30 17:04:00-07	2026-09-30 19:15:00-07	2026-09-30 17:10:00-07	2026-09-30 19:16:00-07	On Time
+4233	5233	2026-07-01	9	153	21	20	2026-07-01 17:21:00-07	2026-07-01 19:45:00-07	2026-07-01 17:28:00-07	2026-07-01 19:47:00-07	On Time
+4234	5234	2026-07-02	10	154	28	29	2026-07-02 17:38:00-07	2026-07-02 20:15:00-07	2026-07-02 17:46:00-07	2026-07-02 20:18:00-07	On Time
+4235	5235	2026-07-03	11	155	5	7	2026-07-03 17:55:00-07	2026-07-03 20:45:00-07	2026-07-03 18:04:00-07	2026-07-03 20:49:00-07	On Time
+4236	5236	2026-07-04	12	156	12	15	2026-07-04 18:12:00-07	2026-07-04 21:15:00-07	2026-07-04 18:22:00-07	2026-07-04 21:20:00-07	On Time
+4237	5237	2026-07-05	1	157	19	23	2026-07-05 18:29:00-07	2026-07-05 21:45:00-07	2026-07-05 18:40:00-07	2026-07-05 21:51:00-07	On Time
+4238	5238	2026-07-06	2	158	26	1	2026-07-06 18:46:00-07	2026-07-06 22:15:00-07	2026-07-06 18:58:00-07	2026-07-06 22:22:00-07	On Time
+4239	5239	2026-07-07	3	159	3	9	2026-07-07 19:03:00-07	2026-07-07 22:45:00-07	2026-07-07 19:16:00-07	2026-07-07 22:53:00-07	On Time
+4240	5240	2026-07-08	4	160	10	17	2026-07-08 19:20:00-07	2026-07-08 23:15:00-07	2026-07-08 19:34:00-07	2026-07-08 23:24:00-07	On Time
+4241	5241	2026-07-09	5	161	17	25	2026-07-09 19:37:00-07	2026-07-09 23:45:00-07	2026-07-09 19:52:00-07	2026-07-09 23:55:00-07	On Time
+4242	5242	2026-07-10	6	162	24	3	2026-07-10 19:54:00-07	2026-07-11 00:15:00-07	2026-07-10 19:49:00-07	2026-07-11 00:26:00-07	On Time
+4243	5243	2026-07-11	7	163	1	11	2026-07-11 20:11:00-07	2026-07-12 00:45:00-07	2026-07-11 20:07:00-07	2026-07-12 00:57:00-07	On Time
+4244	5244	2026-07-12	8	164	8	19	2026-07-12 20:28:00-07	2026-07-13 01:15:00-07	2026-07-12 20:25:00-07	2026-07-13 01:28:00-07	On Time
+4245	5245	2026-07-13	9	165	15	27	2026-07-13 20:45:00-07	2026-07-14 01:45:00-07	2026-07-13 20:43:00-07	2026-07-14 01:59:00-07	On Time
+4246	5246	2026-07-14	10	166	22	5	2026-07-14 21:02:00-07	2026-07-15 02:15:00-07	2026-07-14 21:01:00-07	2026-07-15 02:30:00-07	On Time
+4247	5247	2026-07-15	11	167	29	13	2026-07-15 21:19:00-07	2026-07-15 22:45:00-07	2026-07-15 21:19:00-07	2026-07-15 22:30:00-07	On Time
+4248	5248	2026-07-16	12	168	6	21	2026-07-16 21:36:00-07	2026-07-16 23:15:00-07	2026-07-16 21:37:00-07	2026-07-16 23:01:00-07	On Time
+4249	5249	2026-07-17	1	169	13	29	2026-07-17 21:53:00-07	2026-07-17 23:45:00-07	2026-07-17 21:55:00-07	2026-07-17 23:32:00-07	On Time
+4250	5250	2026-07-18	2	170	20	7	2026-07-18 22:10:00-07	2026-07-19 00:15:00-07	\N	\N	Cancelled
+4251	5251	2026-07-19	3	171	27	15	2026-07-19 22:27:00-07	2026-07-20 00:45:00-07	2026-07-19 22:31:00-07	2026-07-20 00:34:00-07	On Time
+4252	5252	2026-07-20	4	172	4	23	2026-07-20 22:44:00-07	2026-07-21 01:15:00-07	2026-07-20 22:49:00-07	2026-07-21 01:05:00-07	On Time
+4253	5253	2026-07-21	5	173	11	1	2026-07-21 23:01:00-07	2026-07-22 01:45:00-07	2026-07-21 23:07:00-07	2026-07-22 01:36:00-07	On Time
+4254	5254	2026-07-22	6	174	18	9	2026-07-22 23:18:00-07	2026-07-23 02:15:00-07	2026-07-22 23:25:00-07	2026-07-23 02:07:00-07	On Time
+4255	5255	2026-07-23	7	175	25	17	2026-07-23 23:35:00-07	2026-07-24 02:45:00-07	2026-07-23 23:43:00-07	2026-07-24 02:38:00-07	On Time
+4256	5256	2026-07-24	8	176	2	25	2026-07-24 23:52:00-07	2026-07-25 03:15:00-07	2026-07-25 00:01:00-07	2026-07-25 03:09:00-07	On Time
+4257	5257	2026-07-25	9	177	9	3	2026-07-25 06:09:00-07	2026-07-25 09:45:00-07	2026-07-25 06:19:00-07	2026-07-25 09:40:00-07	On Time
+4258	5258	2026-07-26	10	178	16	11	2026-07-26 06:26:00-07	2026-07-26 10:15:00-07	2026-07-26 06:37:00-07	2026-07-26 10:11:00-07	On Time
+4259	5259	2026-07-27	11	179	23	19	2026-07-27 06:43:00-07	2026-07-27 10:45:00-07	2026-07-27 06:55:00-07	2026-07-27 10:42:00-07	On Time
+4260	5260	2026-07-28	12	180	30	27	2026-07-28 07:00:00-07	2026-07-28 11:15:00-07	2026-07-28 07:13:00-07	2026-07-28 11:13:00-07	On Time
+4261	5261	2026-07-29	1	181	7	5	2026-07-29 07:17:00-07	2026-07-29 11:45:00-07	2026-07-29 07:31:00-07	2026-07-29 11:44:00-07	On Time
+4262	5262	2026-07-30	2	182	14	13	2026-07-30 07:34:00-07	2026-07-30 12:15:00-07	2026-07-30 07:49:00-07	2026-07-30 12:15:00-07	On Time
+4263	5263	2026-07-31	3	183	21	22	2026-07-31 07:51:00-07	2026-07-31 12:45:00-07	2026-07-31 07:46:00-07	2026-07-31 12:46:00-07	On Time
+4264	5264	2026-08-01	4	184	28	30	2026-08-01 08:08:00-07	2026-08-01 13:15:00-07	2026-08-01 08:04:00-07	2026-08-01 13:17:00-07	On Time
+4265	5265	2026-08-02	5	185	5	8	2026-08-02 08:25:00-07	2026-08-02 09:45:00-07	2026-08-02 08:22:00-07	2026-08-02 09:48:00-07	On Time
+4266	5266	2026-08-03	6	186	12	16	2026-08-03 08:42:00-07	2026-08-03 10:15:00-07	2026-08-03 08:40:00-07	2026-08-03 10:19:00-07	On Time
+4267	5267	2026-08-04	7	187	19	24	2026-08-04 08:59:00-07	2026-08-04 10:45:00-07	2026-08-04 08:58:00-07	2026-08-04 10:50:00-07	On Time
+4268	5268	2026-08-05	8	188	26	2	2026-08-05 09:16:00-07	2026-08-05 11:15:00-07	2026-08-05 09:16:00-07	2026-08-05 11:21:00-07	On Time
+4269	5269	2026-08-06	9	189	3	10	2026-08-06 09:33:00-07	2026-08-06 11:45:00-07	2026-08-06 09:34:00-07	2026-08-06 11:52:00-07	On Time
+4270	5270	2026-08-07	10	190	10	18	2026-08-07 09:50:00-07	2026-08-07 12:15:00-07	2026-08-07 09:52:00-07	2026-08-07 12:23:00-07	On Time
+4271	5271	2026-08-08	11	191	17	26	2026-08-08 10:07:00-07	2026-08-08 12:45:00-07	2026-08-08 10:10:00-07	2026-08-08 12:54:00-07	On Time
+4272	5272	2026-08-09	12	192	24	4	2026-08-09 10:24:00-07	2026-08-09 13:15:00-07	2026-08-09 10:28:00-07	2026-08-09 13:25:00-07	On Time
+4273	5273	2026-08-10	1	193	1	12	2026-08-10 10:41:00-07	2026-08-10 13:45:00-07	2026-08-10 10:46:00-07	2026-08-10 13:56:00-07	On Time
+4274	5274	2026-08-11	2	194	8	20	2026-08-11 10:58:00-07	2026-08-11 14:15:00-07	2026-08-11 11:04:00-07	2026-08-11 14:27:00-07	On Time
+4275	5275	2026-08-12	3	195	15	28	2026-08-12 11:15:00-07	2026-08-12 14:45:00-07	\N	\N	Cancelled
+4276	5276	2026-08-13	4	196	22	6	2026-08-13 11:32:00-07	2026-08-13 15:15:00-07	2026-08-13 11:40:00-07	2026-08-13 15:29:00-07	On Time
+4277	5277	2026-08-14	5	197	29	14	2026-08-14 11:49:00-07	2026-08-14 15:45:00-07	2026-08-14 11:58:00-07	2026-08-14 16:00:00-07	On Time
+4278	5278	2026-08-15	6	198	6	22	2026-08-15 12:06:00-07	2026-08-15 16:15:00-07	2026-08-15 12:16:00-07	2026-08-15 16:00:00-07	On Time
+4279	5279	2026-08-16	7	199	13	30	2026-08-16 12:23:00-07	2026-08-16 16:45:00-07	2026-08-16 12:34:00-07	2026-08-16 16:31:00-07	On Time
+4280	5280	2026-08-17	8	200	20	8	2026-08-17 12:40:00-07	2026-08-17 17:15:00-07	2026-08-17 12:52:00-07	2026-08-17 17:02:00-07	On Time
+4281	5281	2026-08-18	9	201	27	16	2026-08-18 12:57:00-07	2026-08-18 17:45:00-07	2026-08-18 13:10:00-07	2026-08-18 17:33:00-07	On Time
+4282	5282	2026-08-19	10	202	4	24	2026-08-19 13:14:00-07	2026-08-19 18:15:00-07	2026-08-19 13:28:00-07	2026-08-19 18:04:00-07	On Time
+4283	5283	2026-08-20	11	203	11	2	2026-08-20 13:31:00-07	2026-08-20 18:45:00-07	2026-08-20 13:46:00-07	2026-08-20 18:35:00-07	On Time
+4284	5284	2026-08-21	12	204	18	10	2026-08-21 13:48:00-07	2026-08-21 15:15:00-07	2026-08-21 13:43:00-07	2026-08-21 15:06:00-07	On Time
+4285	5285	2026-08-22	1	205	25	18	2026-08-22 14:05:00-07	2026-08-22 15:45:00-07	2026-08-22 14:01:00-07	2026-08-22 15:37:00-07	On Time
+4286	5286	2026-08-23	2	206	2	26	2026-08-23 14:22:00-07	2026-08-23 16:15:00-07	2026-08-23 14:19:00-07	2026-08-23 16:08:00-07	On Time
+4287	5287	2026-08-24	3	207	9	4	2026-08-24 14:39:00-07	2026-08-24 16:45:00-07	2026-08-24 14:37:00-07	2026-08-24 16:39:00-07	On Time
+4288	5288	2026-08-25	4	208	16	12	2026-08-25 14:56:00-07	2026-08-25 17:15:00-07	2026-08-25 14:55:00-07	2026-08-25 17:10:00-07	On Time
+4289	5289	2026-08-26	5	209	23	20	2026-08-26 15:13:00-07	2026-08-26 17:45:00-07	2026-08-26 15:13:00-07	2026-08-26 17:41:00-07	On Time
+4290	5290	2026-08-27	6	210	30	28	2026-08-27 15:30:00-07	2026-08-27 18:15:00-07	2026-08-27 15:31:00-07	2026-08-27 18:12:00-07	On Time
+4291	5291	2026-08-28	7	211	7	6	2026-08-28 15:47:00-07	2026-08-28 18:45:00-07	2026-08-28 15:49:00-07	2026-08-28 18:43:00-07	On Time
+4292	5292	2026-08-29	8	212	14	15	2026-08-29 16:04:00-07	2026-08-29 19:15:00-07	2026-08-29 16:07:00-07	2026-08-29 19:14:00-07	On Time
+4293	5293	2026-08-30	9	213	21	23	2026-08-30 16:21:00-07	2026-08-30 19:45:00-07	2026-08-30 16:25:00-07	2026-08-30 19:45:00-07	On Time
+4294	5294	2026-08-31	10	214	28	1	2026-08-31 16:38:00-07	2026-08-31 20:15:00-07	2026-08-31 16:43:00-07	2026-08-31 20:16:00-07	On Time
+4295	5295	2026-09-01	11	215	5	9	2026-09-01 16:55:00-07	2026-09-01 20:45:00-07	2026-09-01 17:01:00-07	2026-09-01 20:47:00-07	On Time
+4296	5296	2026-09-02	12	216	12	17	2026-09-02 17:12:00-07	2026-09-02 21:15:00-07	2026-09-02 17:19:00-07	2026-09-02 21:18:00-07	On Time
+4297	5297	2026-09-03	1	217	19	25	2026-09-03 17:29:00-07	2026-09-03 21:45:00-07	2026-09-03 17:37:00-07	2026-09-03 21:49:00-07	On Time
+4298	5298	2026-09-04	2	218	26	3	2026-09-04 17:46:00-07	2026-09-04 22:15:00-07	2026-09-04 17:55:00-07	2026-09-04 22:20:00-07	On Time
+4299	5299	2026-09-05	3	219	3	11	2026-09-05 18:03:00-07	2026-09-05 22:45:00-07	2026-09-05 18:13:00-07	2026-09-05 22:51:00-07	On Time
+4300	5300	2026-09-06	4	220	10	19	2026-09-06 18:20:00-07	2026-09-06 23:15:00-07	\N	\N	Cancelled
+4301	5301	2026-09-07	5	221	17	27	2026-09-07 18:37:00-07	2026-09-07 23:45:00-07	2026-09-07 18:49:00-07	2026-09-07 23:53:00-07	On Time
+4302	5302	2026-09-08	6	222	24	5	2026-09-08 18:54:00-07	2026-09-08 20:15:00-07	2026-09-08 19:07:00-07	2026-09-08 20:24:00-07	On Time
+4303	5303	2026-09-09	7	223	1	13	2026-09-09 19:11:00-07	2026-09-09 20:45:00-07	2026-09-09 19:25:00-07	2026-09-09 20:55:00-07	On Time
+4304	5304	2026-09-10	8	224	8	21	2026-09-10 19:28:00-07	2026-09-10 21:15:00-07	2026-09-10 19:43:00-07	2026-09-10 21:26:00-07	On Time
+4305	5305	2026-09-11	9	225	15	29	2026-09-11 19:45:00-07	2026-09-11 21:45:00-07	2026-09-11 19:40:00-07	2026-09-11 21:57:00-07	On Time
+4306	5306	2026-09-12	10	226	22	7	2026-09-12 20:02:00-07	2026-09-12 22:15:00-07	2026-09-12 19:58:00-07	2026-09-12 22:28:00-07	On Time
+4307	5307	2026-09-13	11	227	29	15	2026-09-13 20:19:00-07	2026-09-13 22:45:00-07	2026-09-13 20:16:00-07	2026-09-13 22:59:00-07	On Time
+4308	5308	2026-09-14	12	228	6	23	2026-09-14 20:36:00-07	2026-09-14 23:15:00-07	2026-09-14 20:34:00-07	2026-09-14 23:30:00-07	On Time
+4309	5309	2026-09-15	1	229	13	1	2026-09-15 20:53:00-07	2026-09-15 23:45:00-07	2026-09-15 20:52:00-07	2026-09-15 23:30:00-07	On Time
+4310	5310	2026-09-16	2	230	20	9	2026-09-16 21:10:00-07	2026-09-17 00:15:00-07	2026-09-16 21:10:00-07	2026-09-17 00:01:00-07	On Time
+4311	5311	2026-09-17	3	231	27	17	2026-09-17 21:27:00-07	2026-09-18 00:45:00-07	2026-09-17 21:28:00-07	2026-09-18 00:32:00-07	On Time
+4312	5312	2026-09-18	4	232	4	25	2026-09-18 21:44:00-07	2026-09-19 01:15:00-07	2026-09-18 21:46:00-07	2026-09-19 01:03:00-07	On Time
+4313	5313	2026-09-19	5	233	11	3	2026-09-19 22:01:00-07	2026-09-20 01:45:00-07	2026-09-19 22:04:00-07	2026-09-20 01:34:00-07	On Time
+4314	5314	2026-09-20	6	234	18	11	2026-09-20 22:18:00-07	2026-09-21 02:15:00-07	2026-09-20 22:22:00-07	2026-09-21 02:05:00-07	On Time
+4315	5315	2026-09-21	7	235	25	19	2026-09-21 22:35:00-07	2026-09-22 02:45:00-07	2026-09-21 22:40:00-07	2026-09-22 02:36:00-07	On Time
+4316	5316	2026-09-22	8	236	2	27	2026-09-22 22:52:00-07	2026-09-23 03:15:00-07	2026-09-22 22:58:00-07	2026-09-23 03:07:00-07	On Time
+4317	5317	2026-09-23	9	237	9	5	2026-09-23 23:09:00-07	2026-09-24 03:45:00-07	2026-09-23 23:16:00-07	2026-09-24 03:38:00-07	On Time
+4318	5318	2026-09-24	10	238	16	13	2026-09-24 23:26:00-07	2026-09-25 04:15:00-07	2026-09-24 23:34:00-07	2026-09-25 04:09:00-07	On Time
+4319	5319	2026-09-25	11	239	23	21	2026-09-25 23:43:00-07	2026-09-26 04:45:00-07	2026-09-25 23:52:00-07	2026-09-26 04:40:00-07	On Time
+4320	5320	2026-09-26	12	240	30	29	2026-09-26 06:00:00-07	2026-09-26 07:15:00-07	2026-09-26 06:10:00-07	2026-09-26 07:11:00-07	On Time
+4321	5321	2026-09-27	1	1	7	8	2026-09-27 06:17:00-07	2026-09-27 07:45:00-07	2026-09-27 06:28:00-07	2026-09-27 07:42:00-07	On Time
+4322	5322	2026-09-28	2	2	14	16	2026-09-28 06:34:00-07	2026-09-28 08:15:00-07	2026-09-28 06:46:00-07	2026-09-28 08:13:00-07	On Time
+4323	5323	2026-09-29	3	3	21	24	2026-09-29 06:51:00-07	2026-09-29 08:45:00-07	2026-09-29 07:04:00-07	2026-09-29 08:44:00-07	On Time
+4324	5324	2026-09-30	4	4	28	2	2026-09-30 07:08:00-07	2026-09-30 09:15:00-07	2026-09-30 07:22:00-07	2026-09-30 09:15:00-07	On Time
+4325	5325	2026-07-01	5	5	5	10	2026-07-01 07:25:00-07	2026-07-01 09:45:00-07	\N	\N	Cancelled
+4326	5326	2026-07-02	6	6	12	18	2026-07-02 07:42:00-07	2026-07-02 10:15:00-07	2026-07-02 07:37:00-07	2026-07-02 10:17:00-07	On Time
+4327	5327	2026-07-03	7	7	19	26	2026-07-03 07:59:00-07	2026-07-03 10:45:00-07	2026-07-03 07:55:00-07	2026-07-03 10:48:00-07	On Time
+4328	5328	2026-07-04	8	8	26	4	2026-07-04 08:16:00-07	2026-07-04 11:15:00-07	2026-07-04 08:13:00-07	2026-07-04 11:19:00-07	On Time
+4329	5329	2026-07-05	9	9	3	12	2026-07-05 08:33:00-07	2026-07-05 11:45:00-07	2026-07-05 08:31:00-07	2026-07-05 11:50:00-07	On Time
+4330	5330	2026-07-06	10	10	10	20	2026-07-06 08:50:00-07	2026-07-06 12:15:00-07	2026-07-06 08:49:00-07	2026-07-06 12:21:00-07	On Time
+4331	5331	2026-07-07	11	11	17	28	2026-07-07 09:07:00-07	2026-07-07 12:45:00-07	2026-07-07 09:07:00-07	2026-07-07 12:52:00-07	On Time
+4332	5332	2026-07-08	12	12	24	6	2026-07-08 09:24:00-07	2026-07-08 13:15:00-07	2026-07-08 09:25:00-07	2026-07-08 13:23:00-07	On Time
+4333	5333	2026-07-09	1	13	1	14	2026-07-09 09:41:00-07	2026-07-09 13:45:00-07	2026-07-09 09:43:00-07	2026-07-09 13:54:00-07	On Time
+4334	5334	2026-07-10	2	14	8	22	2026-07-10 09:58:00-07	2026-07-10 14:15:00-07	2026-07-10 10:01:00-07	2026-07-10 14:25:00-07	On Time
+4335	5335	2026-07-11	3	15	15	30	2026-07-11 10:15:00-07	2026-07-11 14:45:00-07	2026-07-11 10:19:00-07	2026-07-11 14:56:00-07	On Time
+4336	5336	2026-07-12	4	16	22	8	2026-07-12 10:32:00-07	2026-07-12 15:15:00-07	2026-07-12 10:37:00-07	2026-07-12 15:27:00-07	On Time
+4337	5337	2026-07-13	5	17	29	16	2026-07-13 10:49:00-07	2026-07-13 15:45:00-07	2026-07-13 10:55:00-07	2026-07-13 15:58:00-07	On Time
+4338	5338	2026-07-14	6	18	6	24	2026-07-14 11:06:00-07	2026-07-14 16:15:00-07	2026-07-14 11:13:00-07	2026-07-14 16:29:00-07	On Time
+4339	5339	2026-07-15	7	19	13	2	2026-07-15 11:23:00-07	2026-07-15 12:45:00-07	2026-07-15 11:31:00-07	2026-07-15 13:00:00-07	On Time
+4340	5340	2026-07-16	8	20	20	10	2026-07-16 11:40:00-07	2026-07-16 13:15:00-07	2026-07-16 11:49:00-07	2026-07-16 13:00:00-07	On Time
+4341	5341	2026-07-17	9	21	27	18	2026-07-17 11:57:00-07	2026-07-17 13:45:00-07	2026-07-17 12:07:00-07	2026-07-17 13:31:00-07	On Time
+4342	5342	2026-07-18	10	22	4	26	2026-07-18 12:14:00-07	2026-07-18 14:15:00-07	2026-07-18 12:25:00-07	2026-07-18 14:02:00-07	On Time
+4343	5343	2026-07-19	11	23	11	4	2026-07-19 12:31:00-07	2026-07-19 14:45:00-07	2026-07-19 12:43:00-07	2026-07-19 14:33:00-07	On Time
+4344	5344	2026-07-20	12	24	18	12	2026-07-20 12:48:00-07	2026-07-20 15:15:00-07	2026-07-20 13:01:00-07	2026-07-20 15:04:00-07	On Time
+4345	5345	2026-07-21	1	25	25	20	2026-07-21 13:05:00-07	2026-07-21 15:45:00-07	2026-07-21 13:19:00-07	2026-07-21 15:35:00-07	On Time
+4346	5346	2026-07-22	2	26	2	28	2026-07-22 13:22:00-07	2026-07-22 16:15:00-07	2026-07-22 13:37:00-07	2026-07-22 16:06:00-07	On Time
+4347	5347	2026-07-23	3	27	9	6	2026-07-23 13:39:00-07	2026-07-23 16:45:00-07	2026-07-23 13:34:00-07	2026-07-23 16:37:00-07	On Time
+4348	5348	2026-07-24	4	28	16	14	2026-07-24 13:56:00-07	2026-07-24 17:15:00-07	2026-07-24 13:52:00-07	2026-07-24 17:08:00-07	On Time
+4349	5349	2026-07-25	5	29	23	22	2026-07-25 14:13:00-07	2026-07-25 17:45:00-07	2026-07-25 14:10:00-07	2026-07-25 17:39:00-07	On Time
+4350	5350	2026-07-26	6	30	30	1	2026-07-26 14:30:00-07	2026-07-26 18:15:00-07	\N	\N	Cancelled
+4351	5351	2026-07-27	7	31	7	9	2026-07-27 14:47:00-07	2026-07-27 18:45:00-07	2026-07-27 14:46:00-07	2026-07-27 18:41:00-07	On Time
+4352	5352	2026-07-28	8	32	14	17	2026-07-28 15:04:00-07	2026-07-28 19:15:00-07	2026-07-28 15:04:00-07	2026-07-28 19:12:00-07	On Time
+4353	5353	2026-07-29	9	33	21	25	2026-07-29 15:21:00-07	2026-07-29 19:45:00-07	2026-07-29 15:22:00-07	2026-07-29 19:43:00-07	On Time
+4354	5354	2026-07-30	10	34	28	3	2026-07-30 15:38:00-07	2026-07-30 20:15:00-07	2026-07-30 15:40:00-07	2026-07-30 20:14:00-07	On Time
+4355	5355	2026-07-31	11	35	5	11	2026-07-31 15:55:00-07	2026-07-31 20:45:00-07	2026-07-31 15:58:00-07	2026-07-31 20:45:00-07	On Time
+4356	5356	2026-08-01	12	36	12	19	2026-08-01 16:12:00-07	2026-08-01 21:15:00-07	2026-08-01 16:16:00-07	2026-08-01 21:16:00-07	On Time
+4357	5357	2026-08-02	1	37	19	27	2026-08-02 16:29:00-07	2026-08-02 17:45:00-07	2026-08-02 16:34:00-07	2026-08-02 17:47:00-07	On Time
+4358	5358	2026-08-03	2	38	26	5	2026-08-03 16:46:00-07	2026-08-03 18:15:00-07	2026-08-03 16:52:00-07	2026-08-03 18:18:00-07	On Time
+4359	5359	2026-08-04	3	39	3	13	2026-08-04 17:03:00-07	2026-08-04 18:45:00-07	2026-08-04 17:10:00-07	2026-08-04 18:49:00-07	On Time
+4360	5360	2026-08-05	4	40	10	21	2026-08-05 17:20:00-07	2026-08-05 19:15:00-07	2026-08-05 17:28:00-07	2026-08-05 19:20:00-07	On Time
+4361	5361	2026-08-06	5	41	17	29	2026-08-06 17:37:00-07	2026-08-06 19:45:00-07	2026-08-06 17:46:00-07	2026-08-06 19:51:00-07	On Time
+4362	5362	2026-08-07	6	42	24	7	2026-08-07 17:54:00-07	2026-08-07 20:15:00-07	2026-08-07 18:04:00-07	2026-08-07 20:22:00-07	On Time
+4363	5363	2026-08-08	7	43	1	15	2026-08-08 18:11:00-07	2026-08-08 20:45:00-07	2026-08-08 18:22:00-07	2026-08-08 20:53:00-07	On Time
+4364	5364	2026-08-09	8	44	8	23	2026-08-09 18:28:00-07	2026-08-09 21:15:00-07	2026-08-09 18:40:00-07	2026-08-09 21:24:00-07	On Time
+4365	5365	2026-08-10	9	45	15	1	2026-08-10 18:45:00-07	2026-08-10 21:45:00-07	2026-08-10 18:58:00-07	2026-08-10 21:55:00-07	On Time
+4366	5366	2026-08-11	10	46	22	9	2026-08-11 19:02:00-07	2026-08-11 22:15:00-07	2026-08-11 19:16:00-07	2026-08-11 22:26:00-07	On Time
+4367	5367	2026-08-12	11	47	29	17	2026-08-12 19:19:00-07	2026-08-12 22:45:00-07	2026-08-12 19:34:00-07	2026-08-12 22:57:00-07	On Time
+4368	5368	2026-08-13	12	48	6	25	2026-08-13 19:36:00-07	2026-08-13 23:15:00-07	2026-08-13 19:31:00-07	2026-08-13 23:28:00-07	On Time
+4369	5369	2026-08-14	1	49	13	3	2026-08-14 19:53:00-07	2026-08-14 23:45:00-07	2026-08-14 19:49:00-07	2026-08-14 23:59:00-07	On Time
+4370	5370	2026-08-15	2	50	20	11	2026-08-15 20:10:00-07	2026-08-16 00:15:00-07	2026-08-15 20:07:00-07	2026-08-16 00:30:00-07	On Time
+4371	5371	2026-08-16	3	51	27	19	2026-08-16 20:27:00-07	2026-08-17 00:45:00-07	2026-08-16 20:25:00-07	2026-08-17 00:30:00-07	On Time
+4372	5372	2026-08-17	4	52	4	27	2026-08-17 20:44:00-07	2026-08-18 01:15:00-07	2026-08-17 20:43:00-07	2026-08-18 01:01:00-07	On Time
+4373	5373	2026-08-18	5	53	11	5	2026-08-18 21:01:00-07	2026-08-19 01:45:00-07	2026-08-18 21:01:00-07	2026-08-19 01:32:00-07	On Time
+4374	5374	2026-08-19	6	54	18	13	2026-08-19 21:18:00-07	2026-08-20 02:15:00-07	2026-08-19 21:19:00-07	2026-08-20 02:03:00-07	On Time
+4375	5375	2026-08-20	7	55	25	21	2026-08-20 21:35:00-07	2026-08-21 02:45:00-07	\N	\N	Cancelled
+4376	5376	2026-08-21	8	56	2	29	2026-08-21 21:52:00-07	2026-08-21 23:15:00-07	2026-08-21 21:55:00-07	2026-08-21 23:05:00-07	On Time
+4377	5377	2026-08-22	9	57	9	7	2026-08-22 22:09:00-07	2026-08-22 23:45:00-07	2026-08-22 22:13:00-07	2026-08-22 23:36:00-07	On Time
+4378	5378	2026-08-23	10	58	16	15	2026-08-23 22:26:00-07	2026-08-24 00:15:00-07	2026-08-23 22:31:00-07	2026-08-24 00:07:00-07	On Time
+4379	5379	2026-08-24	11	59	23	24	2026-08-24 22:43:00-07	2026-08-25 00:45:00-07	2026-08-24 22:49:00-07	2026-08-25 00:38:00-07	On Time
+4380	5380	2026-08-25	12	60	30	2	2026-08-25 23:00:00-07	2026-08-26 01:15:00-07	2026-08-25 23:07:00-07	2026-08-26 01:09:00-07	On Time
+4381	5381	2026-08-26	1	61	7	10	2026-08-26 23:17:00-07	2026-08-27 01:45:00-07	2026-08-26 23:25:00-07	2026-08-27 01:40:00-07	On Time
+4382	5382	2026-08-27	2	62	14	18	2026-08-27 23:34:00-07	2026-08-28 02:15:00-07	2026-08-27 23:43:00-07	2026-08-28 02:11:00-07	On Time
+4383	5383	2026-08-28	3	63	21	26	2026-08-28 23:51:00-07	2026-08-29 02:45:00-07	2026-08-29 00:01:00-07	2026-08-29 02:42:00-07	On Time
+4384	5384	2026-08-29	4	64	28	4	2026-08-29 06:08:00-07	2026-08-29 09:15:00-07	2026-08-29 06:19:00-07	2026-08-29 09:13:00-07	On Time
+4385	5385	2026-08-30	5	65	5	12	2026-08-30 06:25:00-07	2026-08-30 09:45:00-07	2026-08-30 06:37:00-07	2026-08-30 09:44:00-07	On Time
+4386	5386	2026-08-31	6	66	12	20	2026-08-31 06:42:00-07	2026-08-31 10:15:00-07	2026-08-31 06:55:00-07	2026-08-31 10:15:00-07	On Time
+4387	5387	2026-09-01	7	67	19	28	2026-09-01 06:59:00-07	2026-09-01 10:45:00-07	2026-09-01 07:13:00-07	2026-09-01 10:46:00-07	On Time
+4388	5388	2026-09-02	8	68	26	6	2026-09-02 07:16:00-07	2026-09-02 11:15:00-07	2026-09-02 07:31:00-07	2026-09-02 11:17:00-07	On Time
+4389	5389	2026-09-03	9	69	3	14	2026-09-03 07:33:00-07	2026-09-03 11:45:00-07	2026-09-03 07:28:00-07	2026-09-03 11:48:00-07	On Time
+4390	5390	2026-09-04	10	70	10	22	2026-09-04 07:50:00-07	2026-09-04 12:15:00-07	2026-09-04 07:46:00-07	2026-09-04 12:19:00-07	On Time
+4391	5391	2026-09-05	11	71	17	30	2026-09-05 08:07:00-07	2026-09-05 12:45:00-07	2026-09-05 08:04:00-07	2026-09-05 12:50:00-07	On Time
+4392	5392	2026-09-06	12	72	24	8	2026-09-06 08:24:00-07	2026-09-06 13:15:00-07	2026-09-06 08:22:00-07	2026-09-06 13:21:00-07	On Time
+4393	5393	2026-09-07	1	73	1	16	2026-09-07 08:41:00-07	2026-09-07 13:45:00-07	2026-09-07 08:40:00-07	2026-09-07 13:52:00-07	On Time
+4394	5394	2026-09-08	2	74	8	24	2026-09-08 08:58:00-07	2026-09-08 10:15:00-07	2026-09-08 08:58:00-07	2026-09-08 10:23:00-07	On Time
+4395	5395	2026-09-09	3	75	15	2	2026-09-09 09:15:00-07	2026-09-09 10:45:00-07	2026-09-09 09:16:00-07	2026-09-09 10:54:00-07	On Time
+4396	5396	2026-09-10	4	76	22	10	2026-09-10 09:32:00-07	2026-09-10 11:15:00-07	2026-09-10 09:34:00-07	2026-09-10 11:25:00-07	On Time
+4397	5397	2026-09-11	5	77	29	18	2026-09-11 09:49:00-07	2026-09-11 11:45:00-07	2026-09-11 09:52:00-07	2026-09-11 11:56:00-07	On Time
+4398	5398	2026-09-12	6	78	6	26	2026-09-12 10:06:00-07	2026-09-12 12:15:00-07	2026-09-12 10:10:00-07	2026-09-12 12:27:00-07	On Time
+4399	5399	2026-09-13	7	79	13	4	2026-09-13 10:23:00-07	2026-09-13 12:45:00-07	2026-09-13 10:28:00-07	2026-09-13 12:58:00-07	On Time
+4400	5400	2026-09-14	8	80	20	12	2026-09-14 10:40:00-07	2026-09-14 13:15:00-07	\N	\N	Cancelled
+4401	5401	2026-09-15	9	81	27	20	2026-09-15 10:57:00-07	2026-09-15 13:45:00-07	2026-09-15 11:04:00-07	2026-09-15 14:00:00-07	On Time
+4402	5402	2026-09-16	10	82	4	28	2026-09-16 11:14:00-07	2026-09-16 14:15:00-07	2026-09-16 11:22:00-07	2026-09-16 14:00:00-07	On Time
+4403	5403	2026-09-17	11	83	11	6	2026-09-17 11:31:00-07	2026-09-17 14:45:00-07	2026-09-17 11:40:00-07	2026-09-17 14:31:00-07	On Time
+4404	5404	2026-09-18	12	84	18	14	2026-09-18 11:48:00-07	2026-09-18 15:15:00-07	2026-09-18 11:58:00-07	2026-09-18 15:02:00-07	On Time
+4405	5405	2026-09-19	1	85	25	22	2026-09-19 12:05:00-07	2026-09-19 15:45:00-07	2026-09-19 12:16:00-07	2026-09-19 15:33:00-07	On Time
+4406	5406	2026-09-20	2	86	2	30	2026-09-20 12:22:00-07	2026-09-20 16:15:00-07	2026-09-20 12:34:00-07	2026-09-20 16:04:00-07	On Time
+4407	5407	2026-09-21	3	87	9	8	2026-09-21 12:39:00-07	2026-09-21 16:45:00-07	2026-09-21 12:52:00-07	2026-09-21 16:35:00-07	On Time
+4408	5408	2026-09-22	4	88	16	17	2026-09-22 12:56:00-07	2026-09-22 17:15:00-07	2026-09-22 13:10:00-07	2026-09-22 17:06:00-07	On Time
+4409	5409	2026-09-23	5	89	23	25	2026-09-23 13:13:00-07	2026-09-23 17:45:00-07	2026-09-23 13:28:00-07	2026-09-23 17:37:00-07	On Time
+4410	5410	2026-09-24	6	90	30	3	2026-09-24 13:30:00-07	2026-09-24 18:15:00-07	2026-09-24 13:25:00-07	2026-09-24 18:08:00-07	On Time
+4411	5411	2026-09-25	7	91	7	11	2026-09-25 13:47:00-07	2026-09-25 18:45:00-07	2026-09-25 13:43:00-07	2026-09-25 18:39:00-07	On Time
+4412	5412	2026-09-26	8	92	14	19	2026-09-26 14:04:00-07	2026-09-26 19:15:00-07	2026-09-26 14:01:00-07	2026-09-26 19:10:00-07	On Time
+4413	5413	2026-09-27	9	93	21	27	2026-09-27 14:21:00-07	2026-09-27 15:45:00-07	2026-09-27 14:19:00-07	2026-09-27 15:41:00-07	On Time
+4414	5414	2026-09-28	10	94	28	5	2026-09-28 14:38:00-07	2026-09-28 16:15:00-07	2026-09-28 14:37:00-07	2026-09-28 16:12:00-07	On Time
+4415	5415	2026-09-29	11	95	5	13	2026-09-29 14:55:00-07	2026-09-29 16:45:00-07	2026-09-29 14:55:00-07	2026-09-29 16:43:00-07	On Time
+4416	5416	2026-09-30	12	96	12	21	2026-09-30 15:12:00-07	2026-09-30 17:15:00-07	2026-09-30 15:13:00-07	2026-09-30 17:14:00-07	On Time
+4417	5417	2026-07-01	1	97	19	29	2026-07-01 15:29:00-07	2026-07-01 17:45:00-07	2026-07-01 15:31:00-07	2026-07-01 17:45:00-07	On Time
+4418	5418	2026-07-02	2	98	26	7	2026-07-02 15:46:00-07	2026-07-02 18:15:00-07	2026-07-02 15:49:00-07	2026-07-02 18:16:00-07	On Time
+4419	5419	2026-07-03	3	99	3	15	2026-07-03 16:03:00-07	2026-07-03 18:45:00-07	2026-07-03 16:07:00-07	2026-07-03 18:47:00-07	On Time
+4420	5420	2026-07-04	4	100	10	23	2026-07-04 16:20:00-07	2026-07-04 19:15:00-07	2026-07-04 16:25:00-07	2026-07-04 19:18:00-07	On Time
+4421	5421	2026-07-05	5	101	17	1	2026-07-05 16:37:00-07	2026-07-05 19:45:00-07	2026-07-05 16:43:00-07	2026-07-05 19:49:00-07	On Time
+4422	5422	2026-07-06	6	102	24	9	2026-07-06 16:54:00-07	2026-07-06 20:15:00-07	2026-07-06 17:01:00-07	2026-07-06 20:20:00-07	On Time
+4423	5423	2026-07-07	7	103	1	17	2026-07-07 17:11:00-07	2026-07-07 20:45:00-07	2026-07-07 17:19:00-07	2026-07-07 20:51:00-07	On Time
+4424	5424	2026-07-08	8	104	8	25	2026-07-08 17:28:00-07	2026-07-08 21:15:00-07	2026-07-08 17:37:00-07	2026-07-08 21:22:00-07	On Time
+4425	5425	2026-07-09	9	105	15	3	2026-07-09 17:45:00-07	2026-07-09 21:45:00-07	\N	\N	Cancelled
+4426	5426	2026-07-10	10	106	22	11	2026-07-10 18:02:00-07	2026-07-10 22:15:00-07	2026-07-10 18:13:00-07	2026-07-10 22:24:00-07	On Time
+4427	5427	2026-07-11	11	107	29	19	2026-07-11 18:19:00-07	2026-07-11 22:45:00-07	2026-07-11 18:31:00-07	2026-07-11 22:55:00-07	On Time
+4428	5428	2026-07-12	12	108	6	27	2026-07-12 18:36:00-07	2026-07-12 23:15:00-07	2026-07-12 18:49:00-07	2026-07-12 23:26:00-07	On Time
+4429	5429	2026-07-13	1	109	13	5	2026-07-13 18:53:00-07	2026-07-13 23:45:00-07	2026-07-13 19:07:00-07	2026-07-13 23:57:00-07	On Time
+4430	5430	2026-07-14	2	110	20	13	2026-07-14 19:10:00-07	2026-07-15 00:15:00-07	2026-07-14 19:25:00-07	2026-07-15 00:28:00-07	On Time
+4431	5431	2026-07-15	3	111	27	21	2026-07-15 19:27:00-07	2026-07-15 20:45:00-07	2026-07-15 19:22:00-07	2026-07-15 20:59:00-07	On Time
+4432	5432	2026-07-16	4	112	4	29	2026-07-16 19:44:00-07	2026-07-16 21:15:00-07	2026-07-16 19:40:00-07	2026-07-16 21:30:00-07	On Time
+4433	5433	2026-07-17	5	113	11	7	2026-07-17 20:01:00-07	2026-07-17 21:45:00-07	2026-07-17 19:58:00-07	2026-07-17 21:30:00-07	On Time
+4434	5434	2026-07-18	6	114	18	15	2026-07-18 20:18:00-07	2026-07-18 22:15:00-07	2026-07-18 20:16:00-07	2026-07-18 22:01:00-07	On Time
+4435	5435	2026-07-19	7	115	25	23	2026-07-19 20:35:00-07	2026-07-19 22:45:00-07	2026-07-19 20:34:00-07	2026-07-19 22:32:00-07	On Time
+4436	5436	2026-07-20	8	116	2	1	2026-07-20 20:52:00-07	2026-07-20 23:15:00-07	2026-07-20 20:52:00-07	2026-07-20 23:03:00-07	On Time
+4437	5437	2026-07-21	9	117	9	10	2026-07-21 21:09:00-07	2026-07-21 23:45:00-07	2026-07-21 21:10:00-07	2026-07-21 23:34:00-07	On Time
+4438	5438	2026-07-22	10	118	16	18	2026-07-22 21:26:00-07	2026-07-23 00:15:00-07	2026-07-22 21:28:00-07	2026-07-23 00:05:00-07	On Time
+4439	5439	2026-07-23	11	119	23	26	2026-07-23 21:43:00-07	2026-07-24 00:45:00-07	2026-07-23 21:46:00-07	2026-07-24 00:36:00-07	On Time
+4440	5440	2026-07-24	12	120	30	4	2026-07-24 22:00:00-07	2026-07-25 01:15:00-07	2026-07-24 22:04:00-07	2026-07-25 01:07:00-07	On Time
+4441	5441	2026-07-25	1	121	7	12	2026-07-25 22:17:00-07	2026-07-26 01:45:00-07	2026-07-25 22:22:00-07	2026-07-26 01:38:00-07	On Time
+4442	5442	2026-07-26	2	122	14	20	2026-07-26 22:34:00-07	2026-07-27 02:15:00-07	2026-07-26 22:40:00-07	2026-07-27 02:09:00-07	On Time
+4443	5443	2026-07-27	3	123	21	28	2026-07-27 22:51:00-07	2026-07-28 02:45:00-07	2026-07-27 22:58:00-07	2026-07-28 02:40:00-07	On Time
+4444	5444	2026-07-28	4	124	28	6	2026-07-28 23:08:00-07	2026-07-29 03:15:00-07	2026-07-28 23:16:00-07	2026-07-29 03:11:00-07	On Time
+4445	5445	2026-07-29	5	125	5	14	2026-07-29 23:25:00-07	2026-07-30 03:45:00-07	2026-07-29 23:34:00-07	2026-07-30 03:42:00-07	On Time
+4446	5446	2026-07-30	6	126	12	22	2026-07-30 23:42:00-07	2026-07-31 04:15:00-07	2026-07-30 23:52:00-07	2026-07-31 04:13:00-07	On Time
+4447	5447	2026-07-31	7	127	19	30	2026-07-31 23:59:00-07	2026-08-01 04:45:00-07	2026-08-01 00:10:00-07	2026-08-01 04:44:00-07	On Time
+4448	5448	2026-08-01	8	128	26	8	2026-08-01 06:16:00-07	2026-08-01 11:15:00-07	2026-08-01 06:28:00-07	2026-08-01 11:15:00-07	On Time
+4449	5449	2026-08-02	9	129	3	16	2026-08-02 06:33:00-07	2026-08-02 11:45:00-07	2026-08-02 06:46:00-07	2026-08-02 11:46:00-07	On Time
+4450	5450	2026-08-03	10	130	10	24	2026-08-03 06:50:00-07	2026-08-03 08:15:00-07	\N	\N	Cancelled
+4451	5451	2026-08-04	11	131	17	2	2026-08-04 07:07:00-07	2026-08-04 08:45:00-07	2026-08-04 07:22:00-07	2026-08-04 08:48:00-07	On Time
+4452	5452	2026-08-05	12	132	24	10	2026-08-05 07:24:00-07	2026-08-05 09:15:00-07	2026-08-05 07:19:00-07	2026-08-05 09:19:00-07	On Time
+4453	5453	2026-08-06	1	133	1	18	2026-08-06 07:41:00-07	2026-08-06 09:45:00-07	2026-08-06 07:37:00-07	2026-08-06 09:50:00-07	On Time
+4454	5454	2026-08-07	2	134	8	26	2026-08-07 07:58:00-07	2026-08-07 10:15:00-07	2026-08-07 07:55:00-07	2026-08-07 10:21:00-07	On Time
+4455	5455	2026-08-08	3	135	15	4	2026-08-08 08:15:00-07	2026-08-08 10:45:00-07	2026-08-08 08:13:00-07	2026-08-08 10:52:00-07	On Time
+4456	5456	2026-08-09	4	136	22	12	2026-08-09 08:32:00-07	2026-08-09 11:15:00-07	2026-08-09 08:31:00-07	2026-08-09 11:23:00-07	On Time
+4457	5457	2026-08-10	5	137	29	20	2026-08-10 08:49:00-07	2026-08-10 11:45:00-07	2026-08-10 08:49:00-07	2026-08-10 11:54:00-07	On Time
+4458	5458	2026-08-11	6	138	6	28	2026-08-11 09:06:00-07	2026-08-11 12:15:00-07	2026-08-11 09:07:00-07	2026-08-11 12:25:00-07	On Time
+4459	5459	2026-08-12	7	139	13	6	2026-08-12 09:23:00-07	2026-08-12 12:45:00-07	2026-08-12 09:25:00-07	2026-08-12 12:56:00-07	On Time
+4460	5460	2026-08-13	8	140	20	14	2026-08-13 09:40:00-07	2026-08-13 13:15:00-07	2026-08-13 09:43:00-07	2026-08-13 13:27:00-07	On Time
+4461	5461	2026-08-14	9	141	27	22	2026-08-14 09:57:00-07	2026-08-14 13:45:00-07	2026-08-14 10:01:00-07	2026-08-14 13:58:00-07	On Time
+4462	5462	2026-08-15	10	142	4	30	2026-08-15 10:14:00-07	2026-08-15 14:15:00-07	2026-08-15 10:19:00-07	2026-08-15 14:29:00-07	On Time
+4463	5463	2026-08-16	11	143	11	8	2026-08-16 10:31:00-07	2026-08-16 14:45:00-07	2026-08-16 10:37:00-07	2026-08-16 15:00:00-07	On Time
+4464	5464	2026-08-17	12	144	18	16	2026-08-17 10:48:00-07	2026-08-17 15:15:00-07	2026-08-17 10:55:00-07	2026-08-17 15:00:00-07	On Time
+4465	5465	2026-08-18	1	145	25	24	2026-08-18 11:05:00-07	2026-08-18 15:45:00-07	2026-08-18 11:13:00-07	2026-08-18 15:31:00-07	On Time
+4466	5466	2026-08-19	2	146	2	3	2026-08-19 11:22:00-07	2026-08-19 16:15:00-07	2026-08-19 11:31:00-07	2026-08-19 16:02:00-07	On Time
+4467	5467	2026-08-20	3	147	9	11	2026-08-20 11:39:00-07	2026-08-20 16:45:00-07	2026-08-20 11:49:00-07	2026-08-20 16:33:00-07	On Time
+4468	5468	2026-08-21	4	148	16	19	2026-08-21 11:56:00-07	2026-08-21 13:15:00-07	2026-08-21 12:07:00-07	2026-08-21 13:04:00-07	On Time
+4469	5469	2026-08-22	5	149	23	27	2026-08-22 12:13:00-07	2026-08-22 13:45:00-07	2026-08-22 12:25:00-07	2026-08-22 13:35:00-07	On Time
+4470	5470	2026-08-23	6	150	30	5	2026-08-23 12:30:00-07	2026-08-23 14:15:00-07	2026-08-23 12:43:00-07	2026-08-23 14:06:00-07	On Time
+4471	5471	2026-08-24	7	151	7	13	2026-08-24 12:47:00-07	2026-08-24 14:45:00-07	2026-08-24 13:01:00-07	2026-08-24 14:37:00-07	On Time
+4472	5472	2026-08-25	8	152	14	21	2026-08-25 13:04:00-07	2026-08-25 15:15:00-07	2026-08-25 13:19:00-07	2026-08-25 15:08:00-07	On Time
+4473	5473	2026-08-26	9	153	21	29	2026-08-26 13:21:00-07	2026-08-26 15:45:00-07	2026-08-26 13:16:00-07	2026-08-26 15:39:00-07	On Time
+4474	5474	2026-08-27	10	154	28	7	2026-08-27 13:38:00-07	2026-08-27 16:15:00-07	2026-08-27 13:34:00-07	2026-08-27 16:10:00-07	On Time
+4475	5475	2026-08-28	11	155	5	15	2026-08-28 13:55:00-07	2026-08-28 16:45:00-07	\N	\N	Cancelled
+4476	5476	2026-08-29	12	156	12	23	2026-08-29 14:12:00-07	2026-08-29 17:15:00-07	2026-08-29 14:10:00-07	2026-08-29 17:12:00-07	On Time
+4477	5477	2026-08-30	1	157	19	1	2026-08-30 14:29:00-07	2026-08-30 17:45:00-07	2026-08-30 14:28:00-07	2026-08-30 17:43:00-07	On Time
+4478	5478	2026-08-31	2	158	26	9	2026-08-31 14:46:00-07	2026-08-31 18:15:00-07	2026-08-31 14:46:00-07	2026-08-31 18:14:00-07	On Time
+4479	5479	2026-09-01	3	159	3	17	2026-09-01 15:03:00-07	2026-09-01 18:45:00-07	2026-09-01 15:04:00-07	2026-09-01 18:45:00-07	On Time
+4480	5480	2026-09-02	4	160	10	25	2026-09-02 15:20:00-07	2026-09-02 19:15:00-07	2026-09-02 15:22:00-07	2026-09-02 19:16:00-07	On Time
+4481	5481	2026-09-03	5	161	17	3	2026-09-03 15:37:00-07	2026-09-03 19:45:00-07	2026-09-03 15:40:00-07	2026-09-03 19:47:00-07	On Time
+4482	5482	2026-09-04	6	162	24	11	2026-09-04 15:54:00-07	2026-09-04 20:15:00-07	2026-09-04 15:58:00-07	2026-09-04 20:18:00-07	On Time
+4483	5483	2026-09-05	7	163	1	19	2026-09-05 16:11:00-07	2026-09-05 20:45:00-07	2026-09-05 16:16:00-07	2026-09-05 20:49:00-07	On Time
+4484	5484	2026-09-06	8	164	8	27	2026-09-06 16:28:00-07	2026-09-06 21:15:00-07	2026-09-06 16:34:00-07	2026-09-06 21:20:00-07	On Time
+4485	5485	2026-09-07	9	165	15	5	2026-09-07 16:45:00-07	2026-09-07 21:45:00-07	2026-09-07 16:52:00-07	2026-09-07 21:51:00-07	On Time
+4486	5486	2026-09-08	10	166	22	13	2026-09-08 17:02:00-07	2026-09-08 22:15:00-07	2026-09-08 17:10:00-07	2026-09-08 22:22:00-07	On Time
+4487	5487	2026-09-09	11	167	29	21	2026-09-09 17:19:00-07	2026-09-09 18:45:00-07	2026-09-09 17:28:00-07	2026-09-09 18:53:00-07	On Time
+4488	5488	2026-09-10	12	168	6	29	2026-09-10 17:36:00-07	2026-09-10 19:15:00-07	2026-09-10 17:46:00-07	2026-09-10 19:24:00-07	On Time
+4489	5489	2026-09-11	1	169	13	7	2026-09-11 17:53:00-07	2026-09-11 19:45:00-07	2026-09-11 18:04:00-07	2026-09-11 19:55:00-07	On Time
+4490	5490	2026-09-12	2	170	20	15	2026-09-12 18:10:00-07	2026-09-12 20:15:00-07	2026-09-12 18:22:00-07	2026-09-12 20:26:00-07	On Time
+4491	5491	2026-09-13	3	171	27	23	2026-09-13 18:27:00-07	2026-09-13 20:45:00-07	2026-09-13 18:40:00-07	2026-09-13 20:57:00-07	On Time
+4492	5492	2026-09-14	4	172	4	1	2026-09-14 18:44:00-07	2026-09-14 21:15:00-07	2026-09-14 18:58:00-07	2026-09-14 21:28:00-07	On Time
+4493	5493	2026-09-15	5	173	11	9	2026-09-15 19:01:00-07	2026-09-15 21:45:00-07	2026-09-15 19:16:00-07	2026-09-15 21:59:00-07	On Time
+4494	5494	2026-09-16	6	174	18	17	2026-09-16 19:18:00-07	2026-09-16 22:15:00-07	2026-09-16 19:13:00-07	2026-09-16 22:30:00-07	On Time
+4495	5495	2026-09-17	7	175	25	26	2026-09-17 19:35:00-07	2026-09-17 22:45:00-07	2026-09-17 19:31:00-07	2026-09-17 22:30:00-07	On Time
+4496	5496	2026-09-18	8	176	2	4	2026-09-18 19:52:00-07	2026-09-18 23:15:00-07	2026-09-18 19:49:00-07	2026-09-18 23:01:00-07	On Time
+4497	5497	2026-09-19	9	177	9	12	2026-09-19 20:09:00-07	2026-09-19 23:45:00-07	2026-09-19 20:07:00-07	2026-09-19 23:32:00-07	On Time
+4498	5498	2026-09-20	10	178	16	20	2026-09-20 20:26:00-07	2026-09-21 00:15:00-07	2026-09-20 20:25:00-07	2026-09-21 00:03:00-07	On Time
+4499	5499	2026-09-21	11	179	23	28	2026-09-21 20:43:00-07	2026-09-22 00:45:00-07	2026-09-21 20:43:00-07	2026-09-22 00:34:00-07	On Time
+4500	5500	2026-09-22	12	180	30	6	2026-09-22 21:00:00-07	2026-09-23 01:15:00-07	\N	\N	Cancelled
+4501	5501	2026-09-23	1	181	7	14	2026-09-23 21:17:00-07	2026-09-24 01:45:00-07	2026-09-23 21:19:00-07	2026-09-24 01:36:00-07	On Time
+4502	5502	2026-09-24	2	182	14	22	2026-09-24 21:34:00-07	2026-09-25 02:15:00-07	2026-09-24 21:37:00-07	2026-09-25 02:07:00-07	On Time
+4503	5503	2026-09-25	3	183	21	30	2026-09-25 21:51:00-07	2026-09-26 02:45:00-07	2026-09-25 21:55:00-07	2026-09-26 02:38:00-07	On Time
+4504	5504	2026-09-26	4	184	28	8	2026-09-26 22:08:00-07	2026-09-27 03:15:00-07	2026-09-26 22:13:00-07	2026-09-27 03:09:00-07	On Time
+4505	5505	2026-09-27	5	185	5	16	2026-09-27 22:25:00-07	2026-09-27 23:45:00-07	2026-09-27 22:31:00-07	2026-09-27 23:40:00-07	On Time
+4506	5506	2026-09-28	6	186	12	24	2026-09-28 22:42:00-07	2026-09-29 00:15:00-07	2026-09-28 22:49:00-07	2026-09-29 00:11:00-07	On Time
+4507	5507	2026-09-29	7	187	19	2	2026-09-29 22:59:00-07	2026-09-30 00:45:00-07	2026-09-29 23:07:00-07	2026-09-30 00:42:00-07	On Time
+4508	5508	2026-09-30	8	188	26	10	2026-09-30 23:16:00-07	2026-10-01 01:15:00-07	2026-09-30 23:25:00-07	2026-10-01 01:13:00-07	On Time
+4509	5509	2026-07-01	9	189	3	18	2026-07-01 23:33:00-07	2026-07-02 01:45:00-07	2026-07-01 23:43:00-07	2026-07-02 01:44:00-07	On Time
+4510	5510	2026-07-02	10	190	10	26	2026-07-02 23:50:00-07	2026-07-03 02:15:00-07	2026-07-03 00:01:00-07	2026-07-03 02:15:00-07	On Time
+4511	5511	2026-07-03	11	191	17	4	2026-07-03 06:07:00-07	2026-07-03 08:45:00-07	2026-07-03 06:19:00-07	2026-07-03 08:46:00-07	On Time
+4512	5512	2026-07-04	12	192	24	12	2026-07-04 06:24:00-07	2026-07-04 09:15:00-07	2026-07-04 06:37:00-07	2026-07-04 09:17:00-07	On Time
+4513	5513	2026-07-05	1	193	1	20	2026-07-05 06:41:00-07	2026-07-05 09:45:00-07	2026-07-05 06:55:00-07	2026-07-05 09:48:00-07	On Time
+4514	5514	2026-07-06	2	194	8	28	2026-07-06 06:58:00-07	2026-07-06 10:15:00-07	2026-07-06 07:13:00-07	2026-07-06 10:19:00-07	On Time
+4515	5515	2026-07-07	3	195	15	6	2026-07-07 07:15:00-07	2026-07-07 10:45:00-07	2026-07-07 07:10:00-07	2026-07-07 10:50:00-07	On Time
+4516	5516	2026-07-08	4	196	22	14	2026-07-08 07:32:00-07	2026-07-08 11:15:00-07	2026-07-08 07:28:00-07	2026-07-08 11:21:00-07	On Time
+4517	5517	2026-07-09	5	197	29	22	2026-07-09 07:49:00-07	2026-07-09 11:45:00-07	2026-07-09 07:46:00-07	2026-07-09 11:52:00-07	On Time
+4518	5518	2026-07-10	6	198	6	30	2026-07-10 08:06:00-07	2026-07-10 12:15:00-07	2026-07-10 08:04:00-07	2026-07-10 12:23:00-07	On Time
+4519	5519	2026-07-11	7	199	13	8	2026-07-11 08:23:00-07	2026-07-11 12:45:00-07	2026-07-11 08:22:00-07	2026-07-11 12:54:00-07	On Time
+4520	5520	2026-07-12	8	200	20	16	2026-07-12 08:40:00-07	2026-07-12 13:15:00-07	2026-07-12 08:40:00-07	2026-07-12 13:25:00-07	On Time
+4521	5521	2026-07-13	9	201	27	24	2026-07-13 08:57:00-07	2026-07-13 13:45:00-07	2026-07-13 08:58:00-07	2026-07-13 13:56:00-07	On Time
+4522	5522	2026-07-14	10	202	4	2	2026-07-14 09:14:00-07	2026-07-14 14:15:00-07	2026-07-14 09:16:00-07	2026-07-14 14:27:00-07	On Time
+4523	5523	2026-07-15	11	203	11	10	2026-07-15 09:31:00-07	2026-07-15 14:45:00-07	2026-07-15 09:34:00-07	2026-07-15 14:58:00-07	On Time
+4524	5524	2026-07-16	12	204	18	19	2026-07-16 09:48:00-07	2026-07-16 11:15:00-07	2026-07-16 09:52:00-07	2026-07-16 11:29:00-07	On Time
+4525	5525	2026-07-17	1	205	25	27	2026-07-17 10:05:00-07	2026-07-17 11:45:00-07	\N	\N	Cancelled
+4526	5526	2026-07-18	2	206	2	5	2026-07-18 10:22:00-07	2026-07-18 12:15:00-07	2026-07-18 10:28:00-07	2026-07-18 12:00:00-07	On Time
+4527	5527	2026-07-19	3	207	9	13	2026-07-19 10:39:00-07	2026-07-19 12:45:00-07	2026-07-19 10:46:00-07	2026-07-19 12:31:00-07	On Time
+4528	5528	2026-07-20	4	208	16	21	2026-07-20 10:56:00-07	2026-07-20 13:15:00-07	2026-07-20 11:04:00-07	2026-07-20 13:02:00-07	On Time
+4529	5529	2026-07-21	5	209	23	29	2026-07-21 11:13:00-07	2026-07-21 13:45:00-07	2026-07-21 11:22:00-07	2026-07-21 13:33:00-07	On Time
+4530	5530	2026-07-22	6	210	30	7	2026-07-22 11:30:00-07	2026-07-22 14:15:00-07	2026-07-22 11:40:00-07	2026-07-22 14:04:00-07	On Time
+4531	5531	2026-07-23	7	211	7	15	2026-07-23 11:47:00-07	2026-07-23 14:45:00-07	2026-07-23 11:58:00-07	2026-07-23 14:35:00-07	On Time
+4532	5532	2026-07-24	8	212	14	23	2026-07-24 12:04:00-07	2026-07-24 15:15:00-07	2026-07-24 12:16:00-07	2026-07-24 15:06:00-07	On Time
+4533	5533	2026-07-25	9	213	21	1	2026-07-25 12:21:00-07	2026-07-25 15:45:00-07	2026-07-25 12:34:00-07	2026-07-25 15:37:00-07	On Time
+4534	5534	2026-07-26	10	214	28	9	2026-07-26 12:38:00-07	2026-07-26 16:15:00-07	2026-07-26 12:52:00-07	2026-07-26 16:08:00-07	On Time
+4535	5535	2026-07-27	11	215	5	17	2026-07-27 12:55:00-07	2026-07-27 16:45:00-07	2026-07-27 13:10:00-07	2026-07-27 16:39:00-07	On Time
+4536	5536	2026-07-28	12	216	12	25	2026-07-28 13:12:00-07	2026-07-28 17:15:00-07	2026-07-28 13:07:00-07	2026-07-28 17:10:00-07	On Time
+4537	5537	2026-07-29	1	217	19	3	2026-07-29 13:29:00-07	2026-07-29 17:45:00-07	2026-07-29 13:25:00-07	2026-07-29 17:41:00-07	On Time
+4538	5538	2026-07-30	2	218	26	11	2026-07-30 13:46:00-07	2026-07-30 18:15:00-07	2026-07-30 13:43:00-07	2026-07-30 18:12:00-07	On Time
+4539	5539	2026-07-31	3	219	3	19	2026-07-31 14:03:00-07	2026-07-31 18:45:00-07	2026-07-31 14:01:00-07	2026-07-31 18:43:00-07	On Time
+4540	5540	2026-08-01	4	220	10	27	2026-08-01 14:20:00-07	2026-08-01 19:15:00-07	2026-08-01 14:19:00-07	2026-08-01 19:14:00-07	On Time
+4541	5541	2026-08-02	5	221	17	5	2026-08-02 14:37:00-07	2026-08-02 19:45:00-07	2026-08-02 14:37:00-07	2026-08-02 19:45:00-07	On Time
+4542	5542	2026-08-03	6	222	24	13	2026-08-03 14:54:00-07	2026-08-03 16:15:00-07	2026-08-03 14:55:00-07	2026-08-03 16:16:00-07	On Time
+4543	5543	2026-08-04	7	223	1	21	2026-08-04 15:11:00-07	2026-08-04 16:45:00-07	2026-08-04 15:13:00-07	2026-08-04 16:47:00-07	On Time
+4544	5544	2026-08-05	8	224	8	29	2026-08-05 15:28:00-07	2026-08-05 17:15:00-07	2026-08-05 15:31:00-07	2026-08-05 17:18:00-07	On Time
+4545	5545	2026-08-06	9	225	15	7	2026-08-06 15:45:00-07	2026-08-06 17:45:00-07	2026-08-06 15:49:00-07	2026-08-06 17:49:00-07	On Time
+4546	5546	2026-08-07	10	226	22	15	2026-08-07 16:02:00-07	2026-08-07 18:15:00-07	2026-08-07 16:07:00-07	2026-08-07 18:20:00-07	On Time
+4547	5547	2026-08-08	11	227	29	23	2026-08-08 16:19:00-07	2026-08-08 18:45:00-07	2026-08-08 16:25:00-07	2026-08-08 18:51:00-07	On Time
+4548	5548	2026-08-09	12	228	6	1	2026-08-09 16:36:00-07	2026-08-09 19:15:00-07	2026-08-09 16:43:00-07	2026-08-09 19:22:00-07	On Time
+4549	5549	2026-08-10	1	229	13	9	2026-08-10 16:53:00-07	2026-08-10 19:45:00-07	2026-08-10 17:01:00-07	2026-08-10 19:53:00-07	On Time
+4550	5550	2026-08-11	2	230	20	17	2026-08-11 17:10:00-07	2026-08-11 20:15:00-07	\N	\N	Cancelled
+4551	5551	2026-08-12	3	231	27	25	2026-08-12 17:27:00-07	2026-08-12 20:45:00-07	2026-08-12 17:37:00-07	2026-08-12 20:55:00-07	On Time
+4552	5552	2026-08-13	4	232	4	3	2026-08-13 17:44:00-07	2026-08-13 21:15:00-07	2026-08-13 17:55:00-07	2026-08-13 21:26:00-07	On Time
+4553	5553	2026-08-14	5	233	11	12	2026-08-14 18:01:00-07	2026-08-14 21:45:00-07	2026-08-14 18:13:00-07	2026-08-14 21:57:00-07	On Time
+4554	5554	2026-08-15	6	234	18	20	2026-08-15 18:18:00-07	2026-08-15 22:15:00-07	2026-08-15 18:31:00-07	2026-08-15 22:28:00-07	On Time
+4555	5555	2026-08-16	7	235	25	28	2026-08-16 18:35:00-07	2026-08-16 22:45:00-07	2026-08-16 18:49:00-07	2026-08-16 22:59:00-07	On Time
+4556	5556	2026-08-17	8	236	2	6	2026-08-17 18:52:00-07	2026-08-17 23:15:00-07	2026-08-17 19:07:00-07	2026-08-17 23:30:00-07	On Time
+4557	5557	2026-08-18	9	237	9	14	2026-08-18 19:09:00-07	2026-08-18 23:45:00-07	2026-08-18 19:04:00-07	2026-08-18 23:30:00-07	On Time
+4558	5558	2026-08-19	10	238	16	22	2026-08-19 19:26:00-07	2026-08-20 00:15:00-07	2026-08-19 19:22:00-07	2026-08-20 00:01:00-07	On Time
+4559	5559	2026-08-20	11	239	23	30	2026-08-20 19:43:00-07	2026-08-21 00:45:00-07	2026-08-20 19:40:00-07	2026-08-21 00:32:00-07	On Time
+4560	5560	2026-08-21	12	240	30	8	2026-08-21 20:00:00-07	2026-08-21 21:15:00-07	2026-08-21 19:58:00-07	2026-08-21 21:03:00-07	On Time
+4561	5561	2026-08-22	1	1	7	16	2026-08-22 20:17:00-07	2026-08-22 21:45:00-07	2026-08-22 20:16:00-07	2026-08-22 21:34:00-07	On Time
+4562	5562	2026-08-23	2	2	14	24	2026-08-23 20:34:00-07	2026-08-23 22:15:00-07	2026-08-23 20:34:00-07	2026-08-23 22:05:00-07	On Time
+4563	5563	2026-08-24	3	3	21	2	2026-08-24 20:51:00-07	2026-08-24 22:45:00-07	2026-08-24 20:52:00-07	2026-08-24 22:36:00-07	On Time
+4564	5564	2026-08-25	4	4	28	10	2026-08-25 21:08:00-07	2026-08-25 23:15:00-07	2026-08-25 21:10:00-07	2026-08-25 23:07:00-07	On Time
+4565	5565	2026-08-26	5	5	5	18	2026-08-26 21:25:00-07	2026-08-26 23:45:00-07	2026-08-26 21:28:00-07	2026-08-26 23:38:00-07	On Time
+4566	5566	2026-08-27	6	6	12	26	2026-08-27 21:42:00-07	2026-08-28 00:15:00-07	2026-08-27 21:46:00-07	2026-08-28 00:09:00-07	On Time
+4567	5567	2026-08-28	7	7	19	4	2026-08-28 21:59:00-07	2026-08-29 00:45:00-07	2026-08-28 22:04:00-07	2026-08-29 00:40:00-07	On Time
+4568	5568	2026-08-29	8	8	26	12	2026-08-29 22:16:00-07	2026-08-30 01:15:00-07	2026-08-29 22:22:00-07	2026-08-30 01:11:00-07	On Time
+4569	5569	2026-08-30	9	9	3	20	2026-08-30 22:33:00-07	2026-08-31 01:45:00-07	2026-08-30 22:40:00-07	2026-08-31 01:42:00-07	On Time
+4570	5570	2026-08-31	10	10	10	28	2026-08-31 22:50:00-07	2026-09-01 02:15:00-07	2026-08-31 22:58:00-07	2026-09-01 02:13:00-07	On Time
+4571	5571	2026-09-01	11	11	17	6	2026-09-01 23:07:00-07	2026-09-02 02:45:00-07	2026-09-01 23:16:00-07	2026-09-02 02:44:00-07	On Time
+4572	5572	2026-09-02	12	12	24	14	2026-09-02 23:24:00-07	2026-09-03 03:15:00-07	2026-09-02 23:34:00-07	2026-09-03 03:15:00-07	On Time
+4573	5573	2026-09-03	1	13	1	22	2026-09-03 23:41:00-07	2026-09-04 03:45:00-07	2026-09-03 23:52:00-07	2026-09-04 03:46:00-07	On Time
+4574	5574	2026-09-04	2	14	8	30	2026-09-04 23:58:00-07	2026-09-05 04:15:00-07	2026-09-05 00:10:00-07	2026-09-05 04:17:00-07	On Time
+4575	5575	2026-09-05	3	15	15	8	2026-09-05 06:15:00-07	2026-09-05 10:45:00-07	\N	\N	Cancelled
+4576	5576	2026-09-06	4	16	22	16	2026-09-06 06:32:00-07	2026-09-06 11:15:00-07	2026-09-06 06:46:00-07	2026-09-06 11:19:00-07	On Time
+4577	5577	2026-09-07	5	17	29	24	2026-09-07 06:49:00-07	2026-09-07 11:45:00-07	2026-09-07 07:04:00-07	2026-09-07 11:50:00-07	On Time
+4578	5578	2026-09-08	6	18	6	2	2026-09-08 07:06:00-07	2026-09-08 12:15:00-07	2026-09-08 07:01:00-07	2026-09-08 12:21:00-07	On Time
+4579	5579	2026-09-09	7	19	13	10	2026-09-09 07:23:00-07	2026-09-09 08:45:00-07	2026-09-09 07:19:00-07	2026-09-09 08:52:00-07	On Time
+4580	5580	2026-09-10	8	20	20	18	2026-09-10 07:40:00-07	2026-09-10 09:15:00-07	2026-09-10 07:37:00-07	2026-09-10 09:23:00-07	On Time
+4581	5581	2026-09-11	9	21	27	26	2026-09-11 07:57:00-07	2026-09-11 09:45:00-07	2026-09-11 07:55:00-07	2026-09-11 09:54:00-07	On Time
+4582	5582	2026-09-12	10	22	4	5	2026-09-12 08:14:00-07	2026-09-12 10:15:00-07	2026-09-12 08:13:00-07	2026-09-12 10:25:00-07	On Time
+4583	5583	2026-09-13	11	23	11	13	2026-09-13 08:31:00-07	2026-09-13 10:45:00-07	2026-09-13 08:31:00-07	2026-09-13 10:56:00-07	On Time
+4584	5584	2026-09-14	12	24	18	21	2026-09-14 08:48:00-07	2026-09-14 11:15:00-07	2026-09-14 08:49:00-07	2026-09-14 11:27:00-07	On Time
+4585	5585	2026-09-15	1	25	25	29	2026-09-15 09:05:00-07	2026-09-15 11:45:00-07	2026-09-15 09:07:00-07	2026-09-15 11:58:00-07	On Time
+4586	5586	2026-09-16	2	26	2	7	2026-09-16 09:22:00-07	2026-09-16 12:15:00-07	2026-09-16 09:25:00-07	2026-09-16 12:29:00-07	On Time
+4587	5587	2026-09-17	3	27	9	15	2026-09-17 09:39:00-07	2026-09-17 12:45:00-07	2026-09-17 09:43:00-07	2026-09-17 13:00:00-07	On Time
+4588	5588	2026-09-18	4	28	16	23	2026-09-18 09:56:00-07	2026-09-18 13:15:00-07	2026-09-18 10:01:00-07	2026-09-18 13:00:00-07	On Time
+4589	5589	2026-09-19	5	29	23	1	2026-09-19 10:13:00-07	2026-09-19 13:45:00-07	2026-09-19 10:19:00-07	2026-09-19 13:31:00-07	On Time
+4590	5590	2026-09-20	6	30	30	9	2026-09-20 10:30:00-07	2026-09-20 14:15:00-07	2026-09-20 10:37:00-07	2026-09-20 14:02:00-07	On Time
+4591	5591	2026-09-21	7	31	7	17	2026-09-21 10:47:00-07	2026-09-21 14:45:00-07	2026-09-21 10:55:00-07	2026-09-21 14:33:00-07	On Time
+4592	5592	2026-09-22	8	32	14	25	2026-09-22 11:04:00-07	2026-09-22 15:15:00-07	2026-09-22 11:13:00-07	2026-09-22 15:04:00-07	On Time
+4593	5593	2026-09-23	9	33	21	3	2026-09-23 11:21:00-07	2026-09-23 15:45:00-07	2026-09-23 11:31:00-07	2026-09-23 15:35:00-07	On Time
+4594	5594	2026-09-24	10	34	28	11	2026-09-24 11:38:00-07	2026-09-24 16:15:00-07	2026-09-24 11:49:00-07	2026-09-24 16:06:00-07	On Time
+4595	5595	2026-09-25	11	35	5	19	2026-09-25 11:55:00-07	2026-09-25 16:45:00-07	2026-09-25 12:07:00-07	2026-09-25 16:37:00-07	On Time
+4596	5596	2026-09-26	12	36	12	27	2026-09-26 12:12:00-07	2026-09-26 17:15:00-07	2026-09-26 12:25:00-07	2026-09-26 17:08:00-07	On Time
+4597	5597	2026-09-27	1	37	19	5	2026-09-27 12:29:00-07	2026-09-27 13:45:00-07	2026-09-27 12:43:00-07	2026-09-27 13:39:00-07	On Time
+4598	5598	2026-09-28	2	38	26	13	2026-09-28 12:46:00-07	2026-09-28 14:15:00-07	2026-09-28 13:01:00-07	2026-09-28 14:10:00-07	On Time
+4599	5599	2026-09-29	3	39	3	21	2026-09-29 13:03:00-07	2026-09-29 14:45:00-07	2026-09-29 12:58:00-07	2026-09-29 14:41:00-07	On Time
+4600	5600	2026-09-30	4	40	10	29	2026-09-30 13:20:00-07	2026-09-30 15:15:00-07	\N	\N	Cancelled
+4601	5601	2026-07-01	5	41	17	7	2026-07-01 13:37:00-07	2026-07-01 15:45:00-07	2026-07-01 13:34:00-07	2026-07-01 15:43:00-07	On Time
+4602	5602	2026-07-02	6	42	24	15	2026-07-02 13:54:00-07	2026-07-02 16:15:00-07	2026-07-02 13:52:00-07	2026-07-02 16:14:00-07	On Time
+4603	5603	2026-07-03	7	43	1	23	2026-07-03 14:11:00-07	2026-07-03 16:45:00-07	2026-07-03 14:10:00-07	2026-07-03 16:45:00-07	On Time
+4604	5604	2026-07-04	8	44	8	1	2026-07-04 14:28:00-07	2026-07-04 17:15:00-07	2026-07-04 14:28:00-07	2026-07-04 17:16:00-07	On Time
+4605	5605	2026-07-05	9	45	15	9	2026-07-05 14:45:00-07	2026-07-05 17:45:00-07	2026-07-05 14:46:00-07	2026-07-05 17:47:00-07	On Time
+4606	5606	2026-07-06	10	46	22	17	2026-07-06 15:02:00-07	2026-07-06 18:15:00-07	2026-07-06 15:04:00-07	2026-07-06 18:18:00-07	On Time
+4607	5607	2026-07-07	11	47	29	25	2026-07-07 15:19:00-07	2026-07-07 18:45:00-07	2026-07-07 15:22:00-07	2026-07-07 18:49:00-07	On Time
+4608	5608	2026-07-08	12	48	6	3	2026-07-08 15:36:00-07	2026-07-08 19:15:00-07	2026-07-08 15:40:00-07	2026-07-08 19:20:00-07	On Time
+4609	5609	2026-07-09	1	49	13	11	2026-07-09 15:53:00-07	2026-07-09 19:45:00-07	2026-07-09 15:58:00-07	2026-07-09 19:51:00-07	On Time
+4610	5610	2026-07-10	2	50	20	19	2026-07-10 16:10:00-07	2026-07-10 20:15:00-07	2026-07-10 16:16:00-07	2026-07-10 20:22:00-07	On Time
+4611	5611	2026-07-11	3	51	27	28	2026-07-11 16:27:00-07	2026-07-11 20:45:00-07	2026-07-11 16:34:00-07	2026-07-11 20:53:00-07	On Time
+4612	5612	2026-07-12	4	52	4	6	2026-07-12 16:44:00-07	2026-07-12 21:15:00-07	2026-07-12 16:52:00-07	2026-07-12 21:24:00-07	On Time
+4613	5613	2026-07-13	5	53	11	14	2026-07-13 17:01:00-07	2026-07-13 21:45:00-07	2026-07-13 17:10:00-07	2026-07-13 21:55:00-07	On Time
+4614	5614	2026-07-14	6	54	18	22	2026-07-14 17:18:00-07	2026-07-14 22:15:00-07	2026-07-14 17:28:00-07	2026-07-14 22:26:00-07	On Time
+4615	5615	2026-07-15	7	55	25	30	2026-07-15 17:35:00-07	2026-07-15 22:45:00-07	2026-07-15 17:46:00-07	2026-07-15 22:57:00-07	On Time
+4616	5616	2026-07-16	8	56	2	8	2026-07-16 17:52:00-07	2026-07-16 19:15:00-07	2026-07-16 18:04:00-07	2026-07-16 19:28:00-07	On Time
+4617	5617	2026-07-17	9	57	9	16	2026-07-17 18:09:00-07	2026-07-17 19:45:00-07	2026-07-17 18:22:00-07	2026-07-17 19:59:00-07	On Time
+4618	5618	2026-07-18	10	58	16	24	2026-07-18 18:26:00-07	2026-07-18 20:15:00-07	2026-07-18 18:40:00-07	2026-07-18 20:30:00-07	On Time
+4619	5619	2026-07-19	11	59	23	2	2026-07-19 18:43:00-07	2026-07-19 20:45:00-07	2026-07-19 18:58:00-07	2026-07-19 20:30:00-07	On Time
+4620	5620	2026-07-20	12	60	30	10	2026-07-20 19:00:00-07	2026-07-20 21:15:00-07	2026-07-20 18:55:00-07	2026-07-20 21:01:00-07	On Time
+4621	5621	2026-07-21	1	61	7	18	2026-07-21 19:17:00-07	2026-07-21 21:45:00-07	2026-07-21 19:13:00-07	2026-07-21 21:32:00-07	On Time
+4622	5622	2026-07-22	2	62	14	26	2026-07-22 19:34:00-07	2026-07-22 22:15:00-07	2026-07-22 19:31:00-07	2026-07-22 22:03:00-07	On Time
+4623	5623	2026-07-23	3	63	21	4	2026-07-23 19:51:00-07	2026-07-23 22:45:00-07	2026-07-23 19:49:00-07	2026-07-23 22:34:00-07	On Time
+4624	5624	2026-07-24	4	64	28	12	2026-07-24 20:08:00-07	2026-07-24 23:15:00-07	2026-07-24 20:07:00-07	2026-07-24 23:05:00-07	On Time
+4625	5625	2026-07-25	5	65	5	20	2026-07-25 20:25:00-07	2026-07-25 23:45:00-07	\N	\N	Cancelled
+4626	5626	2026-07-26	6	66	12	28	2026-07-26 20:42:00-07	2026-07-27 00:15:00-07	2026-07-26 20:43:00-07	2026-07-27 00:07:00-07	On Time
+4627	5627	2026-07-27	7	67	19	6	2026-07-27 20:59:00-07	2026-07-28 00:45:00-07	2026-07-27 21:01:00-07	2026-07-28 00:38:00-07	On Time
+4628	5628	2026-07-28	8	68	26	14	2026-07-28 21:16:00-07	2026-07-29 01:15:00-07	2026-07-28 21:19:00-07	2026-07-29 01:09:00-07	On Time
+4629	5629	2026-07-29	9	69	3	22	2026-07-29 21:33:00-07	2026-07-30 01:45:00-07	2026-07-29 21:37:00-07	2026-07-30 01:40:00-07	On Time
+4630	5630	2026-07-30	10	70	10	30	2026-07-30 21:50:00-07	2026-07-31 02:15:00-07	2026-07-30 21:55:00-07	2026-07-31 02:11:00-07	On Time
+4631	5631	2026-07-31	11	71	17	8	2026-07-31 22:07:00-07	2026-08-01 02:45:00-07	2026-07-31 22:13:00-07	2026-08-01 02:42:00-07	On Time
+4632	5632	2026-08-01	12	72	24	16	2026-08-01 22:24:00-07	2026-08-02 03:15:00-07	2026-08-01 22:31:00-07	2026-08-02 03:13:00-07	On Time
+4633	5633	2026-08-02	1	73	1	24	2026-08-02 22:41:00-07	2026-08-03 03:45:00-07	2026-08-02 22:49:00-07	2026-08-03 03:44:00-07	On Time
+4634	5634	2026-08-03	2	74	8	2	2026-08-03 22:58:00-07	2026-08-04 00:15:00-07	2026-08-03 23:07:00-07	2026-08-04 00:15:00-07	On Time
+4635	5635	2026-08-04	3	75	15	10	2026-08-04 23:15:00-07	2026-08-05 00:45:00-07	2026-08-04 23:25:00-07	2026-08-05 00:46:00-07	On Time
+4636	5636	2026-08-05	4	76	22	18	2026-08-05 23:32:00-07	2026-08-06 01:15:00-07	2026-08-05 23:43:00-07	2026-08-06 01:17:00-07	On Time
+4637	5637	2026-08-06	5	77	29	26	2026-08-06 23:49:00-07	2026-08-07 01:45:00-07	2026-08-07 00:01:00-07	2026-08-07 01:48:00-07	On Time
+4638	5638	2026-08-07	6	78	6	4	2026-08-07 06:06:00-07	2026-08-07 08:15:00-07	2026-08-07 06:19:00-07	2026-08-07 08:19:00-07	On Time
+4639	5639	2026-08-08	7	79	13	12	2026-08-08 06:23:00-07	2026-08-08 08:45:00-07	2026-08-08 06:37:00-07	2026-08-08 08:50:00-07	On Time
+4640	5640	2026-08-09	8	80	20	21	2026-08-09 06:40:00-07	2026-08-09 09:15:00-07	2026-08-09 06:55:00-07	2026-08-09 09:21:00-07	On Time
+4641	5641	2026-08-10	9	81	27	29	2026-08-10 06:57:00-07	2026-08-10 09:45:00-07	2026-08-10 06:52:00-07	2026-08-10 09:52:00-07	On Time
+4642	5642	2026-08-11	10	82	4	7	2026-08-11 07:14:00-07	2026-08-11 10:15:00-07	2026-08-11 07:10:00-07	2026-08-11 10:23:00-07	On Time
+4643	5643	2026-08-12	11	83	11	15	2026-08-12 07:31:00-07	2026-08-12 10:45:00-07	2026-08-12 07:28:00-07	2026-08-12 10:54:00-07	On Time
+4644	5644	2026-08-13	12	84	18	23	2026-08-13 07:48:00-07	2026-08-13 11:15:00-07	2026-08-13 07:46:00-07	2026-08-13 11:25:00-07	On Time
+4645	5645	2026-08-14	1	85	25	1	2026-08-14 08:05:00-07	2026-08-14 11:45:00-07	2026-08-14 08:04:00-07	2026-08-14 11:56:00-07	On Time
+4646	5646	2026-08-15	2	86	2	9	2026-08-15 08:22:00-07	2026-08-15 12:15:00-07	2026-08-15 08:22:00-07	2026-08-15 12:27:00-07	On Time
+4647	5647	2026-08-16	3	87	9	17	2026-08-16 08:39:00-07	2026-08-16 12:45:00-07	2026-08-16 08:40:00-07	2026-08-16 12:58:00-07	On Time
+4648	5648	2026-08-17	4	88	16	25	2026-08-17 08:56:00-07	2026-08-17 13:15:00-07	2026-08-17 08:58:00-07	2026-08-17 13:29:00-07	On Time
+4649	5649	2026-08-18	5	89	23	3	2026-08-18 09:13:00-07	2026-08-18 13:45:00-07	2026-08-18 09:16:00-07	2026-08-18 14:00:00-07	On Time
+4650	5650	2026-08-19	6	90	30	11	2026-08-19 09:30:00-07	2026-08-19 14:15:00-07	\N	\N	Cancelled
+4651	5651	2026-08-20	7	91	7	19	2026-08-20 09:47:00-07	2026-08-20 14:45:00-07	2026-08-20 09:52:00-07	2026-08-20 14:31:00-07	On Time
+4652	5652	2026-08-21	8	92	14	27	2026-08-21 10:04:00-07	2026-08-21 15:15:00-07	2026-08-21 10:10:00-07	2026-08-21 15:02:00-07	On Time
+4653	5653	2026-08-22	9	93	21	5	2026-08-22 10:21:00-07	2026-08-22 11:45:00-07	2026-08-22 10:28:00-07	2026-08-22 11:33:00-07	On Time
+4654	5654	2026-08-23	10	94	28	13	2026-08-23 10:38:00-07	2026-08-23 12:15:00-07	2026-08-23 10:46:00-07	2026-08-23 12:04:00-07	On Time
+4655	5655	2026-08-24	11	95	5	21	2026-08-24 10:55:00-07	2026-08-24 12:45:00-07	2026-08-24 11:04:00-07	2026-08-24 12:35:00-07	On Time
+4656	5656	2026-08-25	12	96	12	29	2026-08-25 11:12:00-07	2026-08-25 13:15:00-07	2026-08-25 11:22:00-07	2026-08-25 13:06:00-07	On Time
+4657	5657	2026-08-26	1	97	19	7	2026-08-26 11:29:00-07	2026-08-26 13:45:00-07	2026-08-26 11:40:00-07	2026-08-26 13:37:00-07	On Time
+4658	5658	2026-08-27	2	98	26	15	2026-08-27 11:46:00-07	2026-08-27 14:15:00-07	2026-08-27 11:58:00-07	2026-08-27 14:08:00-07	On Time
+4659	5659	2026-08-28	3	99	3	23	2026-08-28 12:03:00-07	2026-08-28 14:45:00-07	2026-08-28 12:16:00-07	2026-08-28 14:39:00-07	On Time
+4660	5660	2026-08-29	4	100	10	1	2026-08-29 12:20:00-07	2026-08-29 15:15:00-07	2026-08-29 12:34:00-07	2026-08-29 15:10:00-07	On Time
+4661	5661	2026-08-30	5	101	17	9	2026-08-30 12:37:00-07	2026-08-30 15:45:00-07	2026-08-30 12:52:00-07	2026-08-30 15:41:00-07	On Time
+4662	5662	2026-08-31	6	102	24	17	2026-08-31 12:54:00-07	2026-08-31 16:15:00-07	2026-08-31 12:49:00-07	2026-08-31 16:12:00-07	On Time
+4663	5663	2026-09-01	7	103	1	25	2026-09-01 13:11:00-07	2026-09-01 16:45:00-07	2026-09-01 13:07:00-07	2026-09-01 16:43:00-07	On Time
+4664	5664	2026-09-02	8	104	8	3	2026-09-02 13:28:00-07	2026-09-02 17:15:00-07	2026-09-02 13:25:00-07	2026-09-02 17:14:00-07	On Time
+4665	5665	2026-09-03	9	105	15	11	2026-09-03 13:45:00-07	2026-09-03 17:45:00-07	2026-09-03 13:43:00-07	2026-09-03 17:45:00-07	On Time
+4666	5666	2026-09-04	10	106	22	19	2026-09-04 14:02:00-07	2026-09-04 18:15:00-07	2026-09-04 14:01:00-07	2026-09-04 18:16:00-07	On Time
+4667	5667	2026-09-05	11	107	29	27	2026-09-05 14:19:00-07	2026-09-05 18:45:00-07	2026-09-05 14:19:00-07	2026-09-05 18:47:00-07	On Time
+4668	5668	2026-09-06	12	108	6	5	2026-09-06 14:36:00-07	2026-09-06 19:15:00-07	2026-09-06 14:37:00-07	2026-09-06 19:18:00-07	On Time
+4669	5669	2026-09-07	1	109	13	14	2026-09-07 14:53:00-07	2026-09-07 19:45:00-07	2026-09-07 14:55:00-07	2026-09-07 19:49:00-07	On Time
+4670	5670	2026-09-08	2	110	20	22	2026-09-08 15:10:00-07	2026-09-08 20:15:00-07	2026-09-08 15:13:00-07	2026-09-08 20:20:00-07	On Time
+4671	5671	2026-09-09	3	111	27	30	2026-09-09 15:27:00-07	2026-09-09 16:45:00-07	2026-09-09 15:31:00-07	2026-09-09 16:51:00-07	On Time
+4672	5672	2026-09-10	4	112	4	8	2026-09-10 15:44:00-07	2026-09-10 17:15:00-07	2026-09-10 15:49:00-07	2026-09-10 17:22:00-07	On Time
+4673	5673	2026-09-11	5	113	11	16	2026-09-11 16:01:00-07	2026-09-11 17:45:00-07	2026-09-11 16:07:00-07	2026-09-11 17:53:00-07	On Time
+4674	5674	2026-09-12	6	114	18	24	2026-09-12 16:18:00-07	2026-09-12 18:15:00-07	2026-09-12 16:25:00-07	2026-09-12 18:24:00-07	On Time
+4675	5675	2026-09-13	7	115	25	2	2026-09-13 16:35:00-07	2026-09-13 18:45:00-07	\N	\N	Cancelled
+4676	5676	2026-09-14	8	116	2	10	2026-09-14 16:52:00-07	2026-09-14 19:15:00-07	2026-09-14 17:01:00-07	2026-09-14 19:26:00-07	On Time
+4677	5677	2026-09-15	9	117	9	18	2026-09-15 17:09:00-07	2026-09-15 19:45:00-07	2026-09-15 17:19:00-07	2026-09-15 19:57:00-07	On Time
+4678	5678	2026-09-16	10	118	16	26	2026-09-16 17:26:00-07	2026-09-16 20:15:00-07	2026-09-16 17:37:00-07	2026-09-16 20:28:00-07	On Time
+4679	5679	2026-09-17	11	119	23	4	2026-09-17 17:43:00-07	2026-09-17 20:45:00-07	2026-09-17 17:55:00-07	2026-09-17 20:59:00-07	On Time
+4680	5680	2026-09-18	12	120	30	12	2026-09-18 18:00:00-07	2026-09-18 21:15:00-07	2026-09-18 18:13:00-07	2026-09-18 21:30:00-07	On Time
+4681	5681	2026-09-19	1	121	7	20	2026-09-19 18:17:00-07	2026-09-19 21:45:00-07	2026-09-19 18:31:00-07	2026-09-19 21:30:00-07	On Time
+4682	5682	2026-09-20	2	122	14	28	2026-09-20 18:34:00-07	2026-09-20 22:15:00-07	2026-09-20 18:49:00-07	2026-09-20 22:01:00-07	On Time
+4683	5683	2026-09-21	3	123	21	6	2026-09-21 18:51:00-07	2026-09-21 22:45:00-07	2026-09-21 18:46:00-07	2026-09-21 22:32:00-07	On Time
+4684	5684	2026-09-22	4	124	28	14	2026-09-22 19:08:00-07	2026-09-22 23:15:00-07	2026-09-22 19:04:00-07	2026-09-22 23:03:00-07	On Time
+4685	5685	2026-09-23	5	125	5	22	2026-09-23 19:25:00-07	2026-09-23 23:45:00-07	2026-09-23 19:22:00-07	2026-09-23 23:34:00-07	On Time
+4686	5686	2026-09-24	6	126	12	30	2026-09-24 19:42:00-07	2026-09-25 00:15:00-07	2026-09-24 19:40:00-07	2026-09-25 00:05:00-07	On Time
+4687	5687	2026-09-25	7	127	19	8	2026-09-25 19:59:00-07	2026-09-26 00:45:00-07	2026-09-25 19:58:00-07	2026-09-26 00:36:00-07	On Time
+4688	5688	2026-09-26	8	128	26	16	2026-09-26 20:16:00-07	2026-09-27 01:15:00-07	2026-09-26 20:16:00-07	2026-09-27 01:07:00-07	On Time
+4689	5689	2026-09-27	9	129	3	24	2026-09-27 20:33:00-07	2026-09-28 01:45:00-07	2026-09-27 20:34:00-07	2026-09-28 01:38:00-07	On Time
+4690	5690	2026-09-28	10	130	10	2	2026-09-28 20:50:00-07	2026-09-28 22:15:00-07	2026-09-28 20:52:00-07	2026-09-28 22:09:00-07	On Time
+4691	5691	2026-09-29	11	131	17	10	2026-09-29 21:07:00-07	2026-09-29 22:45:00-07	2026-09-29 21:10:00-07	2026-09-29 22:40:00-07	On Time
+4692	5692	2026-09-30	12	132	24	18	2026-09-30 21:24:00-07	2026-09-30 23:15:00-07	2026-09-30 21:28:00-07	2026-09-30 23:11:00-07	On Time
+4693	5693	2026-07-01	1	133	1	26	2026-07-01 21:41:00-07	2026-07-01 23:45:00-07	2026-07-01 21:46:00-07	2026-07-01 23:42:00-07	On Time
+4694	5694	2026-07-02	2	134	8	4	2026-07-02 21:58:00-07	2026-07-03 00:15:00-07	2026-07-02 22:04:00-07	2026-07-03 00:13:00-07	On Time
+4695	5695	2026-07-03	3	135	15	12	2026-07-03 22:15:00-07	2026-07-04 00:45:00-07	2026-07-03 22:22:00-07	2026-07-04 00:44:00-07	On Time
+4696	5696	2026-07-04	4	136	22	20	2026-07-04 22:32:00-07	2026-07-05 01:15:00-07	2026-07-04 22:40:00-07	2026-07-05 01:15:00-07	On Time
+4697	5697	2026-07-05	5	137	29	28	2026-07-05 22:49:00-07	2026-07-06 01:45:00-07	2026-07-05 22:58:00-07	2026-07-06 01:46:00-07	On Time
+4698	5698	2026-07-06	6	138	6	7	2026-07-06 23:06:00-07	2026-07-07 02:15:00-07	2026-07-06 23:16:00-07	2026-07-07 02:17:00-07	On Time
+4699	5699	2026-07-07	7	139	13	15	2026-07-07 23:23:00-07	2026-07-08 02:45:00-07	2026-07-07 23:34:00-07	2026-07-08 02:48:00-07	On Time
+4700	5700	2026-07-08	8	140	20	23	2026-07-08 23:40:00-07	2026-07-09 03:15:00-07	\N	\N	Cancelled
+4701	5701	2026-07-09	9	141	27	1	2026-07-09 23:57:00-07	2026-07-10 03:45:00-07	2026-07-10 00:10:00-07	2026-07-10 03:50:00-07	On Time
+4702	5702	2026-07-10	10	142	4	9	2026-07-10 06:14:00-07	2026-07-10 10:15:00-07	2026-07-10 06:28:00-07	2026-07-10 10:21:00-07	On Time
+4703	5703	2026-07-11	11	143	11	17	2026-07-11 06:31:00-07	2026-07-11 10:45:00-07	2026-07-11 06:46:00-07	2026-07-11 10:52:00-07	On Time
+4704	5704	2026-07-12	12	144	18	25	2026-07-12 06:48:00-07	2026-07-12 11:15:00-07	2026-07-12 06:43:00-07	2026-07-12 11:23:00-07	On Time
+4705	5705	2026-07-13	1	145	25	3	2026-07-13 07:05:00-07	2026-07-13 11:45:00-07	2026-07-13 07:01:00-07	2026-07-13 11:54:00-07	On Time
+4706	5706	2026-07-14	2	146	2	11	2026-07-14 07:22:00-07	2026-07-14 12:15:00-07	2026-07-14 07:19:00-07	2026-07-14 12:25:00-07	On Time
+4707	5707	2026-07-15	3	147	9	19	2026-07-15 07:39:00-07	2026-07-15 12:45:00-07	2026-07-15 07:37:00-07	2026-07-15 12:56:00-07	On Time
+4708	5708	2026-07-16	4	148	16	27	2026-07-16 07:56:00-07	2026-07-16 09:15:00-07	2026-07-16 07:55:00-07	2026-07-16 09:27:00-07	On Time
+4709	5709	2026-07-17	5	149	23	5	2026-07-17 08:13:00-07	2026-07-17 09:45:00-07	2026-07-17 08:13:00-07	2026-07-17 09:58:00-07	On Time
+4710	5710	2026-07-18	6	150	30	13	2026-07-18 08:30:00-07	2026-07-18 10:15:00-07	2026-07-18 08:31:00-07	2026-07-18 10:29:00-07	On Time
+4711	5711	2026-07-19	7	151	7	21	2026-07-19 08:47:00-07	2026-07-19 10:45:00-07	2026-07-19 08:49:00-07	2026-07-19 11:00:00-07	On Time
+4712	5712	2026-07-20	8	152	14	29	2026-07-20 09:04:00-07	2026-07-20 11:15:00-07	2026-07-20 09:07:00-07	2026-07-20 11:00:00-07	On Time
+4713	5713	2026-07-21	9	153	21	7	2026-07-21 09:21:00-07	2026-07-21 11:45:00-07	2026-07-21 09:25:00-07	2026-07-21 11:31:00-07	On Time
+4714	5714	2026-07-22	10	154	28	15	2026-07-22 09:38:00-07	2026-07-22 12:15:00-07	2026-07-22 09:43:00-07	2026-07-22 12:02:00-07	On Time
+4715	5715	2026-07-23	11	155	5	23	2026-07-23 09:55:00-07	2026-07-23 12:45:00-07	2026-07-23 10:01:00-07	2026-07-23 12:33:00-07	On Time
+4716	5716	2026-07-24	12	156	12	1	2026-07-24 10:12:00-07	2026-07-24 13:15:00-07	2026-07-24 10:19:00-07	2026-07-24 13:04:00-07	On Time
+4717	5717	2026-07-25	1	157	19	9	2026-07-25 10:29:00-07	2026-07-25 13:45:00-07	2026-07-25 10:37:00-07	2026-07-25 13:35:00-07	On Time
+4718	5718	2026-07-26	2	158	26	17	2026-07-26 10:46:00-07	2026-07-26 14:15:00-07	2026-07-26 10:55:00-07	2026-07-26 14:06:00-07	On Time
+4719	5719	2026-07-27	3	159	3	25	2026-07-27 11:03:00-07	2026-07-27 14:45:00-07	2026-07-27 11:13:00-07	2026-07-27 14:37:00-07	On Time
+4720	5720	2026-07-28	4	160	10	3	2026-07-28 11:20:00-07	2026-07-28 15:15:00-07	2026-07-28 11:31:00-07	2026-07-28 15:08:00-07	On Time
+4721	5721	2026-07-29	5	161	17	11	2026-07-29 11:37:00-07	2026-07-29 15:45:00-07	2026-07-29 11:49:00-07	2026-07-29 15:39:00-07	On Time
+4722	5722	2026-07-30	6	162	24	19	2026-07-30 11:54:00-07	2026-07-30 16:15:00-07	2026-07-30 12:07:00-07	2026-07-30 16:10:00-07	On Time
+4723	5723	2026-07-31	7	163	1	27	2026-07-31 12:11:00-07	2026-07-31 16:45:00-07	2026-07-31 12:25:00-07	2026-07-31 16:41:00-07	On Time
+4724	5724	2026-08-01	8	164	8	5	2026-08-01 12:28:00-07	2026-08-01 17:15:00-07	2026-08-01 12:43:00-07	2026-08-01 17:12:00-07	On Time
+4725	5725	2026-08-02	9	165	15	13	2026-08-02 12:45:00-07	2026-08-02 17:45:00-07	\N	\N	Cancelled
+4726	5726	2026-08-03	10	166	22	21	2026-08-03 13:02:00-07	2026-08-03 18:15:00-07	2026-08-03 12:58:00-07	2026-08-03 18:14:00-07	On Time
+4727	5727	2026-08-04	11	167	29	30	2026-08-04 13:19:00-07	2026-08-04 14:45:00-07	2026-08-04 13:16:00-07	2026-08-04 14:45:00-07	On Time
+4728	5728	2026-08-05	12	168	6	8	2026-08-05 13:36:00-07	2026-08-05 15:15:00-07	2026-08-05 13:34:00-07	2026-08-05 15:16:00-07	On Time
+4729	5729	2026-08-06	1	169	13	16	2026-08-06 13:53:00-07	2026-08-06 15:45:00-07	2026-08-06 13:52:00-07	2026-08-06 15:47:00-07	On Time
+4730	5730	2026-08-07	2	170	20	24	2026-08-07 14:10:00-07	2026-08-07 16:15:00-07	2026-08-07 14:10:00-07	2026-08-07 16:18:00-07	On Time
+4731	5731	2026-08-08	3	171	27	2	2026-08-08 14:27:00-07	2026-08-08 16:45:00-07	2026-08-08 14:28:00-07	2026-08-08 16:49:00-07	On Time
+4732	5732	2026-08-09	4	172	4	10	2026-08-09 14:44:00-07	2026-08-09 17:15:00-07	2026-08-09 14:46:00-07	2026-08-09 17:20:00-07	On Time
+4733	5733	2026-08-10	5	173	11	18	2026-08-10 15:01:00-07	2026-08-10 17:45:00-07	2026-08-10 15:04:00-07	2026-08-10 17:51:00-07	On Time
+4734	5734	2026-08-11	6	174	18	26	2026-08-11 15:18:00-07	2026-08-11 18:15:00-07	2026-08-11 15:22:00-07	2026-08-11 18:22:00-07	On Time
+4735	5735	2026-08-12	7	175	25	4	2026-08-12 15:35:00-07	2026-08-12 18:45:00-07	2026-08-12 15:40:00-07	2026-08-12 18:53:00-07	On Time
+4736	5736	2026-08-13	8	176	2	12	2026-08-13 15:52:00-07	2026-08-13 19:15:00-07	2026-08-13 15:58:00-07	2026-08-13 19:24:00-07	On Time
+4737	5737	2026-08-14	9	177	9	20	2026-08-14 16:09:00-07	2026-08-14 19:45:00-07	2026-08-14 16:16:00-07	2026-08-14 19:55:00-07	On Time
+4738	5738	2026-08-15	10	178	16	28	2026-08-15 16:26:00-07	2026-08-15 20:15:00-07	2026-08-15 16:34:00-07	2026-08-15 20:26:00-07	On Time
+4739	5739	2026-08-16	11	179	23	6	2026-08-16 16:43:00-07	2026-08-16 20:45:00-07	2026-08-16 16:52:00-07	2026-08-16 20:57:00-07	On Time
+4740	5740	2026-08-17	12	180	30	14	2026-08-17 17:00:00-07	2026-08-17 21:15:00-07	2026-08-17 17:10:00-07	2026-08-17 21:28:00-07	On Time
+4741	5741	2026-08-18	1	181	7	22	2026-08-18 17:17:00-07	2026-08-18 21:45:00-07	2026-08-18 17:28:00-07	2026-08-18 21:59:00-07	On Time
+4742	5742	2026-08-19	2	182	14	30	2026-08-19 17:34:00-07	2026-08-19 22:15:00-07	2026-08-19 17:46:00-07	2026-08-19 22:30:00-07	On Time
+4743	5743	2026-08-20	3	183	21	8	2026-08-20 17:51:00-07	2026-08-20 22:45:00-07	2026-08-20 18:04:00-07	2026-08-20 22:30:00-07	On Time
+4744	5744	2026-08-21	4	184	28	16	2026-08-21 18:08:00-07	2026-08-21 23:15:00-07	2026-08-21 18:22:00-07	2026-08-21 23:01:00-07	On Time
+4745	5745	2026-08-22	5	185	5	24	2026-08-22 18:25:00-07	2026-08-22 19:45:00-07	2026-08-22 18:40:00-07	2026-08-22 19:32:00-07	On Time
+4746	5746	2026-08-23	6	186	12	2	2026-08-23 18:42:00-07	2026-08-23 20:15:00-07	2026-08-23 18:37:00-07	2026-08-23 20:03:00-07	On Time
+4747	5747	2026-08-24	7	187	19	10	2026-08-24 18:59:00-07	2026-08-24 20:45:00-07	2026-08-24 18:55:00-07	2026-08-24 20:34:00-07	On Time
+4748	5748	2026-08-25	8	188	26	18	2026-08-25 19:16:00-07	2026-08-25 21:15:00-07	2026-08-25 19:13:00-07	2026-08-25 21:05:00-07	On Time
+4749	5749	2026-08-26	9	189	3	26	2026-08-26 19:33:00-07	2026-08-26 21:45:00-07	2026-08-26 19:31:00-07	2026-08-26 21:36:00-07	On Time
+4750	5750	2026-08-27	10	190	10	4	2026-08-27 19:50:00-07	2026-08-27 22:15:00-07	\N	\N	Cancelled
+4751	5751	2026-08-28	11	191	17	12	2026-08-28 20:07:00-07	2026-08-28 22:45:00-07	2026-08-28 20:07:00-07	2026-08-28 22:38:00-07	On Time
+4752	5752	2026-08-29	12	192	24	20	2026-08-29 20:24:00-07	2026-08-29 23:15:00-07	2026-08-29 20:25:00-07	2026-08-29 23:09:00-07	On Time
+4753	5753	2026-08-30	1	193	1	28	2026-08-30 20:41:00-07	2026-08-30 23:45:00-07	2026-08-30 20:43:00-07	2026-08-30 23:40:00-07	On Time
+4754	5754	2026-08-31	2	194	8	6	2026-08-31 20:58:00-07	2026-09-01 00:15:00-07	2026-08-31 21:01:00-07	2026-09-01 00:11:00-07	On Time
+4755	5755	2026-09-01	3	195	15	14	2026-09-01 21:15:00-07	2026-09-02 00:45:00-07	2026-09-01 21:19:00-07	2026-09-02 00:42:00-07	On Time
+4756	5756	2026-09-02	4	196	22	23	2026-09-02 21:32:00-07	2026-09-03 01:15:00-07	2026-09-02 21:37:00-07	2026-09-03 01:13:00-07	On Time
+4757	5757	2026-09-03	5	197	29	1	2026-09-03 21:49:00-07	2026-09-04 01:45:00-07	2026-09-03 21:55:00-07	2026-09-04 01:44:00-07	On Time
+4758	5758	2026-09-04	6	198	6	9	2026-09-04 22:06:00-07	2026-09-05 02:15:00-07	2026-09-04 22:13:00-07	2026-09-05 02:15:00-07	On Time
+4759	5759	2026-09-05	7	199	13	17	2026-09-05 22:23:00-07	2026-09-06 02:45:00-07	2026-09-05 22:31:00-07	2026-09-06 02:46:00-07	On Time
+4760	5760	2026-09-06	8	200	20	25	2026-09-06 22:40:00-07	2026-09-07 03:15:00-07	2026-09-06 22:49:00-07	2026-09-07 03:17:00-07	On Time
+4761	5761	2026-09-07	9	201	27	3	2026-09-07 22:57:00-07	2026-09-08 03:45:00-07	2026-09-07 23:07:00-07	2026-09-08 03:48:00-07	On Time
+4762	5762	2026-09-08	10	202	4	11	2026-09-08 23:14:00-07	2026-09-09 04:15:00-07	2026-09-08 23:25:00-07	2026-09-09 04:19:00-07	On Time
+4763	5763	2026-09-09	11	203	11	19	2026-09-09 23:31:00-07	2026-09-10 04:45:00-07	2026-09-09 23:43:00-07	2026-09-10 04:50:00-07	On Time
+4764	5764	2026-09-10	12	204	18	27	2026-09-10 23:48:00-07	2026-09-11 01:15:00-07	2026-09-11 00:01:00-07	2026-09-11 01:21:00-07	On Time
+4765	5765	2026-09-11	1	205	25	5	2026-09-11 06:05:00-07	2026-09-11 07:45:00-07	2026-09-11 06:19:00-07	2026-09-11 07:52:00-07	On Time
+4766	5766	2026-09-12	2	206	2	13	2026-09-12 06:22:00-07	2026-09-12 08:15:00-07	2026-09-12 06:37:00-07	2026-09-12 08:23:00-07	On Time
+4767	5767	2026-09-13	3	207	9	21	2026-09-13 06:39:00-07	2026-09-13 08:45:00-07	2026-09-13 06:34:00-07	2026-09-13 08:54:00-07	On Time
+4768	5768	2026-09-14	4	208	16	29	2026-09-14 06:56:00-07	2026-09-14 09:15:00-07	2026-09-14 06:52:00-07	2026-09-14 09:25:00-07	On Time
+4769	5769	2026-09-15	5	209	23	7	2026-09-15 07:13:00-07	2026-09-15 09:45:00-07	2026-09-15 07:10:00-07	2026-09-15 09:56:00-07	On Time
+4770	5770	2026-09-16	6	210	30	15	2026-09-16 07:30:00-07	2026-09-16 10:15:00-07	2026-09-16 07:28:00-07	2026-09-16 10:27:00-07	On Time
+4771	5771	2026-09-17	7	211	7	23	2026-09-17 07:47:00-07	2026-09-17 10:45:00-07	2026-09-17 07:46:00-07	2026-09-17 10:58:00-07	On Time
+4772	5772	2026-09-18	8	212	14	1	2026-09-18 08:04:00-07	2026-09-18 11:15:00-07	2026-09-18 08:04:00-07	2026-09-18 11:29:00-07	On Time
+4773	5773	2026-09-19	9	213	21	9	2026-09-19 08:21:00-07	2026-09-19 11:45:00-07	2026-09-19 08:22:00-07	2026-09-19 12:00:00-07	On Time
+4774	5774	2026-09-20	10	214	28	17	2026-09-20 08:38:00-07	2026-09-20 12:15:00-07	2026-09-20 08:40:00-07	2026-09-20 12:00:00-07	On Time
+4775	5775	2026-09-21	11	215	5	25	2026-09-21 08:55:00-07	2026-09-21 12:45:00-07	\N	\N	Cancelled
+4776	5776	2026-09-22	12	216	12	3	2026-09-22 09:12:00-07	2026-09-22 13:15:00-07	2026-09-22 09:16:00-07	2026-09-22 13:02:00-07	On Time
+4777	5777	2026-09-23	1	217	19	11	2026-09-23 09:29:00-07	2026-09-23 13:45:00-07	2026-09-23 09:34:00-07	2026-09-23 13:33:00-07	On Time
+4778	5778	2026-09-24	2	218	26	19	2026-09-24 09:46:00-07	2026-09-24 14:15:00-07	2026-09-24 09:52:00-07	2026-09-24 14:04:00-07	On Time
+4779	5779	2026-09-25	3	219	3	27	2026-09-25 10:03:00-07	2026-09-25 14:45:00-07	2026-09-25 10:10:00-07	2026-09-25 14:35:00-07	On Time
+4780	5780	2026-09-26	4	220	10	5	2026-09-26 10:20:00-07	2026-09-26 15:15:00-07	2026-09-26 10:28:00-07	2026-09-26 15:06:00-07	On Time
+4781	5781	2026-09-27	5	221	17	13	2026-09-27 10:37:00-07	2026-09-27 15:45:00-07	2026-09-27 10:46:00-07	2026-09-27 15:37:00-07	On Time
+4782	5782	2026-09-28	6	222	24	21	2026-09-28 10:54:00-07	2026-09-28 12:15:00-07	2026-09-28 11:04:00-07	2026-09-28 12:08:00-07	On Time
+4783	5783	2026-09-29	7	223	1	29	2026-09-29 11:11:00-07	2026-09-29 12:45:00-07	2026-09-29 11:22:00-07	2026-09-29 12:39:00-07	On Time
+4784	5784	2026-09-30	8	224	8	7	2026-09-30 11:28:00-07	2026-09-30 13:15:00-07	2026-09-30 11:40:00-07	2026-09-30 13:10:00-07	On Time
+4785	5785	2026-07-01	9	225	15	16	2026-07-01 11:45:00-07	2026-07-01 13:45:00-07	2026-07-01 11:58:00-07	2026-07-01 13:41:00-07	On Time
+4786	5786	2026-07-02	10	226	22	24	2026-07-02 12:02:00-07	2026-07-02 14:15:00-07	2026-07-02 12:16:00-07	2026-07-02 14:12:00-07	On Time
+4787	5787	2026-07-03	11	227	29	2	2026-07-03 12:19:00-07	2026-07-03 14:45:00-07	2026-07-03 12:34:00-07	2026-07-03 14:43:00-07	On Time
+4788	5788	2026-07-04	12	228	6	10	2026-07-04 12:36:00-07	2026-07-04 15:15:00-07	2026-07-04 12:31:00-07	2026-07-04 15:14:00-07	On Time
+4789	5789	2026-07-05	1	229	13	18	2026-07-05 12:53:00-07	2026-07-05 15:45:00-07	2026-07-05 12:49:00-07	2026-07-05 15:45:00-07	On Time
+4790	5790	2026-07-06	2	230	20	26	2026-07-06 13:10:00-07	2026-07-06 16:15:00-07	2026-07-06 13:07:00-07	2026-07-06 16:16:00-07	On Time
+4791	5791	2026-07-07	3	231	27	4	2026-07-07 13:27:00-07	2026-07-07 16:45:00-07	2026-07-07 13:25:00-07	2026-07-07 16:47:00-07	On Time
+4792	5792	2026-07-08	4	232	4	12	2026-07-08 13:44:00-07	2026-07-08 17:15:00-07	2026-07-08 13:43:00-07	2026-07-08 17:18:00-07	On Time
+4793	5793	2026-07-09	5	233	11	20	2026-07-09 14:01:00-07	2026-07-09 17:45:00-07	2026-07-09 14:01:00-07	2026-07-09 17:49:00-07	On Time
+4794	5794	2026-07-10	6	234	18	28	2026-07-10 14:18:00-07	2026-07-10 18:15:00-07	2026-07-10 14:19:00-07	2026-07-10 18:20:00-07	On Time
+4795	5795	2026-07-11	7	235	25	6	2026-07-11 14:35:00-07	2026-07-11 18:45:00-07	2026-07-11 14:37:00-07	2026-07-11 18:51:00-07	On Time
+4796	5796	2026-07-12	8	236	2	14	2026-07-12 14:52:00-07	2026-07-12 19:15:00-07	2026-07-12 14:55:00-07	2026-07-12 19:22:00-07	On Time
+4797	5797	2026-07-13	9	237	9	22	2026-07-13 15:09:00-07	2026-07-13 19:45:00-07	2026-07-13 15:13:00-07	2026-07-13 19:53:00-07	On Time
+4798	5798	2026-07-14	10	238	16	30	2026-07-14 15:26:00-07	2026-07-14 20:15:00-07	2026-07-14 15:31:00-07	2026-07-14 20:24:00-07	On Time
+4799	5799	2026-07-15	11	239	23	8	2026-07-15 15:43:00-07	2026-07-15 20:45:00-07	2026-07-15 15:49:00-07	2026-07-15 20:55:00-07	On Time
+4800	5800	2026-07-16	12	240	30	16	2026-07-16 16:00:00-07	2026-07-16 17:15:00-07	\N	\N	Cancelled
+4801	5801	2026-07-17	1	1	7	24	2026-07-17 16:17:00-07	2026-07-17 17:45:00-07	2026-07-17 16:25:00-07	2026-07-17 17:57:00-07	On Time
+4802	5802	2026-07-18	2	2	14	2	2026-07-18 16:34:00-07	2026-07-18 18:15:00-07	2026-07-18 16:43:00-07	2026-07-18 18:28:00-07	On Time
+4803	5803	2026-07-19	3	3	21	10	2026-07-19 16:51:00-07	2026-07-19 18:45:00-07	2026-07-19 17:01:00-07	2026-07-19 18:59:00-07	On Time
+4804	5804	2026-07-20	4	4	28	18	2026-07-20 17:08:00-07	2026-07-20 19:15:00-07	2026-07-20 17:19:00-07	2026-07-20 19:30:00-07	On Time
+4805	5805	2026-07-21	5	5	5	26	2026-07-21 17:25:00-07	2026-07-21 19:45:00-07	2026-07-21 17:37:00-07	2026-07-21 19:30:00-07	On Time
+4806	5806	2026-07-22	6	6	12	4	2026-07-22 17:42:00-07	2026-07-22 20:15:00-07	2026-07-22 17:55:00-07	2026-07-22 20:01:00-07	On Time
+4807	5807	2026-07-23	7	7	19	12	2026-07-23 17:59:00-07	2026-07-23 20:45:00-07	2026-07-23 18:13:00-07	2026-07-23 20:32:00-07	On Time
+4808	5808	2026-07-24	8	8	26	20	2026-07-24 18:16:00-07	2026-07-24 21:15:00-07	2026-07-24 18:31:00-07	2026-07-24 21:03:00-07	On Time
+4809	5809	2026-07-25	9	9	3	28	2026-07-25 18:33:00-07	2026-07-25 21:45:00-07	2026-07-25 18:28:00-07	2026-07-25 21:34:00-07	On Time
+4810	5810	2026-07-26	10	10	10	6	2026-07-26 18:50:00-07	2026-07-26 22:15:00-07	2026-07-26 18:46:00-07	2026-07-26 22:05:00-07	On Time
+4811	5811	2026-07-27	11	11	17	14	2026-07-27 19:07:00-07	2026-07-27 22:45:00-07	2026-07-27 19:04:00-07	2026-07-27 22:36:00-07	On Time
+4812	5812	2026-07-28	12	12	24	22	2026-07-28 19:24:00-07	2026-07-28 23:15:00-07	2026-07-28 19:22:00-07	2026-07-28 23:07:00-07	On Time
+4813	5813	2026-07-29	1	13	1	30	2026-07-29 19:41:00-07	2026-07-29 23:45:00-07	2026-07-29 19:40:00-07	2026-07-29 23:38:00-07	On Time
+4814	5814	2026-07-30	2	14	8	9	2026-07-30 19:58:00-07	2026-07-31 00:15:00-07	2026-07-30 19:58:00-07	2026-07-31 00:09:00-07	On Time
+4815	5815	2026-07-31	3	15	15	17	2026-07-31 20:15:00-07	2026-08-01 00:45:00-07	2026-07-31 20:16:00-07	2026-08-01 00:40:00-07	On Time
+4816	5816	2026-08-01	4	16	22	25	2026-08-01 20:32:00-07	2026-08-02 01:15:00-07	2026-08-01 20:34:00-07	2026-08-02 01:11:00-07	On Time
+4817	5817	2026-08-02	5	17	29	3	2026-08-02 20:49:00-07	2026-08-03 01:45:00-07	2026-08-02 20:52:00-07	2026-08-03 01:42:00-07	On Time
+4818	5818	2026-08-03	6	18	6	11	2026-08-03 21:06:00-07	2026-08-04 02:15:00-07	2026-08-03 21:10:00-07	2026-08-04 02:13:00-07	On Time
+4819	5819	2026-08-04	7	19	13	19	2026-08-04 21:23:00-07	2026-08-04 22:45:00-07	2026-08-04 21:28:00-07	2026-08-04 22:44:00-07	On Time
+4820	5820	2026-08-05	8	20	20	27	2026-08-05 21:40:00-07	2026-08-05 23:15:00-07	2026-08-05 21:46:00-07	2026-08-05 23:15:00-07	On Time
+4821	5821	2026-08-06	9	21	27	5	2026-08-06 21:57:00-07	2026-08-06 23:45:00-07	2026-08-06 22:04:00-07	2026-08-06 23:46:00-07	On Time
+4822	5822	2026-08-07	10	22	4	13	2026-08-07 22:14:00-07	2026-08-08 00:15:00-07	2026-08-07 22:22:00-07	2026-08-08 00:17:00-07	On Time
+4823	5823	2026-08-08	11	23	11	21	2026-08-08 22:31:00-07	2026-08-09 00:45:00-07	2026-08-08 22:40:00-07	2026-08-09 00:48:00-07	On Time
+4824	5824	2026-08-09	12	24	18	29	2026-08-09 22:48:00-07	2026-08-10 01:15:00-07	2026-08-09 22:58:00-07	2026-08-10 01:19:00-07	On Time
+4825	5825	2026-08-10	1	25	25	7	2026-08-10 23:05:00-07	2026-08-11 01:45:00-07	\N	\N	Cancelled
+4826	5826	2026-08-11	2	26	2	15	2026-08-11 23:22:00-07	2026-08-12 02:15:00-07	2026-08-11 23:34:00-07	2026-08-12 02:21:00-07	On Time
+4827	5827	2026-08-12	3	27	9	23	2026-08-12 23:39:00-07	2026-08-13 02:45:00-07	2026-08-12 23:52:00-07	2026-08-13 02:52:00-07	On Time
+4828	5828	2026-08-13	4	28	16	1	2026-08-13 23:56:00-07	2026-08-14 03:15:00-07	2026-08-14 00:10:00-07	2026-08-14 03:23:00-07	On Time
+4829	5829	2026-08-14	5	29	23	9	2026-08-14 06:13:00-07	2026-08-14 09:45:00-07	2026-08-14 06:28:00-07	2026-08-14 09:54:00-07	On Time
+4830	5830	2026-08-15	6	30	30	17	2026-08-15 06:30:00-07	2026-08-15 10:15:00-07	2026-08-15 06:25:00-07	2026-08-15 10:25:00-07	On Time
+4831	5831	2026-08-16	7	31	7	25	2026-08-16 06:47:00-07	2026-08-16 10:45:00-07	2026-08-16 06:43:00-07	2026-08-16 10:56:00-07	On Time
+4832	5832	2026-08-17	8	32	14	3	2026-08-17 07:04:00-07	2026-08-17 11:15:00-07	2026-08-17 07:01:00-07	2026-08-17 11:27:00-07	On Time
+4833	5833	2026-08-18	9	33	21	11	2026-08-18 07:21:00-07	2026-08-18 11:45:00-07	2026-08-18 07:19:00-07	2026-08-18 11:58:00-07	On Time
+4834	5834	2026-08-19	10	34	28	19	2026-08-19 07:38:00-07	2026-08-19 12:15:00-07	2026-08-19 07:37:00-07	2026-08-19 12:29:00-07	On Time
+4835	5835	2026-08-20	11	35	5	27	2026-08-20 07:55:00-07	2026-08-20 12:45:00-07	2026-08-20 07:55:00-07	2026-08-20 13:00:00-07	On Time
+4836	5836	2026-08-21	12	36	12	5	2026-08-21 08:12:00-07	2026-08-21 13:15:00-07	2026-08-21 08:13:00-07	2026-08-21 13:00:00-07	On Time
+4837	5837	2026-08-22	1	37	19	13	2026-08-22 08:29:00-07	2026-08-22 09:45:00-07	2026-08-22 08:31:00-07	2026-08-22 09:31:00-07	On Time
+4838	5838	2026-08-23	2	38	26	21	2026-08-23 08:46:00-07	2026-08-23 10:15:00-07	2026-08-23 08:49:00-07	2026-08-23 10:02:00-07	On Time
+4839	5839	2026-08-24	3	39	3	29	2026-08-24 09:03:00-07	2026-08-24 10:45:00-07	2026-08-24 09:07:00-07	2026-08-24 10:33:00-07	On Time
+4840	5840	2026-08-25	4	40	10	7	2026-08-25 09:20:00-07	2026-08-25 11:15:00-07	2026-08-25 09:25:00-07	2026-08-25 11:04:00-07	On Time
+4841	5841	2026-08-26	5	41	17	15	2026-08-26 09:37:00-07	2026-08-26 11:45:00-07	2026-08-26 09:43:00-07	2026-08-26 11:35:00-07	On Time
+4842	5842	2026-08-27	6	42	24	23	2026-08-27 09:54:00-07	2026-08-27 12:15:00-07	2026-08-27 10:01:00-07	2026-08-27 12:06:00-07	On Time
+4843	5843	2026-08-28	7	43	1	2	2026-08-28 10:11:00-07	2026-08-28 12:45:00-07	2026-08-28 10:19:00-07	2026-08-28 12:37:00-07	On Time
+4844	5844	2026-08-29	8	44	8	10	2026-08-29 10:28:00-07	2026-08-29 13:15:00-07	2026-08-29 10:37:00-07	2026-08-29 13:08:00-07	On Time
+4845	5845	2026-08-30	9	45	15	18	2026-08-30 10:45:00-07	2026-08-30 13:45:00-07	2026-08-30 10:55:00-07	2026-08-30 13:39:00-07	On Time
+4846	5846	2026-08-31	10	46	22	26	2026-08-31 11:02:00-07	2026-08-31 14:15:00-07	2026-08-31 11:13:00-07	2026-08-31 14:10:00-07	On Time
+4847	5847	2026-09-01	11	47	29	4	2026-09-01 11:19:00-07	2026-09-01 14:45:00-07	2026-09-01 11:31:00-07	2026-09-01 14:41:00-07	On Time
+4848	5848	2026-09-02	12	48	6	12	2026-09-02 11:36:00-07	2026-09-02 15:15:00-07	2026-09-02 11:49:00-07	2026-09-02 15:12:00-07	On Time
+4849	5849	2026-09-03	1	49	13	20	2026-09-03 11:53:00-07	2026-09-03 15:45:00-07	2026-09-03 12:07:00-07	2026-09-03 15:43:00-07	On Time
+4850	5850	2026-09-04	2	50	20	28	2026-09-04 12:10:00-07	2026-09-04 16:15:00-07	\N	\N	Cancelled
+4851	5851	2026-09-05	3	51	27	6	2026-09-05 12:27:00-07	2026-09-05 16:45:00-07	2026-09-05 12:22:00-07	2026-09-05 16:45:00-07	On Time
+4852	5852	2026-09-06	4	52	4	14	2026-09-06 12:44:00-07	2026-09-06 17:15:00-07	2026-09-06 12:40:00-07	2026-09-06 17:16:00-07	On Time
+4853	5853	2026-09-07	5	53	11	22	2026-09-07 13:01:00-07	2026-09-07 17:45:00-07	2026-09-07 12:58:00-07	2026-09-07 17:47:00-07	On Time
+4854	5854	2026-09-08	6	54	18	30	2026-09-08 13:18:00-07	2026-09-08 18:15:00-07	2026-09-08 13:16:00-07	2026-09-08 18:18:00-07	On Time
+4855	5855	2026-09-09	7	55	25	8	2026-09-09 13:35:00-07	2026-09-09 18:45:00-07	2026-09-09 13:34:00-07	2026-09-09 18:49:00-07	On Time
+4856	5856	2026-09-10	8	56	2	16	2026-09-10 13:52:00-07	2026-09-10 15:15:00-07	2026-09-10 13:52:00-07	2026-09-10 15:20:00-07	On Time
+4857	5857	2026-09-11	9	57	9	24	2026-09-11 14:09:00-07	2026-09-11 15:45:00-07	2026-09-11 14:10:00-07	2026-09-11 15:51:00-07	On Time
+4858	5858	2026-09-12	10	58	16	2	2026-09-12 14:26:00-07	2026-09-12 16:15:00-07	2026-09-12 14:28:00-07	2026-09-12 16:22:00-07	On Time
+4859	5859	2026-09-13	11	59	23	10	2026-09-13 14:43:00-07	2026-09-13 16:45:00-07	2026-09-13 14:46:00-07	2026-09-13 16:53:00-07	On Time
+4860	5860	2026-09-14	12	60	30	18	2026-09-14 15:00:00-07	2026-09-14 17:15:00-07	2026-09-14 15:04:00-07	2026-09-14 17:24:00-07	On Time
+4861	5861	2026-09-15	1	61	7	26	2026-09-15 15:17:00-07	2026-09-15 17:45:00-07	2026-09-15 15:22:00-07	2026-09-15 17:55:00-07	On Time
+4862	5862	2026-09-16	2	62	14	4	2026-09-16 15:34:00-07	2026-09-16 18:15:00-07	2026-09-16 15:40:00-07	2026-09-16 18:26:00-07	On Time
+4863	5863	2026-09-17	3	63	21	12	2026-09-17 15:51:00-07	2026-09-17 18:45:00-07	2026-09-17 15:58:00-07	2026-09-17 18:57:00-07	On Time
+4864	5864	2026-09-18	4	64	28	20	2026-09-18 16:08:00-07	2026-09-18 19:15:00-07	2026-09-18 16:16:00-07	2026-09-18 19:28:00-07	On Time
+4865	5865	2026-09-19	5	65	5	28	2026-09-19 16:25:00-07	2026-09-19 19:45:00-07	2026-09-19 16:34:00-07	2026-09-19 19:59:00-07	On Time
+4866	5866	2026-09-20	6	66	12	6	2026-09-20 16:42:00-07	2026-09-20 20:15:00-07	2026-09-20 16:52:00-07	2026-09-20 20:30:00-07	On Time
+4867	5867	2026-09-21	7	67	19	14	2026-09-21 16:59:00-07	2026-09-21 20:45:00-07	2026-09-21 17:10:00-07	2026-09-21 20:30:00-07	On Time
+4868	5868	2026-09-22	8	68	26	22	2026-09-22 17:16:00-07	2026-09-22 21:15:00-07	2026-09-22 17:28:00-07	2026-09-22 21:01:00-07	On Time
+4869	5869	2026-09-23	9	69	3	30	2026-09-23 17:33:00-07	2026-09-23 21:45:00-07	2026-09-23 17:46:00-07	2026-09-23 21:32:00-07	On Time
+4870	5870	2026-09-24	10	70	10	8	2026-09-24 17:50:00-07	2026-09-24 22:15:00-07	2026-09-24 18:04:00-07	2026-09-24 22:03:00-07	On Time
+4871	5871	2026-09-25	11	71	17	16	2026-09-25 18:07:00-07	2026-09-25 22:45:00-07	2026-09-25 18:22:00-07	2026-09-25 22:34:00-07	On Time
+4872	5872	2026-09-26	12	72	24	25	2026-09-26 18:24:00-07	2026-09-26 23:15:00-07	2026-09-26 18:19:00-07	2026-09-26 23:05:00-07	On Time
+4873	5873	2026-09-27	1	73	1	3	2026-09-27 18:41:00-07	2026-09-27 23:45:00-07	2026-09-27 18:37:00-07	2026-09-27 23:36:00-07	On Time
+4874	5874	2026-09-28	2	74	8	11	2026-09-28 18:58:00-07	2026-09-28 20:15:00-07	2026-09-28 18:55:00-07	2026-09-28 20:07:00-07	On Time
+4875	5875	2026-09-29	3	75	15	19	2026-09-29 19:15:00-07	2026-09-29 20:45:00-07	\N	\N	Cancelled
+4876	5876	2026-09-30	4	76	22	27	2026-09-30 19:32:00-07	2026-09-30 21:15:00-07	2026-09-30 19:31:00-07	2026-09-30 21:09:00-07	On Time
+4877	5877	2026-07-01	5	77	29	5	2026-07-01 19:49:00-07	2026-07-01 21:45:00-07	2026-07-01 19:49:00-07	2026-07-01 21:40:00-07	On Time
+4878	5878	2026-07-02	6	78	6	13	2026-07-02 20:06:00-07	2026-07-02 22:15:00-07	2026-07-02 20:07:00-07	2026-07-02 22:11:00-07	On Time
+4879	5879	2026-07-03	7	79	13	21	2026-07-03 20:23:00-07	2026-07-03 22:45:00-07	2026-07-03 20:25:00-07	2026-07-03 22:42:00-07	On Time
+4880	5880	2026-07-04	8	80	20	29	2026-07-04 20:40:00-07	2026-07-04 23:15:00-07	2026-07-04 20:43:00-07	2026-07-04 23:13:00-07	On Time
+4881	5881	2026-07-05	9	81	27	7	2026-07-05 20:57:00-07	2026-07-05 23:45:00-07	2026-07-05 21:01:00-07	2026-07-05 23:44:00-07	On Time
+4882	5882	2026-07-06	10	82	4	15	2026-07-06 21:14:00-07	2026-07-07 00:15:00-07	2026-07-06 21:19:00-07	2026-07-07 00:15:00-07	On Time
+4883	5883	2026-07-07	11	83	11	23	2026-07-07 21:31:00-07	2026-07-08 00:45:00-07	2026-07-07 21:37:00-07	2026-07-08 00:46:00-07	On Time
+4884	5884	2026-07-08	12	84	18	1	2026-07-08 21:48:00-07	2026-07-09 01:15:00-07	2026-07-08 21:55:00-07	2026-07-09 01:17:00-07	On Time
+4885	5885	2026-07-09	1	85	25	9	2026-07-09 22:05:00-07	2026-07-10 01:45:00-07	2026-07-09 22:13:00-07	2026-07-10 01:48:00-07	On Time
+4886	5886	2026-07-10	2	86	2	17	2026-07-10 22:22:00-07	2026-07-11 02:15:00-07	2026-07-10 22:31:00-07	2026-07-11 02:19:00-07	On Time
+4887	5887	2026-07-11	3	87	9	25	2026-07-11 22:39:00-07	2026-07-12 02:45:00-07	2026-07-11 22:49:00-07	2026-07-12 02:50:00-07	On Time
+4888	5888	2026-07-12	4	88	16	3	2026-07-12 22:56:00-07	2026-07-13 03:15:00-07	2026-07-12 23:07:00-07	2026-07-13 03:21:00-07	On Time
+4889	5889	2026-07-13	5	89	23	11	2026-07-13 23:13:00-07	2026-07-14 03:45:00-07	2026-07-13 23:25:00-07	2026-07-14 03:52:00-07	On Time
+4890	5890	2026-07-14	6	90	30	19	2026-07-14 23:30:00-07	2026-07-15 04:15:00-07	2026-07-14 23:43:00-07	2026-07-15 04:23:00-07	On Time
+4891	5891	2026-07-15	7	91	7	27	2026-07-15 23:47:00-07	2026-07-16 04:45:00-07	2026-07-16 00:01:00-07	2026-07-16 04:54:00-07	On Time
+4892	5892	2026-07-16	8	92	14	5	2026-07-16 06:04:00-07	2026-07-16 11:15:00-07	2026-07-16 06:19:00-07	2026-07-16 11:25:00-07	On Time
+4893	5893	2026-07-17	9	93	21	13	2026-07-17 06:21:00-07	2026-07-17 07:45:00-07	2026-07-17 06:16:00-07	2026-07-17 07:56:00-07	On Time
+4894	5894	2026-07-18	10	94	28	21	2026-07-18 06:38:00-07	2026-07-18 08:15:00-07	2026-07-18 06:34:00-07	2026-07-18 08:27:00-07	On Time
+4895	5895	2026-07-19	11	95	5	29	2026-07-19 06:55:00-07	2026-07-19 08:45:00-07	2026-07-19 06:52:00-07	2026-07-19 08:58:00-07	On Time
+4896	5896	2026-07-20	12	96	12	7	2026-07-20 07:12:00-07	2026-07-20 09:15:00-07	2026-07-20 07:10:00-07	2026-07-20 09:29:00-07	On Time
+4897	5897	2026-07-21	1	97	19	15	2026-07-21 07:29:00-07	2026-07-21 09:45:00-07	2026-07-21 07:28:00-07	2026-07-21 10:00:00-07	On Time
+4898	5898	2026-07-22	2	98	26	23	2026-07-22 07:46:00-07	2026-07-22 10:15:00-07	2026-07-22 07:46:00-07	2026-07-22 10:00:00-07	On Time
+4899	5899	2026-07-23	3	99	3	1	2026-07-23 08:03:00-07	2026-07-23 10:45:00-07	2026-07-23 08:04:00-07	2026-07-23 10:31:00-07	On Time
+4900	5900	2026-07-24	4	100	10	9	2026-07-24 08:20:00-07	2026-07-24 11:15:00-07	\N	\N	Cancelled
+4901	5901	2026-07-25	5	101	17	18	2026-07-25 08:37:00-07	2026-07-25 11:45:00-07	2026-07-25 08:40:00-07	2026-07-25 11:33:00-07	On Time
+4902	5902	2026-07-26	6	102	24	26	2026-07-26 08:54:00-07	2026-07-26 12:15:00-07	2026-07-26 08:58:00-07	2026-07-26 12:04:00-07	On Time
+4903	5903	2026-07-27	7	103	1	4	2026-07-27 09:11:00-07	2026-07-27 12:45:00-07	2026-07-27 09:16:00-07	2026-07-27 12:35:00-07	On Time
+4904	5904	2026-07-28	8	104	8	12	2026-07-28 09:28:00-07	2026-07-28 13:15:00-07	2026-07-28 09:34:00-07	2026-07-28 13:06:00-07	On Time
+4905	5905	2026-07-29	9	105	15	20	2026-07-29 09:45:00-07	2026-07-29 13:45:00-07	2026-07-29 09:52:00-07	2026-07-29 13:37:00-07	On Time
+4906	5906	2026-07-30	10	106	22	28	2026-07-30 10:02:00-07	2026-07-30 14:15:00-07	2026-07-30 10:10:00-07	2026-07-30 14:08:00-07	On Time
+4907	5907	2026-07-31	11	107	29	6	2026-07-31 10:19:00-07	2026-07-31 14:45:00-07	2026-07-31 10:28:00-07	2026-07-31 14:39:00-07	On Time
+4908	5908	2026-08-01	12	108	6	14	2026-08-01 10:36:00-07	2026-08-01 15:15:00-07	2026-08-01 10:46:00-07	2026-08-01 15:10:00-07	On Time
+4909	5909	2026-08-02	1	109	13	22	2026-08-02 10:53:00-07	2026-08-02 15:45:00-07	2026-08-02 11:04:00-07	2026-08-02 15:41:00-07	On Time
+4910	5910	2026-08-03	2	110	20	30	2026-08-03 11:10:00-07	2026-08-03 16:15:00-07	2026-08-03 11:22:00-07	2026-08-03 16:12:00-07	On Time
+4911	5911	2026-08-04	3	111	27	8	2026-08-04 11:27:00-07	2026-08-04 12:45:00-07	2026-08-04 11:40:00-07	2026-08-04 12:43:00-07	On Time
+4912	5912	2026-08-05	4	112	4	16	2026-08-05 11:44:00-07	2026-08-05 13:15:00-07	2026-08-05 11:58:00-07	2026-08-05 13:14:00-07	On Time
+4913	5913	2026-08-06	5	113	11	24	2026-08-06 12:01:00-07	2026-08-06 13:45:00-07	2026-08-06 12:16:00-07	2026-08-06 13:45:00-07	On Time
+4914	5914	2026-08-07	6	114	18	2	2026-08-07 12:18:00-07	2026-08-07 14:15:00-07	2026-08-07 12:13:00-07	2026-08-07 14:16:00-07	On Time
+4915	5915	2026-08-08	7	115	25	10	2026-08-08 12:35:00-07	2026-08-08 14:45:00-07	2026-08-08 12:31:00-07	2026-08-08 14:47:00-07	On Time
+4916	5916	2026-08-09	8	116	2	18	2026-08-09 12:52:00-07	2026-08-09 15:15:00-07	2026-08-09 12:49:00-07	2026-08-09 15:18:00-07	On Time
+4917	5917	2026-08-10	9	117	9	26	2026-08-10 13:09:00-07	2026-08-10 15:45:00-07	2026-08-10 13:07:00-07	2026-08-10 15:49:00-07	On Time
+4918	5918	2026-08-11	10	118	16	4	2026-08-11 13:26:00-07	2026-08-11 16:15:00-07	2026-08-11 13:25:00-07	2026-08-11 16:20:00-07	On Time
+4919	5919	2026-08-12	11	119	23	12	2026-08-12 13:43:00-07	2026-08-12 16:45:00-07	2026-08-12 13:43:00-07	2026-08-12 16:51:00-07	On Time
+4920	5920	2026-08-13	12	120	30	20	2026-08-13 14:00:00-07	2026-08-13 17:15:00-07	2026-08-13 14:01:00-07	2026-08-13 17:22:00-07	On Time
+4921	5921	2026-08-14	1	121	7	28	2026-08-14 14:17:00-07	2026-08-14 17:45:00-07	2026-08-14 14:19:00-07	2026-08-14 17:53:00-07	On Time
+4922	5922	2026-08-15	2	122	14	6	2026-08-15 14:34:00-07	2026-08-15 18:15:00-07	2026-08-15 14:37:00-07	2026-08-15 18:24:00-07	On Time
+4923	5923	2026-08-16	3	123	21	14	2026-08-16 14:51:00-07	2026-08-16 18:45:00-07	2026-08-16 14:55:00-07	2026-08-16 18:55:00-07	On Time
+4924	5924	2026-08-17	4	124	28	22	2026-08-17 15:08:00-07	2026-08-17 19:15:00-07	2026-08-17 15:13:00-07	2026-08-17 19:26:00-07	On Time
+4925	5925	2026-08-18	5	125	5	30	2026-08-18 15:25:00-07	2026-08-18 19:45:00-07	\N	\N	Cancelled
+4926	5926	2026-08-19	6	126	12	8	2026-08-19 15:42:00-07	2026-08-19 20:15:00-07	2026-08-19 15:49:00-07	2026-08-19 20:28:00-07	On Time
+4927	5927	2026-08-20	7	127	19	16	2026-08-20 15:59:00-07	2026-08-20 20:45:00-07	2026-08-20 16:07:00-07	2026-08-20 20:59:00-07	On Time
+4928	5928	2026-08-21	8	128	26	24	2026-08-21 16:16:00-07	2026-08-21 21:15:00-07	2026-08-21 16:25:00-07	2026-08-21 21:30:00-07	On Time
+4929	5929	2026-08-22	9	129	3	2	2026-08-22 16:33:00-07	2026-08-22 21:45:00-07	2026-08-22 16:43:00-07	2026-08-22 21:30:00-07	On Time
+4930	5930	2026-08-23	10	130	10	11	2026-08-23 16:50:00-07	2026-08-23 18:15:00-07	2026-08-23 17:01:00-07	2026-08-23 18:01:00-07	On Time
+4931	5931	2026-08-24	11	131	17	19	2026-08-24 17:07:00-07	2026-08-24 18:45:00-07	2026-08-24 17:19:00-07	2026-08-24 18:32:00-07	On Time
+4932	5932	2026-08-25	12	132	24	27	2026-08-25 17:24:00-07	2026-08-25 19:15:00-07	2026-08-25 17:37:00-07	2026-08-25 19:03:00-07	On Time
+4933	5933	2026-08-26	1	133	1	5	2026-08-26 17:41:00-07	2026-08-26 19:45:00-07	2026-08-26 17:55:00-07	2026-08-26 19:34:00-07	On Time
+4934	5934	2026-08-27	2	134	8	13	2026-08-27 17:58:00-07	2026-08-27 20:15:00-07	2026-08-27 18:13:00-07	2026-08-27 20:05:00-07	On Time
+4935	5935	2026-08-28	3	135	15	21	2026-08-28 18:15:00-07	2026-08-28 20:45:00-07	2026-08-28 18:10:00-07	2026-08-28 20:36:00-07	On Time
+4936	5936	2026-08-29	4	136	22	29	2026-08-29 18:32:00-07	2026-08-29 21:15:00-07	2026-08-29 18:28:00-07	2026-08-29 21:07:00-07	On Time
+4937	5937	2026-08-30	5	137	29	7	2026-08-30 18:49:00-07	2026-08-30 21:45:00-07	2026-08-30 18:46:00-07	2026-08-30 21:38:00-07	On Time
+4938	5938	2026-08-31	6	138	6	15	2026-08-31 19:06:00-07	2026-08-31 22:15:00-07	2026-08-31 19:04:00-07	2026-08-31 22:09:00-07	On Time
+4939	5939	2026-09-01	7	139	13	23	2026-09-01 19:23:00-07	2026-09-01 22:45:00-07	2026-09-01 19:22:00-07	2026-09-01 22:40:00-07	On Time
+4940	5940	2026-09-02	8	140	20	1	2026-09-02 19:40:00-07	2026-09-02 23:15:00-07	2026-09-02 19:40:00-07	2026-09-02 23:11:00-07	On Time
+4941	5941	2026-09-03	9	141	27	9	2026-09-03 19:57:00-07	2026-09-03 23:45:00-07	2026-09-03 19:58:00-07	2026-09-03 23:42:00-07	On Time
+4942	5942	2026-09-04	10	142	4	17	2026-09-04 20:14:00-07	2026-09-05 00:15:00-07	2026-09-04 20:16:00-07	2026-09-05 00:13:00-07	On Time
+4943	5943	2026-09-05	11	143	11	25	2026-09-05 20:31:00-07	2026-09-06 00:45:00-07	2026-09-05 20:34:00-07	2026-09-06 00:44:00-07	On Time
+4944	5944	2026-09-06	12	144	18	3	2026-09-06 20:48:00-07	2026-09-07 01:15:00-07	2026-09-06 20:52:00-07	2026-09-07 01:15:00-07	On Time
+4945	5945	2026-09-07	1	145	25	11	2026-09-07 21:05:00-07	2026-09-08 01:45:00-07	2026-09-07 21:10:00-07	2026-09-08 01:46:00-07	On Time
+4946	5946	2026-09-08	2	146	2	19	2026-09-08 21:22:00-07	2026-09-09 02:15:00-07	2026-09-08 21:28:00-07	2026-09-09 02:17:00-07	On Time
+4947	5947	2026-09-09	3	147	9	27	2026-09-09 21:39:00-07	2026-09-10 02:45:00-07	2026-09-09 21:46:00-07	2026-09-10 02:48:00-07	On Time
+4948	5948	2026-09-10	4	148	16	5	2026-09-10 21:56:00-07	2026-09-10 23:15:00-07	2026-09-10 22:04:00-07	2026-09-10 23:19:00-07	On Time
+4949	5949	2026-09-11	5	149	23	13	2026-09-11 22:13:00-07	2026-09-11 23:45:00-07	2026-09-11 22:22:00-07	2026-09-11 23:50:00-07	On Time
+4950	5950	2026-09-12	6	150	30	21	2026-09-12 22:30:00-07	2026-09-13 00:15:00-07	\N	\N	Cancelled
+4951	5951	2026-09-13	7	151	7	29	2026-09-13 22:47:00-07	2026-09-14 00:45:00-07	2026-09-13 22:58:00-07	2026-09-14 00:52:00-07	On Time
+4952	5952	2026-09-14	8	152	14	7	2026-09-14 23:04:00-07	2026-09-15 01:15:00-07	2026-09-14 23:16:00-07	2026-09-15 01:23:00-07	On Time
+4953	5953	2026-09-15	9	153	21	15	2026-09-15 23:21:00-07	2026-09-16 01:45:00-07	2026-09-15 23:34:00-07	2026-09-16 01:54:00-07	On Time
+4954	5954	2026-09-16	10	154	28	23	2026-09-16 23:38:00-07	2026-09-17 02:15:00-07	2026-09-16 23:52:00-07	2026-09-17 02:25:00-07	On Time
+4955	5955	2026-09-17	11	155	5	1	2026-09-17 23:55:00-07	2026-09-18 02:45:00-07	2026-09-18 00:10:00-07	2026-09-18 02:56:00-07	On Time
+4956	5956	2026-09-18	12	156	12	9	2026-09-18 06:12:00-07	2026-09-18 09:15:00-07	2026-09-18 06:07:00-07	2026-09-18 09:27:00-07	On Time
+4957	5957	2026-09-19	1	157	19	17	2026-09-19 06:29:00-07	2026-09-19 09:45:00-07	2026-09-19 06:25:00-07	2026-09-19 09:58:00-07	On Time
+4958	5958	2026-09-20	2	158	26	25	2026-09-20 06:46:00-07	2026-09-20 10:15:00-07	2026-09-20 06:43:00-07	2026-09-20 10:29:00-07	On Time
+4959	5959	2026-09-21	3	159	3	4	2026-09-21 07:03:00-07	2026-09-21 10:45:00-07	2026-09-21 07:01:00-07	2026-09-21 11:00:00-07	On Time
+4960	5960	2026-09-22	4	160	10	12	2026-09-22 07:20:00-07	2026-09-22 11:15:00-07	2026-09-22 07:19:00-07	2026-09-22 11:00:00-07	On Time
+4961	5961	2026-09-23	5	161	17	20	2026-09-23 07:37:00-07	2026-09-23 11:45:00-07	2026-09-23 07:37:00-07	2026-09-23 11:31:00-07	On Time
+4962	5962	2026-09-24	6	162	24	28	2026-09-24 07:54:00-07	2026-09-24 12:15:00-07	2026-09-24 07:55:00-07	2026-09-24 12:02:00-07	On Time
+4963	5963	2026-09-25	7	163	1	6	2026-09-25 08:11:00-07	2026-09-25 12:45:00-07	2026-09-25 08:13:00-07	2026-09-25 12:33:00-07	On Time
+4964	5964	2026-09-26	8	164	8	14	2026-09-26 08:28:00-07	2026-09-26 13:15:00-07	2026-09-26 08:31:00-07	2026-09-26 13:04:00-07	On Time
+4965	5965	2026-09-27	9	165	15	22	2026-09-27 08:45:00-07	2026-09-27 13:45:00-07	2026-09-27 08:49:00-07	2026-09-27 13:35:00-07	On Time
+4966	5966	2026-09-28	10	166	22	30	2026-09-28 09:02:00-07	2026-09-28 14:15:00-07	2026-09-28 09:07:00-07	2026-09-28 14:06:00-07	On Time
+4967	5967	2026-09-29	11	167	29	8	2026-09-29 09:19:00-07	2026-09-29 10:45:00-07	2026-09-29 09:25:00-07	2026-09-29 10:37:00-07	On Time
+4968	5968	2026-09-30	12	168	6	16	2026-09-30 09:36:00-07	2026-09-30 11:15:00-07	2026-09-30 09:43:00-07	2026-09-30 11:08:00-07	On Time
+4969	5969	2026-07-01	1	169	13	24	2026-07-01 09:53:00-07	2026-07-01 11:45:00-07	2026-07-01 10:01:00-07	2026-07-01 11:39:00-07	On Time
+4970	5970	2026-07-02	2	170	20	2	2026-07-02 10:10:00-07	2026-07-02 12:15:00-07	2026-07-02 10:19:00-07	2026-07-02 12:10:00-07	On Time
+4971	5971	2026-07-03	3	171	27	10	2026-07-03 10:27:00-07	2026-07-03 12:45:00-07	2026-07-03 10:37:00-07	2026-07-03 12:41:00-07	On Time
+4972	5972	2026-07-04	4	172	4	18	2026-07-04 10:44:00-07	2026-07-04 13:15:00-07	2026-07-04 10:55:00-07	2026-07-04 13:12:00-07	On Time
+4973	5973	2026-07-05	5	173	11	26	2026-07-05 11:01:00-07	2026-07-05 13:45:00-07	2026-07-05 11:13:00-07	2026-07-05 13:43:00-07	On Time
+4974	5974	2026-07-06	6	174	18	4	2026-07-06 11:18:00-07	2026-07-06 14:15:00-07	2026-07-06 11:31:00-07	2026-07-06 14:14:00-07	On Time
+4975	5975	2026-07-07	7	175	25	12	2026-07-07 11:35:00-07	2026-07-07 14:45:00-07	\N	\N	Cancelled
+4976	5976	2026-07-08	8	176	2	20	2026-07-08 11:52:00-07	2026-07-08 15:15:00-07	2026-07-08 12:07:00-07	2026-07-08 15:16:00-07	On Time
+4977	5977	2026-07-09	9	177	9	28	2026-07-09 12:09:00-07	2026-07-09 15:45:00-07	2026-07-09 12:04:00-07	2026-07-09 15:47:00-07	On Time
+4978	5978	2026-07-10	10	178	16	6	2026-07-10 12:26:00-07	2026-07-10 16:15:00-07	2026-07-10 12:22:00-07	2026-07-10 16:18:00-07	On Time
+4979	5979	2026-07-11	11	179	23	14	2026-07-11 12:43:00-07	2026-07-11 16:45:00-07	2026-07-11 12:40:00-07	2026-07-11 16:49:00-07	On Time
+4980	5980	2026-07-12	12	180	30	22	2026-07-12 13:00:00-07	2026-07-12 17:15:00-07	2026-07-12 12:58:00-07	2026-07-12 17:20:00-07	On Time
+4981	5981	2026-07-13	1	181	7	30	2026-07-13 13:17:00-07	2026-07-13 17:45:00-07	2026-07-13 13:16:00-07	2026-07-13 17:51:00-07	On Time
+4982	5982	2026-07-14	2	182	14	8	2026-07-14 13:34:00-07	2026-07-14 18:15:00-07	2026-07-14 13:34:00-07	2026-07-14 18:22:00-07	On Time
+4983	5983	2026-07-15	3	183	21	16	2026-07-15 13:51:00-07	2026-07-15 18:45:00-07	2026-07-15 13:52:00-07	2026-07-15 18:53:00-07	On Time
+4984	5984	2026-07-16	4	184	28	24	2026-07-16 14:08:00-07	2026-07-16 19:15:00-07	2026-07-16 14:10:00-07	2026-07-16 19:24:00-07	On Time
+4985	5985	2026-07-17	5	185	5	2	2026-07-17 14:25:00-07	2026-07-17 15:45:00-07	2026-07-17 14:28:00-07	2026-07-17 15:55:00-07	On Time
+4986	5986	2026-07-18	6	186	12	10	2026-07-18 14:42:00-07	2026-07-18 16:15:00-07	2026-07-18 14:46:00-07	2026-07-18 16:26:00-07	On Time
+4987	5987	2026-07-19	7	187	19	18	2026-07-19 14:59:00-07	2026-07-19 16:45:00-07	2026-07-19 15:04:00-07	2026-07-19 16:57:00-07	On Time
+4988	5988	2026-07-20	8	188	26	27	2026-07-20 15:16:00-07	2026-07-20 17:15:00-07	2026-07-20 15:22:00-07	2026-07-20 17:28:00-07	On Time
+4989	5989	2026-07-21	9	189	3	5	2026-07-21 15:33:00-07	2026-07-21 17:45:00-07	2026-07-21 15:40:00-07	2026-07-21 17:59:00-07	On Time
+4990	5990	2026-07-22	10	190	10	13	2026-07-22 15:50:00-07	2026-07-22 18:15:00-07	2026-07-22 15:58:00-07	2026-07-22 18:30:00-07	On Time
+4991	5991	2026-07-23	11	191	17	21	2026-07-23 16:07:00-07	2026-07-23 18:45:00-07	2026-07-23 16:16:00-07	2026-07-23 18:30:00-07	On Time
+4992	5992	2026-07-24	12	192	24	29	2026-07-24 16:24:00-07	2026-07-24 19:15:00-07	2026-07-24 16:34:00-07	2026-07-24 19:01:00-07	On Time
+4993	5993	2026-07-25	1	193	1	7	2026-07-25 16:41:00-07	2026-07-25 19:45:00-07	2026-07-25 16:52:00-07	2026-07-25 19:32:00-07	On Time
+4994	5994	2026-07-26	2	194	8	15	2026-07-26 16:58:00-07	2026-07-26 20:15:00-07	2026-07-26 17:10:00-07	2026-07-26 20:03:00-07	On Time
+4995	5995	2026-07-27	3	195	15	23	2026-07-27 17:15:00-07	2026-07-27 20:45:00-07	2026-07-27 17:28:00-07	2026-07-27 20:34:00-07	On Time
+4996	5996	2026-07-28	4	196	22	1	2026-07-28 17:32:00-07	2026-07-28 21:15:00-07	2026-07-28 17:46:00-07	2026-07-28 21:05:00-07	On Time
+4997	5997	2026-07-29	5	197	29	9	2026-07-29 17:49:00-07	2026-07-29 21:45:00-07	2026-07-29 18:04:00-07	2026-07-29 21:36:00-07	On Time
+4998	5998	2026-07-30	6	198	6	17	2026-07-30 18:06:00-07	2026-07-30 22:15:00-07	2026-07-30 18:01:00-07	2026-07-30 22:07:00-07	On Time
+4999	5999	2026-07-31	7	199	13	25	2026-07-31 18:23:00-07	2026-07-31 22:45:00-07	2026-07-31 18:19:00-07	2026-07-31 22:38:00-07	On Time
+5000	6000	2026-08-01	8	200	20	3	2026-08-01 18:40:00-07	2026-08-01 23:15:00-07	\N	\N	Cancelled
+\.
+
+
+--
+-- Name: aircraft_aircraft_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.aircraft_aircraft_id_seq', 250, true);
+
+
+--
+-- Name: airline_airline_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.airline_airline_id_seq', 12, true);
+
+
+--
+-- Name: airport_airport_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.airport_airport_id_seq', 30, true);
+
+
+--
+-- Name: cancellation_cancellation_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.cancellation_cancellation_id_seq', 200, true);
+
+
+--
+-- Name: delay_delay_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.delay_delay_id_seq', 1502, true);
+
+
+--
+-- Name: flight_flight_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
+--
+
+SELECT pg_catalog.setval('public.flight_flight_id_seq', 5000, true);
+
+
+--
+-- Name: aircraft aircraft_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft
+    ADD CONSTRAINT aircraft_pkey PRIMARY KEY (aircraft_id);
+
+
+--
+-- Name: aircraft aircraft_tail_number_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft
+    ADD CONSTRAINT aircraft_tail_number_key UNIQUE (tail_number);
+
+
+--
+-- Name: airline airline_iata_code_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.airline
+    ADD CONSTRAINT airline_iata_code_key UNIQUE (iata_code);
+
+
+--
+-- Name: airline airline_icao_code_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.airline
+    ADD CONSTRAINT airline_icao_code_key UNIQUE (icao_code);
+
+
+--
+-- Name: airline airline_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.airline
+    ADD CONSTRAINT airline_pkey PRIMARY KEY (airline_id);
+
+
+--
+-- Name: airport airport_iata_code_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.airport
+    ADD CONSTRAINT airport_iata_code_key UNIQUE (iata_code);
+
+
+--
+-- Name: airport airport_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.airport
+    ADD CONSTRAINT airport_pkey PRIMARY KEY (airport_id);
+
+
+--
+-- Name: cancellation cancellation_flight_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation
+    ADD CONSTRAINT cancellation_flight_id_key UNIQUE (flight_id);
+
+
+--
+-- Name: cancellation cancellation_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation
+    ADD CONSTRAINT cancellation_pkey PRIMARY KEY (cancellation_id);
+
+
+--
+-- Name: delay delay_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.delay
+    ADD CONSTRAINT delay_pkey PRIMARY KEY (delay_id);
+
+
+--
+-- Name: flight flight_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.flight
+    ADD CONSTRAINT flight_pkey PRIMARY KEY (flight_id);
+
+
+--
+-- Name: flight uq_flight_per_day; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.flight
+    ADD CONSTRAINT uq_flight_per_day UNIQUE (airline_id, flight_number, flight_date);
+
+
+--
+-- Name: idx_aircraft_airline; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_aircraft_airline ON public.aircraft USING btree (airline_id);
+
+
+--
+-- Name: idx_delay_category; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_delay_category ON public.delay USING btree (delay_category);
+
+
+--
+-- Name: idx_delay_flight; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_delay_flight ON public.delay USING btree (flight_id);
+
+
+--
+-- Name: idx_flight_airline; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_flight_airline ON public.flight USING btree (airline_id);
+
+
+--
+-- Name: idx_flight_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_flight_date ON public.flight USING btree (flight_date);
+
+
+--
+-- Name: idx_flight_dest; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_flight_dest ON public.flight USING btree (dest_airport_id);
+
+
+--
+-- Name: idx_flight_route; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_flight_route ON public.flight USING btree (origin_airport_id, dest_airport_id);
+
+
+--
+-- Name: idx_flight_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_flight_status ON public.flight USING btree (status);
+
+
+--
+-- Name: aircraft aircraft_airline_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft
+    ADD CONSTRAINT aircraft_airline_id_fkey FOREIGN KEY (airline_id) REFERENCES public.airline(airline_id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: cancellation cancellation_flight_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cancellation
+    ADD CONSTRAINT cancellation_flight_id_fkey FOREIGN KEY (flight_id) REFERENCES public.flight(flight_id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: delay delay_flight_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.delay
+    ADD CONSTRAINT delay_flight_id_fkey FOREIGN KEY (flight_id) REFERENCES public.flight(flight_id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+
+--
+-- Name: flight flight_aircraft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.flight
+    ADD CONSTRAINT flight_aircraft_id_fkey FOREIGN KEY (aircraft_id) REFERENCES public.aircraft(aircraft_id) ON UPDATE CASCADE ON DELETE SET NULL;
+
+
+--
+-- Name: flight flight_airline_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.flight
+    ADD CONSTRAINT flight_airline_id_fkey FOREIGN KEY (airline_id) REFERENCES public.airline(airline_id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: flight flight_dest_airport_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.flight
+    ADD CONSTRAINT flight_dest_airport_id_fkey FOREIGN KEY (dest_airport_id) REFERENCES public.airport(airport_id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: flight flight_origin_airport_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.flight
+    ADD CONSTRAINT flight_origin_airport_id_fkey FOREIGN KEY (origin_airport_id) REFERENCES public.airport(airport_id) ON UPDATE CASCADE ON DELETE RESTRICT;
+
+
+--
+-- Name: SCHEMA public; Type: ACL; Schema: -; Owner: -
+--
+
+GRANT USAGE ON SCHEMA public TO flightscope_reader;
+
+
+--
+-- Name: TABLE aircraft; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT ON TABLE public.aircraft TO flightscope_reader;
+
+
+--
+-- Name: TABLE airline; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT ON TABLE public.airline TO flightscope_reader;
+
+
+--
+-- Name: TABLE airport; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT ON TABLE public.airport TO flightscope_reader;
+
+
+--
+-- Name: TABLE cancellation; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT ON TABLE public.cancellation TO flightscope_reader;
+
+
+--
+-- Name: TABLE delay; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT ON TABLE public.delay TO flightscope_reader;
+
+
+--
+-- Name: TABLE flight; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT ON TABLE public.flight TO flightscope_reader;
+
+
+--
+-- Name: DEFAULT PRIVILEGES FOR TABLES; Type: DEFAULT ACL; Schema: public; Owner: -
+--
+
+ALTER DEFAULT PRIVILEGES FOR ROLE divyapatel IN SCHEMA public GRANT SELECT ON TABLES TO flightscope_reader;
+
+
+--
+-- PostgreSQL database dump complete
+--
+
+\unrestrict cSoFaniR6AyhvkYpGPolcwdduwv4aDUGbqOphI3iIIZT70UrldfkhWWkf0bF1wO
+
